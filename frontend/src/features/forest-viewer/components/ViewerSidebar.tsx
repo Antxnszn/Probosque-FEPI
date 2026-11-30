@@ -20,6 +20,7 @@ interface ViewerSidebarProps {
   onSelectMunicipality: (code: string) => void;
   activeIndicator: 'land_cover' | 'tree_cover_loss';
   onChangeIndicator: (ind: 'land_cover' | 'tree_cover_loss') => void;
+  isHansenReady?: boolean;
   selectedYear: number;
   onChangeYear: (year: number) => void;
   isCompareMode: boolean;
@@ -40,6 +41,7 @@ export const ViewerSidebar: React.FC<ViewerSidebarProps> = ({
   onSelectMunicipality,
   activeIndicator,
   onChangeIndicator,
+  isHansenReady = false,
   selectedYear,
   onChangeYear,
   isCompareMode,
@@ -126,15 +128,20 @@ export const ViewerSidebar: React.FC<ViewerSidebarProps> = ({
           </div>
 
           {/* Search Input (Recessed Clay Well) */}
-          <div className="relative rounded-2xl bg-[#F4F1EA] shadow-[inset_3px_3px_7px_rgba(107,139,120,0.18),inset_-3px_-3px_7px_rgba(255,255,255,0.85)]">
-            <Search className="w-4 h-4 text-[#6B8B78] absolute left-3.5 top-3" />
+          <div className="relative rounded-2xl bg-[#F4F1EA] shadow-[inset_3px_3px_7px_rgba(107,139,120,0.18),inset_-3px_-3px_7px_rgba(255,255,255,0.85)] flex items-center">
+            <Search className="w-4 h-4 text-[#6B8B78] absolute left-3.5" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Buscar por nombre de municipio..."
-              className="w-full bg-transparent border-none pl-10 pr-4 py-2.5 text-xs text-[#1B2A24] placeholder-[#6B8B78]/70 focus:outline-none"
+              placeholder="Filtra por nombre o clave INEGI (ej. Valle o 15110)..."
+              className="w-full bg-transparent border-none pl-10 pr-20 py-2.5 text-xs text-[#1B2A24] placeholder-[#6B8B78]/70 focus:outline-none"
             />
+            {municipalities.length > 0 && (
+              <span className="absolute right-2.5 text-[10px] font-semibold bg-[#EAE4D3] text-[#355044] px-2 py-0.5 rounded-full tabular-nums">
+                {filteredMunicipalities.length} de {municipalities.length}
+              </span>
+            )}
           </div>
 
           {/* Municipality Selector Dropdown / Quick list */}
@@ -181,8 +188,8 @@ export const ViewerSidebar: React.FC<ViewerSidebarProps> = ({
                         </span>
                       )}
                     </div>
-                    <span className={`text-[10px] ${isSelected ? 'text-[#B9C8B2]' : 'text-[#6B8B78]'}`}>
-                      {m.area_ha.toLocaleString('es-MX')} ha
+                    <span className={`text-[10px] tabular-nums ${isSelected ? 'text-[#B9C8B2]' : 'text-[#6B8B78]'}`}>
+                      Clave {m.inegi_code} · {m.area_ha.toLocaleString('es-MX')} ha
                     </span>
                   </div>
                   {isSelected && <Check className="w-3.5 h-3.5 text-[#A3C962] shrink-0" />}
@@ -222,54 +229,69 @@ export const ViewerSidebar: React.FC<ViewerSidebarProps> = ({
             </button>
 
             <button
-              onClick={() => onChangeIndicator('tree_cover_loss')}
+              type="button"
+              disabled={!isHansenReady}
+              onClick={() => {
+                if (isHansenReady) onChangeIndicator('tree_cover_loss');
+              }}
               className={`p-3.5 rounded-2xl text-left transition-all ${
-                activeIndicator === 'tree_cover_loss'
+                !isHansenReady
+                  ? 'bg-[#D9D1B8]/40 text-[#6B8B78] cursor-not-allowed opacity-80 border border-[#6B8B78]/15'
+                  : activeIndicator === 'tree_cover_loss'
                   ? 'bg-gradient-to-br from-[#EB7147] to-[#D95B30] text-white shadow-[6px_10px_20px_rgba(224,100,58,0.28),inset_2px_2px_5px_rgba(255,215,195,0.5)]'
                   : 'bg-[#D9D1B8]/60 text-[#1B2A24] hover:bg-[#D9D1B8] shadow-sm'
               }`}
+              title={
+                isHansenReady
+                  ? 'Pérdida bruta anual de cobertura arbórea (Hansen GFC v1.13)'
+                  : 'Indicador secundario en preparación de ingesta estatal'
+              }
             >
-              <div className="flex items-center justify-between mb-1.5">
+              <div className="flex items-center justify-between mb-1.5 gap-1">
                 <span className="font-semibold text-xs flex items-center gap-2">
-                  <span className={`w-2 h-2 rounded-full ${activeIndicator === 'tree_cover_loss' ? 'bg-white' : 'bg-[#E0643A]'}`} />
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      !isHansenReady
+                        ? 'bg-[#6B8B78]'
+                        : activeIndicator === 'tree_cover_loss'
+                        ? 'bg-white'
+                        : 'bg-[#E0643A]'
+                    }`}
+                  />
                   Pérdida de Cobertura Arbórea
                 </span>
-                <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${activeIndicator === 'tree_cover_loss' ? 'bg-white/20 text-white' : 'bg-[#F9DFD5] text-[#E0643A]'}`}>
-                  Hansen v1.13
+                <span
+                  className={`text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
+                    !isHansenReady
+                      ? 'bg-[#EAE4D3] text-[#6B8B78]'
+                      : activeIndicator === 'tree_cover_loss'
+                      ? 'bg-white/20 text-white'
+                      : 'bg-[#F9DFD5] text-[#E0643A]'
+                  }`}
+                >
+                  {isHansenReady ? 'Hansen v1.13' : 'Próximamente'}
                 </span>
               </div>
-              <p className={`text-xs leading-relaxed ${activeIndicator === 'tree_cover_loss' ? 'text-white/90' : 'text-[#6B8B78]'}`}>
-                Eventos anuales de pérdida de dosel arbóreo (umbral mayor o igual al 30%).
+              <p className={`text-xs leading-relaxed ${activeIndicator === 'tree_cover_loss' && isHansenReady ? 'text-white/90' : 'text-[#6B8B78]'}`}>
+                Eventos anuales de pérdida bruta de dosel arbóreo (umbral mayor o igual al 30%, Hansen GFC v1.13).
               </p>
             </button>
           </div>
         </section>
 
-        {/* 3. Selector Temporal */}
+        {/* 3. Selector Temporal (2010–2025) */}
         <section className="space-y-3">
           <div className="flex items-center justify-between">
             <label className="text-xs font-semibold text-[#1B2A24] flex items-center gap-2">
               <Calendar className="w-3.5 h-3.5 text-[#355044]" />
-              <span>Año seleccionado</span>
+              <span>Año histórico (2010–2025)</span>
             </label>
-            <span className="font-['Outfit',sans-serif] text-sm font-semibold text-[#355044] bg-[#D9D1B8] px-3 py-0.5 rounded-full tabular-nums">
+            <span className="font-['Outfit',sans-serif] text-xs font-semibold text-white bg-[#E0643A] px-2.5 py-0.5 rounded-full tabular-nums">
               {selectedYear}
             </span>
           </div>
 
           <div className="space-y-2.5">
-            <select
-              value={selectedYear}
-              onChange={(e) => onChangeYear(Number(e.target.value))}
-              className="w-full rounded-2xl bg-[#F4F1EA] border border-[#6B8B78]/20 px-3.5 py-2.5 text-xs text-[#1B2A24] focus:outline-none shadow-sm"
-            >
-              {years.map((y) => (
-                <option key={y} value={y}>
-                  Año {y} {y === 2025 ? '(Más reciente)' : y === 2010 ? '(Línea base MVP)' : ''}
-                </option>
-              ))}
-            </select>
-
             {/* Quick 2010 / 2025 Toggles */}
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -281,7 +303,7 @@ export const ViewerSidebar: React.FC<ViewerSidebarProps> = ({
                     : 'bg-[#D9D1B8] text-[#1B2A24] hover:bg-[#B9C8B2]'
                 }`}
               >
-                2010 (Línea base)
+                2010 · Línea base
               </button>
               <button
                 type="button"
@@ -292,9 +314,33 @@ export const ViewerSidebar: React.FC<ViewerSidebarProps> = ({
                     : 'bg-[#D9D1B8] text-[#1B2A24] hover:bg-[#B9C8B2]'
                 }`}
               >
-                2025 (Reciente)
+                2025 · Reciente
               </button>
             </div>
+
+            {/* 4x4 Interactive Year Matrix (2010–2025) */}
+            <div className="grid grid-cols-4 gap-1.5 rounded-2xl bg-[#D9D1B8]/50 p-2 border border-[#6B8B78]/15">
+              {years.map((y) => {
+                const isActive = selectedYear === y;
+                return (
+                  <button
+                    key={y}
+                    type="button"
+                    onClick={() => onChangeYear(y)}
+                    className={`py-1.5 rounded-xl text-xs font-semibold tabular-nums transition-all ${
+                      isActive
+                        ? 'bg-[#355044] text-[#F4F1EA] shadow-sm'
+                        : 'text-[#1B2A24] hover:bg-[#D9D1B8]'
+                    }`}
+                  >
+                    {y}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-[#6B8B78] leading-snug">
+              Cortes anuales oficiales validados (30 m). Periodo exclusivo 2010 a 2025.
+            </p>
           </div>
         </section>
 

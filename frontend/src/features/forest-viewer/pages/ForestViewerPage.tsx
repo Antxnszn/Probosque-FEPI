@@ -22,6 +22,30 @@ import type {
   LayerSpec,
 } from '../types/forest';
 
+const MIN_MVP_YEAR = 2010;
+const MAX_MVP_YEAR = 2025;
+
+function parseValidRegion(raw: string | null): { code: string; sanitized: boolean } {
+  if (!raw) return { code: '15110', sanitized: false };
+  if (raw === '15') return { code: '15', sanitized: false };
+  if (/^15\d{3}$/.test(raw)) {
+    const munNum = Number(raw.slice(2));
+    if (munNum >= 1 && munNum <= 125) {
+      return { code: raw, sanitized: false };
+    }
+  }
+  return { code: '15110', sanitized: true };
+}
+
+function parseValidYear(raw: string | null, fallback: number): { year: number; sanitized: boolean } {
+  if (!raw) return { year: fallback, sanitized: false };
+  const parsed = Number(raw);
+  if (Number.isInteger(parsed) && parsed >= MIN_MVP_YEAR && parsed <= MAX_MVP_YEAR) {
+    return { year: parsed, sanitized: false };
+  }
+  return { year: fallback, sanitized: true };
+}
+
 export const ForestViewerPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -31,29 +55,62 @@ export const ForestViewerPage: React.FC = () => {
   const [municipalitiesGeoJSON, setMunicipalitiesGeoJSON] = useState<GeoJSON.FeatureCollection | null>(null);
   const [stateGeoJSON, setStateGeoJSON] = useState<GeoJSON.FeatureCollection | null>(null);
 
-  // Selection state (from URL search params or defaults)
-  const initialRegion = searchParams.get('region') || '15110'; // Default to Valle de Bravo for Phase 2 demo
-  const initialYear = Number(searchParams.get('year')) || 2025;
-  const initialIndicator = (searchParams.get('indicator') as 'land_cover' | 'tree_cover_loss') || 'land_cover';
+  // Hydrate & sanitize initial selection state from URL search params (HU-VIS-20)
+  const initialHydration = useMemo(() => {
+    const reg = parseValidRegion(searchParams.get('region'));
+    const yr = parseValidYear(searchParams.get('year'), MAX_MVP_YEAR);
+    const rawInd = searchParams.get('indicator');
+    const validInd: 'land_cover' | 'tree_cover_loss' =
+      rawInd === 'tree_cover_loss' ? 'tree_cover_loss' : 'land_cover';
+    const indSanitized = !!rawInd && rawInd !== 'land_cover' && rawInd !== 'tree_cover_loss';
 
-  const [selectedCode, setSelectedCode] = useState<string>(initialRegion);
-  const [activeIndicator, setActiveIndicator] = useState<'land_cover' | 'tree_cover_loss'>(initialIndicator);
-  const [selectedYear, setSelectedYear] = useState<number>(initialYear);
+    const rawCompare = searchParams.get('compare');
+    const compareActive = rawCompare === '1' || rawCompare === 'true';
+    const yrA = parseValidYear(searchParams.get('yearA'), MIN_MVP_YEAR);
+    const yrB = parseValidYear(searchParams.get('yearB'), MAX_MVP_YEAR);
+    const finalYearA = yrA.year;
+    const finalYearB = yrB.year === finalYearA ? (finalYearA === MAX_MVP_YEAR ? MIN_MVP_YEAR : MAX_MVP_YEAR) : yrB.year;
+    const statsExpanded = searchParams.get('stats') === 'expanded';
+
+    return {
+      region: reg.code,
+      year: yr.year,
+      indicator: validInd,
+      compare: compareActive,
+      yearA: finalYearA,
+      yearB: finalYearB,
+      statsExpanded,
+      wasSanitized: reg.sanitized || yr.sanitized || indSanitized || yrA.sanitized || yrB.sanitized,
+    };
+    // Hydrate once on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const [selectedCode, setSelectedCode] = useState<string>(initialHydration.region);
+  const [activeIndicator, setActiveIndicator] = useState<'land_cover' | 'tree_cover_loss'>(initialHydration.indicator);
+  const [selectedYear, setSelectedYear] = useState<number>(initialHydration.year);
 
   // Compare mode
-  const [isCompareMode, setIsCompareMode] = useState<boolean>(false);
-  const [compareYearA, setCompareYearA] = useState<number>(2010);
-  const [compareYearB, setCompareYearB] = useState<number>(2025);
+  const [isCompareMode, setIsCompareMode] = useState<boolean>(initialHydration.compare);
+  const [compareYearA, setCompareYearA] = useState<number>(initialHydration.yearA);
+  const [compareYearB, setCompareYearB] = useState<number>(initialHydration.yearB);
+
+  // Expanded panel & URL notice state
+  const [isStatsExpanded, setIsStatsExpanded] = useState<boolean>(initialHydration.statsExpanded);
+  const [urlSanitizedNotice, setUrlSanitizedNotice] = useState<boolean>(initialHydration.wasSanitized);
 
   // Modals & responsive state
   const [isMetadataModalOpen, setIsMetadataModalOpen] = useState<boolean>(false);
   const [isSidebarMobileOpen, setIsSidebarMobileOpen] = useState<boolean>(false);
 
-  // Stats & Raster Layers
+  // Stats, Raster Layers & Retry triggers
   const [annualStats, setAnnualStats] = useState<AnnualStatsResponse | null>(null);
   const [lossStats, setLossStats] = useState<LossStatsResponse | null>(null);
   const [activeRasterLayer, setActiveRasterLayer] = useState<LayerSpec | null>(null);
+  const [layerError, setLayerError] = useState<string | null>(null);
   const [isLoadingData, setIsLoadingData] = useState<boolean>(true);
+  const [statsReloadTick, setStatsReloadTick] = useState<number>(0);
+  const [layerReloadTick, setLayerReloadTick] = useState<number>(0);
 
   // Load initial metadata and geometries
   useEffect(() => {
@@ -87,7 +144,7 @@ export const ForestViewerPage: React.FC = () => {
     };
   }, []);
 
-  // Update URL search parameters when selection changes
+  // Update URL search parameters when selection changes (HU-VIS-20)
   useEffect(() => {
     const params = new URLSearchParams();
     if (selectedCode) params.set('region', selectedCode);
@@ -98,18 +155,21 @@ export const ForestViewerPage: React.FC = () => {
       params.set('yearA', compareYearA.toString());
       params.set('yearB', compareYearB.toString());
     }
+    if (isStatsExpanded) {
+      params.set('stats', 'expanded');
+    }
     setSearchParams(params, { replace: true });
-  }, [selectedCode, selectedYear, activeIndicator, isCompareMode, compareYearA, compareYearB, setSearchParams]);
+  }, [selectedCode, selectedYear, activeIndicator, isCompareMode, compareYearA, compareYearB, isStatsExpanded, setSearchParams]);
 
-  // Load stats when region changes
+  // Load stats when region changes or user retries
   useEffect(() => {
     let isMounted = true;
     async function loadStats() {
       if (!selectedCode) return;
       try {
         const [annual, loss] = await Promise.all([
-          fetchAnnualStats(selectedCode, 2010, 2025),
-          fetchLossStats(selectedCode, 2010, 2025),
+          fetchAnnualStats(selectedCode, MIN_MVP_YEAR, MAX_MVP_YEAR),
+          fetchLossStats(selectedCode, MIN_MVP_YEAR, MAX_MVP_YEAR),
         ]);
         if (isMounted) {
           setAnnualStats(annual);
@@ -124,18 +184,28 @@ export const ForestViewerPage: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [selectedCode]);
+  }, [selectedCode, statsReloadTick]);
 
-  // Load active raster layer when year or indicator changes
+  // Load active raster layer when year or indicator changes or user retries
   useEffect(() => {
     let isMounted = true;
     async function loadLayer() {
       try {
+        setLayerError(null);
         const layers = await fetchLayers(selectedYear);
         if (!isMounted) return;
+        if (!layers || layers.length === 0) {
+          setActiveRasterLayer(null);
+          setLayerError('No se pudo obtener la especificación de capas satelitales.');
+          return;
+        }
         const matched = layers.find((l) => l.indicator === activeIndicator) || layers[0] || null;
         setActiveRasterLayer(matched);
       } catch (err) {
+        if (isMounted) {
+          setActiveRasterLayer(null);
+          setLayerError('Fallo de conexión al cargar la capa satelital.');
+        }
         console.warn('Error loading layers', err);
       }
     }
@@ -143,7 +213,7 @@ export const ForestViewerPage: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [selectedYear, activeIndicator]);
+  }, [selectedYear, activeIndicator, layerReloadTick]);
 
   const selectedMunicipality = useMemo(() => {
     if (selectedCode === '15') {
@@ -164,6 +234,8 @@ export const ForestViewerPage: React.FC = () => {
     setIsSidebarMobileOpen(false);
   }, []);
 
+  const isHansenReady = lossStats?.data_status === 'ready';
+
   return (
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-[#F4F1EA] text-[#1B2A24] font-['Plus_Jakarta_Sans',sans-serif]">
       {/* 1. Top Navbar */}
@@ -171,10 +243,26 @@ export const ForestViewerPage: React.FC = () => {
         onToggleSidebarMobile={() => setIsSidebarMobileOpen((prev) => !prev)}
         onOpenMetadataModal={() => setIsMetadataModalOpen(true)}
         selectedMuniName={selectedMunicipality?.name || 'Estado de México'}
+        selectedMuniCode={selectedMunicipality?.inegi_code || selectedCode}
+        onResetStateView={() => handleSelectMunicipality('15')}
       />
       {isLoadingData && (
         <div className="h-1 w-full bg-[#D9D1B8] overflow-hidden">
           <div className="w-1/2 h-full bg-[#E0643A] animate-pulse" />
+        </div>
+      )}
+      {urlSanitizedNotice && (
+        <div className="bg-[#EAE4D3] border-b border-[#6B8B78]/20 px-4 py-1.5 text-xs text-[#355044] flex items-center justify-between">
+          <span>
+            Algunos parámetros del enlace estaban fuera del rango oficial (2010–2025 o claves INEGI 15001–15125) y se ajustaron a valores válidos.
+          </span>
+          <button
+            type="button"
+            onClick={() => setUrlSanitizedNotice(false)}
+            className="text-xs font-semibold text-[#E0643A] hover:underline ml-4"
+          >
+            Cerrar aviso
+          </button>
         </div>
       )}
 
@@ -195,6 +283,7 @@ export const ForestViewerPage: React.FC = () => {
           onSelectMunicipality={handleSelectMunicipality}
           activeIndicator={activeIndicator}
           onChangeIndicator={setActiveIndicator}
+          isHansenReady={isHansenReady}
           selectedYear={selectedYear}
           onChangeYear={setSelectedYear}
           isCompareMode={isCompareMode}
@@ -222,6 +311,9 @@ export const ForestViewerPage: React.FC = () => {
               activeIndicator={activeIndicator}
               selectedYear={selectedYear}
               activeRasterLayer={activeRasterLayer}
+              legendClasses={metadata?.legend_classes || []}
+              layerError={layerError}
+              onRetryLayer={() => setLayerReloadTick((prev) => prev + 1)}
               isCompareMode={isCompareMode}
               compareYearA={compareYearA}
               compareYearB={compareYearB}
@@ -236,6 +328,9 @@ export const ForestViewerPage: React.FC = () => {
             annualStats={annualStats}
             lossStats={lossStats}
             legendClasses={metadata?.legend_classes || []}
+            isExpanded={isStatsExpanded}
+            onToggleExpand={() => setIsStatsExpanded((prev) => !prev)}
+            onRetryStats={() => setStatsReloadTick((prev) => prev + 1)}
             onOpenMetadataModal={() => setIsMetadataModalOpen(true)}
             onChangeYear={setSelectedYear}
             onSelectMunicipality={handleSelectMunicipality}

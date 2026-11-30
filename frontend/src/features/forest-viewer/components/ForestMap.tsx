@@ -3,8 +3,8 @@ import * as maplibregl from 'maplibre-gl';
 import type { Map as MapLibreMap, LngLatBoundsLike, MapLayerMouseEvent, GeoJSONSource, StyleSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import { Layers, RotateCcw, Moon, Sun, Globe, Eye } from 'lucide-react';
-import type { RegionSummary, BasemapMode, LayerSpec } from '../types/forest';
+import { Layers, RotateCcw, Moon, Sun, Globe, Eye, AlertTriangle, RefreshCw, ChevronDown, ChevronUp } from 'lucide-react';
+import type { RegionSummary, BasemapMode, LayerSpec, LegendClass } from '../types/forest';
 
 // Explicitly register worker for Vite bundler
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
@@ -18,6 +18,9 @@ interface ForestMapProps {
   activeIndicator: 'land_cover' | 'tree_cover_loss';
   selectedYear: number;
   activeRasterLayer?: LayerSpec | null;
+  legendClasses?: LegendClass[];
+  layerError?: string | null;
+  onRetryLayer?: () => void;
   isCompareMode: boolean;
   compareYearA: number;
   compareYearB: number;
@@ -104,6 +107,9 @@ export const ForestMap: React.FC<ForestMapProps> = ({
   activeIndicator,
   selectedYear,
   activeRasterLayer,
+  legendClasses = [],
+  layerError = null,
+  onRetryLayer,
   isCompareMode,
   compareYearA,
   compareYearB,
@@ -116,6 +122,7 @@ export const ForestMap: React.FC<ForestMapProps> = ({
   const [hoveredMuniName, setHoveredMuniName] = useState<string | null>(null);
   const [mapLoaded, setMapLoaded] = useState(false);
   const [rasterOpacity, setRasterOpacity] = useState<number>(0.85);
+  const [showAllLegend, setShowAllLegend] = useState<boolean>(false);
 
   // Initialize MapLibre
   useEffect(() => {
@@ -133,7 +140,7 @@ export const ForestMap: React.FC<ForestMapProps> = ({
     map.addControl(
       new maplibregl.AttributionControl({
         compact: true,
-        customAttribution: 'INEGI MG 2023 | MapBiomas México | Hansen/UMD',
+        customAttribution: 'MapBiomas CC BY 4.0 · INEGI dic-2023 · Esri',
       }),
       'bottom-left'
     );
@@ -449,6 +456,16 @@ export const ForestMap: React.FC<ForestMapProps> = ({
   }, []);
 
   const isRasterActive = activeRasterLayer?.status === 'ready' && !!activeRasterLayer?.tile_url_template;
+  const isLayerUnavailable = !!layerError || activeRasterLayer?.status === 'unavailable';
+
+  const resolvedLegendItems =
+    activeRasterLayer?.legend && activeRasterLayer.legend.length > 0
+      ? activeRasterLayer.legend
+      : activeIndicator === 'tree_cover_loss'
+      ? [{ label: 'Año de pérdida bruta de dosel (2010–2025)', color: '#dc2626' }]
+      : legendClasses.map((c) => ({ code: c.code, label: c.name_es, color: c.hex_color }));
+
+  const visibleLegendItems = showAllLegend ? resolvedLegendItems : resolvedLegendItems.slice(0, 8);
 
   return (
     <div className="relative w-full h-full min-h-0 bg-[#16251E] overflow-hidden flex flex-col select-none">
@@ -476,12 +493,31 @@ export const ForestMap: React.FC<ForestMapProps> = ({
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#6B8B78] opacity-75"></span>
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-[#355044]"></span>
               </span>
-              <span>Ráster MapBiomas {selectedYear} activo (30m GEE Oficial)</span>
+              <span>
+                {activeIndicator === 'land_cover'
+                  ? `MapBiomas México Col. 1.0 (30 m) · Corte ${selectedYear}`
+                  : `Hansen GFC v1.13 (30 m) · Corte ${selectedYear}`}
+              </span>
+            </div>
+          ) : isLayerUnavailable ? (
+            <div className="bg-[#F9DFD5]/95 backdrop-blur border border-[#E0643A]/40 px-3.5 py-1.5 rounded-full text-xs text-[#1B2A24] shadow-md font-medium flex items-center gap-2.5">
+              <AlertTriangle className="w-3.5 h-3.5 text-[#E0643A] shrink-0" />
+              <span>Capa satelital no disponible temporalmente</span>
+              {onRetryLayer && (
+                <button
+                  type="button"
+                  onClick={onRetryLayer}
+                  className="inline-flex items-center gap-1 bg-[#E0643A] hover:bg-[#c9532b] text-white px-2.5 py-0.5 rounded-full text-[11px] font-semibold transition-colors"
+                >
+                  <RefreshCw className="w-3 h-3" />
+                  <span>Reintentar</span>
+                </button>
+              )}
             </div>
           ) : (
             <div className="bg-[#EAE4D3]/95 backdrop-blur border border-[#6B8B78]/20 px-3.5 py-1.5 rounded-full text-xs text-[#6B8B78] shadow-md font-medium flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-[#6B8B78]" />
-              <span>Ráster: En cola de ingesta masiva</span>
+              <span>Ráster: En cola de ingesta estatal</span>
             </div>
           )}
         </div>
@@ -549,42 +585,47 @@ export const ForestMap: React.FC<ForestMapProps> = ({
         </button>
       </div>
 
-      {/* In-Map Floating Legend Preview */}
-      <div className="absolute bottom-6 right-4 z-10 hidden sm:block max-w-xs bg-[#EAE4D3]/95 backdrop-blur-md border border-[#6B8B78]/25 p-3.5 rounded-2xl shadow-xl text-xs text-[#1B2A24]">
-        <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#6B8B78]/20">
-          <span className="font-semibold text-[#1B2A24] flex items-center gap-1.5 font-['Outfit',sans-serif]">
-            <Layers className="w-3.5 h-3.5 text-[#355044]" />
-            <span>Leyenda oficial</span>
-          </span>
-          <span className="text-[11px] text-[#355044] bg-[#D9D1B8] px-2 py-0.5 rounded-full font-semibold">MapBiomas</span>
+      {/* In-Map Dynamic Official Legend (HU-VIS-08) */}
+      {resolvedLegendItems.length > 0 && (
+        <div className="absolute bottom-6 right-4 z-10 hidden sm:block w-80 bg-[#EAE4D3]/95 backdrop-blur-md border border-[#6B8B78]/25 p-3.5 rounded-2xl shadow-xl text-xs text-[#1B2A24]">
+          <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#6B8B78]/20">
+            <span className="font-semibold text-[#1B2A24] flex items-center gap-1.5 font-['Outfit',sans-serif]">
+              <Layers className="w-3.5 h-3.5 text-[#355044]" />
+              <span>Leyenda oficial ({resolvedLegendItems.length})</span>
+            </span>
+            <span className="text-[11px] text-[#355044] bg-[#D9D1B8] px-2 py-0.5 rounded-full font-semibold">
+              {activeIndicator === 'land_cover' ? 'MapBiomas Col. 1.0' : 'Hansen v1.13'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-x-2.5 gap-y-1.5 text-[11px] max-h-52 overflow-y-auto pr-1">
+            {visibleLegendItems.map((item, idx) => (
+              <div key={item.code ?? `${item.label}-${idx}`} className="flex items-center gap-1.5 min-w-0" title={item.label}>
+                <span
+                  className="w-3 h-3 rounded-full shrink-0 border border-[#1B2A24]/15"
+                  style={{ backgroundColor: item.color }}
+                />
+                <span className="truncate">{item.label}</span>
+              </div>
+            ))}
+          </div>
+
+          {resolvedLegendItems.length > 8 && (
+            <button
+              type="button"
+              onClick={() => setShowAllLegend((prev) => !prev)}
+              className="mt-2.5 pt-2 border-t border-[#6B8B78]/15 w-full flex items-center justify-center gap-1 text-[11px] font-semibold text-[#355044] hover:text-[#E0643A] transition-colors"
+            >
+              <span>
+                {showAllLegend
+                  ? 'Mostrar resumen principal'
+                  : `Ver las ${resolvedLegendItems.length} categorías oficiales`}
+              </span>
+              {showAllLegend ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
+            </button>
+          )}
         </div>
-        <div className="grid grid-cols-2 gap-2 text-xs">
-          <div className="flex items-center gap-2">
-            <span className="w-3 h-3 rounded-full bg-[#329c5a] shrink-0" />
-            <span className="truncate">Bosque templado</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="w-3 h-3 rounded-full bg-[#6bd46c] shrink-0" />
-            <span className="truncate">Selva seca</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="w-3 h-3 rounded-full bg-[#a89358] shrink-0" />
-            <span className="truncate">Matorrales</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="w-3 h-3 rounded-full bg-[#807a40] shrink-0" />
-            <span className="truncate">Pastizal natural</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="w-3 h-3 rounded-full bg-[#c27ba0] shrink-0" />
-            <span className="truncate">Agricultura</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="w-3 h-3 rounded-full bg-[#d4271e] shrink-0" />
-            <span className="truncate">Área urbana</span>
-          </div>
-        </div>
-      </div>
+      )}
     </div>
   );
 };
