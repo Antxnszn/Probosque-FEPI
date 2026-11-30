@@ -532,7 +532,12 @@ class ForestService:
         session = self._get_db_session()
         try:
             records = (
-                session.query(RegionYearStat)
+                session.query(
+                    RegionYearStat.region_id,
+                    RegionYearStat.year,
+                    RegionYearStat.class_code,
+                    RegionYearStat.area_ha,
+                )
                 .filter(
                     RegionYearStat.region_id != "15",
                     RegionYearStat.year.in_([year_from, year_to]),
@@ -545,23 +550,23 @@ class ForestService:
             session.close()
 
         by_muni: Dict[str, Dict[str, Any]] = {}
-        for r in records:
+        for region_id, year_val, class_code, area_ha in records:
             entry = by_muni.setdefault(
-                r.region_id,
+                region_id,
                 {"from_ha": 0.0, "to_ha": 0.0, "has_from": False, "has_to": False, "nodata_ha": 0.0},
             )
-            val = float(r.area_ha)
-            if r.year == year_from:
+            val = float(area_ha)
+            if year_val == year_from:
                 entry["has_from"] = True
-                if r.class_code in approved_codes:
+                if class_code in approved_codes:
                     entry["from_ha"] += val
-                elif r.class_code == 27:
+                elif class_code == 27:
                     entry["nodata_ha"] += val
-            elif r.year == year_to:
+            elif year_val == year_to:
                 entry["has_to"] = True
-                if r.class_code in approved_codes:
+                if class_code in approved_codes:
                     entry["to_ha"] += val
-                elif r.class_code == 27:
+                elif class_code == 27:
                     entry["nodata_ha"] += val
 
         items: List[MunicipalChangeItem] = []

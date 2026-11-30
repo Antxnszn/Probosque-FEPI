@@ -212,11 +212,10 @@ export const ForestViewerPage: React.FC = () => {
     };
   }, [selectedCode, compareYearA, compareYearB, statsReloadTick]);
 
-  // Load municipal change choropleth when change highlight is enabled (HU-VIS-11)
+  // Prefetch municipal change choropleth for current comparison pair so toggle is instantaneous (HU-VIS-11)
   useEffect(() => {
     let isMounted = true;
     async function loadMunicipalChanges() {
-      if (!isChangeHighlightActive) return;
       const fromYr = Math.min(compareYearA, compareYearB);
       const toYr = Math.max(compareYearA, compareYearB);
       if (fromYr >= toYr) return;
@@ -227,7 +226,7 @@ export const ForestViewerPage: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [isChangeHighlightActive, compareYearA, compareYearB, statsReloadTick]);
+  }, [compareYearA, compareYearB, statsReloadTick]);
 
   // Load active raster layer when year or indicator changes or user retries
   useEffect(() => {
