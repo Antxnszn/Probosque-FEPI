@@ -10,9 +10,25 @@ from app.schemas.forest import (
     TransitionStatsResponse,
     LayerSpec,
 )
-from app.services.forest_service import forest_service
+from app.services.forest_service import (
+    forest_service,
+    ForestServiceUnavailableError,
+    MVP_MIN_YEAR,
+    MVP_MAX_YEAR,
+)
 
 router = APIRouter(prefix="/forest", tags=["Forest Viewer"])
+
+
+def _raise_service_unavailable(exc: Exception) -> None:
+    raise HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail={
+            "data_status": "unavailable",
+            "message": "El servicio de datos territoriales no se encuentra disponible temporalmente.",
+            "reason": str(exc),
+        },
+    )
 
 
 @router.get("/metadata", response_model=ForestMetadataResponse)
@@ -64,60 +80,72 @@ async def get_municipalities_geojson(simplified: bool = Query(True)):
 @router.get("/layers", response_model=List[LayerSpec])
 async def get_layers(
     indicator: Optional[str] = Query(None),
-    year: Optional[int] = Query(None),
+    year: Optional[int] = Query(None, ge=MVP_MIN_YEAR, le=MVP_MAX_YEAR),
 ):
     """
-    Returns available raster/vector map layers and their tile strategy.
+    Returns available raster/vector map layers and their tile strategy for validated MVP years (2010-2025).
     """
-    return forest_service.get_layers(indicator=indicator, year=year)
+    try:
+        return await forest_service.get_layers_async(indicator=indicator, year=year)
+    except ForestServiceUnavailableError as exc:
+        _raise_service_unavailable(exc)
 
 
 @router.get("/stats/annual", response_model=AnnualStatsResponse)
 async def get_annual_stats(
     region_id: str = Query(..., description="INEGI code of municipality (e.g. '15110' for Valle de Bravo) or '15' for State"),
-    from_year: int = Query(2010, alias="from", ge=1985, le=2025),
-    to_year: int = Query(2025, alias="to", ge=1985, le=2025),
+    from_year: int = Query(MVP_MIN_YEAR, alias="from", ge=MVP_MIN_YEAR, le=MVP_MAX_YEAR),
+    to_year: int = Query(MVP_MAX_YEAR, alias="to", ge=MVP_MIN_YEAR, le=MVP_MAX_YEAR),
 ):
     """
-    Returns annual land cover surface per class for the selected region.
+    Returns annual land cover surface per class for the selected region (2010-2025).
     """
     if from_year > to_year:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="from_year must be less than or equal to to_year.",
         )
-    return forest_service.get_annual_stats(region_id, from_year, to_year)
+    try:
+        return await forest_service.get_annual_stats_async(region_id, from_year, to_year)
+    except ForestServiceUnavailableError as exc:
+        _raise_service_unavailable(exc)
 
 
 @router.get("/stats/loss", response_model=LossStatsResponse)
 async def get_loss_stats(
     region_id: str = Query(..., description="INEGI code of municipality or state"),
-    from_year: int = Query(2010, alias="from", ge=2000, le=2025),
-    to_year: int = Query(2025, alias="to", ge=2000, le=2025),
+    from_year: int = Query(MVP_MIN_YEAR, alias="from", ge=MVP_MIN_YEAR, le=MVP_MAX_YEAR),
+    to_year: int = Query(MVP_MAX_YEAR, alias="to", ge=MVP_MIN_YEAR, le=MVP_MAX_YEAR),
 ):
     """
-    Returns gross tree cover loss series (Hansen GFC v1.13) with scientific disclaimer.
+    Returns gross tree cover loss series (Hansen GFC v1.13) with scientific disclaimer (2010-2025).
     """
     if from_year > to_year:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="from_year must be less than or equal to to_year.",
         )
-    return forest_service.get_loss_stats(region_id, from_year, to_year)
+    try:
+        return await forest_service.get_loss_stats_async(region_id, from_year, to_year)
+    except ForestServiceUnavailableError as exc:
+        _raise_service_unavailable(exc)
 
 
 @router.get("/stats/transitions", response_model=TransitionStatsResponse)
 async def get_transition_stats(
     region_id: str = Query(..., description="INEGI code of municipality or state"),
-    from_year: int = Query(2010, alias="from", ge=1985, le=2025),
-    to_year: int = Query(2025, alias="to", ge=1985, le=2025),
+    from_year: int = Query(MVP_MIN_YEAR, alias="from", ge=MVP_MIN_YEAR, le=MVP_MAX_YEAR),
+    to_year: int = Query(MVP_MAX_YEAR, alias="to", ge=MVP_MIN_YEAR, le=MVP_MAX_YEAR),
 ):
     """
-    Returns land cover transition matrix between two selected years.
+    Returns land cover transition matrix between two selected years (2010-2025).
     """
     if from_year >= to_year:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="from_year must be strictly less than to_year for transition analysis.",
         )
-    return forest_service.get_transition_stats(region_id, from_year, to_year)
+    try:
+        return await forest_service.get_transition_stats_async(region_id, from_year, to_year)
+    except ForestServiceUnavailableError as exc:
+        _raise_service_unavailable(exc)

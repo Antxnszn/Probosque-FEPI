@@ -4,13 +4,16 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.api.v1.api import api_router
+from app.database import engine, sync_engine
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup actions
     yield
-    # Shutdown actions
+    # Shutdown actions: release connection pools cleanly
+    await engine.dispose()
+    sync_engine.dispose()
 
 
 app = FastAPI(
