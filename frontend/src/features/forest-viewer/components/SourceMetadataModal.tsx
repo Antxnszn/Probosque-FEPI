@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, Database, BookOpen, Layers } from 'lucide-react';
+import { X, Database, BookOpen, Layers, Globe, ShieldCheck, ExternalLink } from 'lucide-react';
 import type { ForestMetadata } from '../types/forest';
 
 interface SourceMetadataModalProps {
@@ -8,8 +8,16 @@ interface SourceMetadataModalProps {
   metadata: ForestMetadata | null;
 }
 
-export const SourceMetadataModal: React.FC<SourceMetadataModalProps> = ({ isOpen, onClose, metadata: _metadata }) => {
+export const SourceMetadataModal: React.FC<SourceMetadataModalProps> = ({ isOpen, onClose, metadata }) => {
   if (!isOpen) return null;
+
+  const mapbiomas = metadata?.sources?.mapbiomas_mexico;
+  const hansen = metadata?.sources?.hansen_gfc;
+  const inegi = metadata?.sources?.inegi_marco_geoestadistico || metadata?.sources?.inegi_mg;
+  const esri = metadata?.sources?.esri_basemaps;
+  const groupingVersion = metadata?.forest_grouping_version || 'probosque-v1.0';
+  const mvpRange = mapbiomas ? `${mapbiomas.mvp_first_year}–${mapbiomas.mvp_last_year}` : '2010–2025';
+  const fullRange = mapbiomas ? `${mapbiomas.first_year}–${mapbiomas.last_year}` : '1985–2025';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1B2A24]/60 backdrop-blur-sm animate-fadeIn font-['Plus_Jakarta_Sans',sans-serif]">
@@ -22,10 +30,10 @@ export const SourceMetadataModal: React.FC<SourceMetadataModalProps> = ({ isOpen
             </div>
             <div>
               <h2 className="font-['Outfit',sans-serif] text-lg font-semibold text-[#1B2A24]">
-                Fuentes, Metodología y Licenciamiento
+                Fuentes Científicas, Metodología y Licencias
               </h2>
               <p className="text-xs text-[#6B8B78]">
-                Visor Forestal Multitemporal del Estado de México · PROBOSQUE
+                Visor Forestal Multitemporal del Estado de México · Versión metodológica {metadata?.methodology_version || 'PROBOSQUE-VF-1.0'}
               </p>
             </div>
           </div>
@@ -39,84 +47,136 @@ export const SourceMetadataModal: React.FC<SourceMetadataModalProps> = ({ isOpen
         </div>
 
         {/* Modal Content */}
-        <div className="flex-1 overflow-y-auto p-5 sm:p-7 space-y-6 text-xs text-[#1B2A24]">
+        <div className="flex-1 overflow-y-auto p-5 sm:p-7 space-y-5 text-xs text-[#1B2A24]">
           {/* Section 1: MapBiomas */}
           <div className="rounded-2xl bg-[#EAE4D3] p-5 space-y-3 shadow-inner">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between flex-wrap gap-2">
               <div className="flex items-center gap-2.5">
                 <Database className="w-4 h-4 text-[#355044]" />
                 <h3 className="font-['Outfit',sans-serif] text-sm font-semibold text-[#1B2A24]">
-                  MapBiomas México · Colección 1.0
+                  MapBiomas México · Colección {mapbiomas?.collection_version || '1.0'}
                 </h3>
               </div>
               <span className="text-[11px] font-semibold bg-[#B9C8B2] text-[#1B2A24] px-2.5 py-0.5 rounded-full">
-                CC BY-SA 4.0
+                {mapbiomas?.license || 'CC BY 4.0'}
               </span>
             </div>
             <p className="text-[#6B8B78] leading-relaxed text-xs">
-              Mosaicos satelitales anuales de cobertura y uso del suelo generados con sensores Landsat a 30 metros de resolución mediante modelos supervisados en Google Earth Engine.
+              Mosaicos satelitales anuales clasificados de cobertura y uso del suelo generados a partir de sensores Landsat ({mapbiomas?.resolution_m || 30} m de resolución) en sus 17 categorías oficiales.
             </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-1 border-t border-[#6B8B78]/15">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-2 border-t border-[#6B8B78]/15">
               <div>
-                <strong className="text-[#355044]">Resolución:</strong> 30 metros por píxel
+                <strong className="text-[#355044]">Resolución espacial:</strong> {mapbiomas?.resolution_m || 30} metros por píxel
               </div>
               <div>
-                <strong className="text-[#355044]">Alcance temporal:</strong> 1985–2025 (MVP: 2010–2025)
+                <strong className="text-[#355044]">Alcance temporal:</strong> {fullRange} (Serie comparable visor: {mvpRange})
               </div>
-              <div>
-                <strong className="text-[#355044]">Atribución:</strong> Iniciativa MapBiomas México
-              </div>
-              <div>
-                <strong className="text-[#355044]">Uso oficial:</strong> Monitoreo de macizos boscosos
+              <div className="sm:col-span-2">
+                <strong className="text-[#355044]">Cita oficial:</strong>{' '}
+                <span className="text-[#6B8B78]">
+                  {mapbiomas?.citation || 'Iniciativa MapBiomas México, Colección 1.0 de la Cobertura y Uso del Suelo (1985-2025), https://mexico.mapbiomas.org'}
+                </span>
               </div>
             </div>
+            {mapbiomas?.methodology_url && (
+              <a
+                href={mapbiomas.methodology_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[#355044] hover:text-[#E0643A] font-semibold transition-colors"
+              >
+                <span>Consultar metodología oficial MapBiomas México</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            )}
           </div>
 
-          {/* Section 2: Hansen GFC */}
+          {/* Section 2: Institutional Forest Policy */}
+          <div className="rounded-2xl bg-[#EAE4D3] p-5 space-y-2.5 shadow-inner border border-[#355044]/15">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div className="flex items-center gap-2.5">
+                <ShieldCheck className="w-4 h-4 text-[#355044]" />
+                <h3 className="font-['Outfit',sans-serif] text-sm font-semibold text-[#1B2A24]">
+                  Criterio de Cobertura Forestal Aprobada ({groupingVersion})
+                </h3>
+              </div>
+              <span className="text-[11px] font-semibold bg-[#D9D1B8] text-[#355044] px-2.5 py-0.5 rounded-full">
+                Política Institucional PROBOSQUE
+              </span>
+            </div>
+            <p className="text-[#6B8B78] leading-relaxed text-xs">
+              {metadata?.methodological_decision ||
+                'La agrupación Cobertura Forestal Aprobada suma cuatro categorías oficiales: Bosque templado (88), Selva seca (89), Bosque húmedo tropical (3) y Plantación forestal (9).'}
+            </p>
+            <p className="text-[#1B2A24] leading-relaxed text-xs bg-[#F4F1EA] p-3 rounded-xl">
+              <strong>Distinción científica obligatoria:</strong> Las clases 88, 89 y 3 constituyen bosque nativo (<code>is_native_forest = true</code>), mientras que la clase 9 corresponde a plantaciones forestales comerciales o inducidas (<code>is_native_forest = false</code>). Asimismo, la clase 27 (<em>No observado</em>) reporta de manera transparente las hectáreas con persistencia de nubes o sombras sin asumirlas como pérdida o ganancia forestal.
+            </p>
+          </div>
+
+          {/* Section 3: Hansen GFC */}
           <div className="rounded-2xl bg-[#EAE4D3] p-5 space-y-3 shadow-inner">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between flex-wrap gap-2">
               <div className="flex items-center gap-2.5">
                 <Database className="w-4 h-4 text-[#E0643A]" />
                 <h3 className="font-['Outfit',sans-serif] text-sm font-semibold text-[#1B2A24]">
-                  Hansen Global Forest Change (v1.13)
+                  Hansen Global Forest Change ({hansen?.collection_version || 'v1.13'})
                 </h3>
               </div>
               <span className="text-[11px] font-semibold bg-[#F9DFD5] text-[#E0643A] px-2.5 py-0.5 rounded-full">
-                CC BY 4.0
+                {hansen?.license || 'CC BY 4.0'}
               </span>
             </div>
             <p className="text-[#6B8B78] leading-relaxed text-xs">
-              Monitoreo satelital global de la dinámica forestal elaborado por la Universidad de Maryland y Google. Registra eventos anuales de pérdida bruta de dosel arbóreo.
+              Monitoreo satelital global elaborado por la Universidad de Maryland (UMD / GLAD) y Google. Registra eventos anuales de pérdida bruta de cobertura arbórea como un indicador independiente.
             </p>
             <div className="rounded-xl bg-[#F9DFD5]/70 p-3 text-xs text-[#E0643A] leading-relaxed border border-[#E0643A]/20">
-              <strong>Nota metodológica:</strong> La pérdida bruta de dosel arbóreo no equivale necesariamente a deforestación permanente o cambio ilícito de uso de suelo; incluye podas de saneamiento y dinámica fenológica.
+              <strong>Descargo científico (RN-05 / RN-06):</strong> La pérdida bruta de dosel arbóreo (umbral de copa mayor o igual al 30%) mide perturbaciones del dosel —incluyendo incendios superficiales, podas de saneamiento o aprovechamientos autorizados— y no equivale automáticamente a deforestación neta ni a cambio definitivo de uso del suelo. Sus cifras jamás se suman ni restan directamente con el stock anual de MapBiomas.
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-1 border-t border-[#6B8B78]/15">
               <div>
-                <strong className="text-[#355044]">Umbral de dosel:</strong> Mayor o igual al 30%
+                <strong className="text-[#355044]">Umbral de dosel de referencia:</strong> Mayor o igual al 30%
               </div>
               <div>
-                <strong className="text-[#355044]">Cita científica:</strong> Hansen et al. (Science 342)
+                <strong className="text-[#355044]">Cita científica:</strong> {hansen?.citation || 'Hansen et al. (2013) Science 342: 850–53'}
               </div>
             </div>
           </div>
 
-          {/* Section 3: INEGI Cartography */}
-          <div className="rounded-2xl bg-[#EAE4D3] p-5 space-y-3 shadow-inner">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <Layers className="w-4 h-4 text-[#355044]" />
-                <h3 className="font-['Outfit',sans-serif] text-sm font-semibold text-[#1B2A24]">
-                  Cartografía Vectorial INEGI (Marco Geoestadístico 2024)
-                </h3>
+          {/* Section 4: INEGI & Esri Basemaps */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="rounded-2xl bg-[#EAE4D3] p-4 space-y-2.5 shadow-inner">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Layers className="w-4 h-4 text-[#355044]" />
+                  <h3 className="font-['Outfit',sans-serif] text-sm font-semibold text-[#1B2A24]">
+                    INEGI Marco Geoestadístico ({inegi?.collection_version || 'Diciembre 2023'})
+                  </h3>
+                </div>
               </div>
-              <span className="text-[11px] font-semibold bg-[#B9C8B2] text-[#1B2A24] px-2.5 py-0.5 rounded-full">
-                Datos Abiertos
+              <span className="inline-block text-[10px] font-semibold bg-[#B9C8B2] text-[#1B2A24] px-2 py-0.5 rounded-full">
+                {inegi?.license || 'Términos de Libre Uso MX / Datos Abiertos'}
               </span>
+              <p className="text-[#6B8B78] leading-relaxed text-xs">
+                Delimitación oficial del Estado de México (clave 15) y sus {metadata?.municipalities_count || 125} municipios (claves 15001 a 15125). Cita: {inegi?.citation || 'INEGI, Marco Geoestadístico, diciembre 2023'}.
+              </p>
             </div>
-            <p className="text-[#6B8B78] leading-relaxed text-xs">
-              Límites municipales oficiales de los 125 municipios del Estado de México simplificados con tolerancia topológica de 0.001 grados (aproximadamente 100m) para garantizar rendimiento fluido en navegadores web y dispositivos móviles.
-            </p>
+
+            <div className="rounded-2xl bg-[#EAE4D3] p-4 space-y-2.5 shadow-inner">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-[#355044]" />
+                  <h3 className="font-['Outfit',sans-serif] text-sm font-semibold text-[#1B2A24]">
+                    Mapas Base · Esri ArcGIS Online
+                  </h3>
+                </div>
+              </div>
+              <span className="inline-block text-[10px] font-semibold bg-[#D9D1B8] text-[#355044] px-2 py-0.5 rounded-full">
+                {esri?.license || 'Esri Master License Agreement / ODbL'}
+              </span>
+              <p className="text-[#6B8B78] leading-relaxed text-xs">
+                Teselas de referencia visual ({esri?.product || 'World Imagery, Dark Gray y Light Gray Base'}). La vista base Satélite es estática de ubicación y no varía al cambiar el año histórico. Atribución: {esri?.citation || 'Esri, Maxar, Earthstar Geographics, HERE, Garmin, © OpenStreetMap contributors'}.
+              </p>
+            </div>
           </div>
         </div>
 

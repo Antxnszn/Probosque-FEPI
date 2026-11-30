@@ -131,6 +131,7 @@ class ForestService:
             sources=sources_map,
             legend_classes=legend_classes,
             forest_grouping_version=legend_data.get("forest_grouping_version", "probosque-v1.0"),
+            methodological_decision=legend_data.get("methodological_decision"),
         )
 
     def get_metadata(self) -> ForestMetadataResponse:
@@ -282,6 +283,10 @@ class ForestService:
             year_data = db_stats_by_year.get(y)
             classes = []
             forest_ha_sum = 0.0
+            native_ha_sum = 0.0
+            plantation_ha_sum = 0.0
+            nodata_ha_sum = 0.0
+            classified_ha_sum = 0.0
 
             for c in self._metadata_cache.legend_classes:
                 if year_data is not None and c.code in year_data:
@@ -293,10 +298,19 @@ class ForestService:
                             hex_color=c.hex_color,
                             area_ha=ha,
                             is_forest_approved=c.is_forest_approved,
+                            is_native_forest=c.is_native_forest,
                         )
                     )
+                    if c.code == 27:
+                        nodata_ha_sum += ha
+                    else:
+                        classified_ha_sum += ha
                     if c.is_forest_approved:
                         forest_ha_sum += ha
+                        if c.is_native_forest:
+                            native_ha_sum += ha
+                        else:
+                            plantation_ha_sum += ha
                 else:
                     # Ingested year exists but this class had 0 ha, or year is not ingested yet (None, never fake 0.0)
                     classes.append(
@@ -306,13 +320,18 @@ class ForestService:
                             hex_color=c.hex_color,
                             area_ha=0.0 if year_data is not None else None,
                             is_forest_approved=c.is_forest_approved,
+                            is_native_forest=c.is_native_forest,
                         )
                     )
 
             series.append(
                 AnnualStatsSeries(
                     year=y,
-                    total_forest_approved_ha=forest_ha_sum if year_data is not None else None,
+                    total_forest_approved_ha=round(forest_ha_sum, 4) if year_data is not None else None,
+                    native_forest_ha=round(native_ha_sum, 4) if year_data is not None else None,
+                    plantation_forest_ha=round(plantation_ha_sum, 4) if year_data is not None else None,
+                    nodata_area_ha=round(nodata_ha_sum, 4) if year_data is not None else None,
+                    valid_classified_ha=round(classified_ha_sum, 4) if year_data is not None else None,
                     classes=classes,
                 )
             )

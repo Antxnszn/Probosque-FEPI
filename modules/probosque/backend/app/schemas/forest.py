@@ -39,6 +39,7 @@ class ForestMetadataResponse(BaseModel):
     legend_classes: List[LegendClass]
     forest_grouping_version: str
     methodology_version: str = "PROBOSQUE-VF-1.0"
+    methodological_decision: Optional[str] = None
 
 
 class RegionSummary(BaseModel):
@@ -62,11 +63,16 @@ class AnnualClassStat(BaseModel):
     hex_color: str
     area_ha: Optional[float] = None
     is_forest_approved: bool
+    is_native_forest: bool = False
 
 
 class AnnualStatsSeries(BaseModel):
     year: int
     total_forest_approved_ha: Optional[float] = None
+    native_forest_ha: Optional[float] = None
+    plantation_forest_ha: Optional[float] = None
+    nodata_area_ha: Optional[float] = None
+    valid_classified_ha: Optional[float] = None
     classes: List[AnnualClassStat]
 
 
