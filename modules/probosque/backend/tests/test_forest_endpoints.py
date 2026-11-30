@@ -125,7 +125,14 @@ async def test_get_loss_stats():
 
 
 @pytest.mark.asyncio
-async def test_get_layers():
+async def test_get_layers(monkeypatch):
+    from app.services.forest_service import forest_service
+
+    async def _mock_live_tile(year: int):
+        return f"https://earthengine.googleapis.com/v1/projects/earthengine-legacy/maps/mock-{year}/tiles/{{z}}/{{x}}/{{y}}"
+
+    monkeypatch.setattr(forest_service, "_fetch_live_tile_url_async", _mock_live_tile)
+
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         res = await ac.get("/api/v1/forest/layers?year=2025")
@@ -137,3 +144,85 @@ async def test_get_layers():
         assert lc_layer["status"] == "ready"
         assert lc_layer["tile_url_template"] is not None
         assert "earthengine.googleapis.com" in lc_layer["tile_url_template"]
+
+
+@pytest.mark.asyncio
+async def test_year_validation_enforces_mvp_window():
+    """RN-02 / H-06: Endpoints must reject years outside the official 2010-2025 MVP range."""
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        res_before = await ac.get("/api/v1/forest/layers?year=2009")
+        assert res_before.status_code == 422
+
+        res_after = await ac.get("/api/v1/forest/layers?year=2026")
+        assert res_after.status_code == 422
+
+        res_annual_out = await ac.get("/api/v1/forest/stats/annual?region_id=15110&from=1999&to=2025")
+        assert res_annual_out.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_database_outage_returns_honest_503(monkeypatch):
+    """RN-08 / H-08: Database failures must emit HTTP 503 instead of masking as pending_ingest."""
+    from sqlalchemy.exc import OperationalError
+
+    def _broken_session():
+        raise OperationalError("SELECT 1", {}, Exception("connection refused"))
+
+    monkeypatch.setattr("app.services.forest_service.SyncSessionLocal", _broken_session)
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        res_annual = await ac.get("/api/v1/forest/stats/annual?region_id=15110&from=2010&to=2025")
+        assert res_annual.status_code == 503
+        detail = res_annual.json()["detail"]
+        assert detail["data_status"] == "unavailable"
+
+        res_loss = await ac.get("/api/v1/forest/stats/loss?region_id=15110&from=2010&to=2025")
+        assert res_loss.status_code == 503
+
+        res_trans = await ac.get("/api/v1/forest/stats/transitions?region_id=15110&from=2010&to=2025")
+        assert res_trans.status_code == 503
+
+
+@pytest.mark.asyncio
+async def test_layers_upstream_failure_marks_unavailable_and_negative_caches(monkeypatch):
+    """H-06 / RN-08: Upstream tile failure with no fresh DB token marks layer unavailable and caches failure."""
+    import httpx
+    from app.services.forest_service import forest_service
+
+    forest_service._tile_cache.clear()
+    forest_service._tile_failure_cache.clear()
+    calls = {"count": 0}
+
+    class MockFailClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        async def get(self, url, headers=None):
+            calls["count"] += 1
+            raise httpx.ConnectTimeout("Upstream timeout")
+
+    monkeypatch.setattr(httpx, "AsyncClient", MockFailClient)
+    monkeypatch.setattr(forest_service, "_get_fresh_db_raster_product", lambda ind, yr, now: None)
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        res1 = await ac.get("/api/v1/forest/layers?indicator=land_cover&year=2024")
+        assert res1.status_code == 200
+        assert res1.json()[0]["status"] == "unavailable"
+        assert calls["count"] == 1
+
+        # Second immediate call hits negative cache without hitting upstream again
+        res2 = await ac.get("/api/v1/forest/layers?indicator=land_cover&year=2024")
+        assert res2.status_code == 200
+        assert res2.json()[0]["status"] == "unavailable"
+        assert calls["count"] == 1
+
+    forest_service._tile_failure_cache.clear()
