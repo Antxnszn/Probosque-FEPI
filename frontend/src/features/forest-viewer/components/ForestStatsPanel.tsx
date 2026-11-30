@@ -18,6 +18,9 @@ interface ForestStatsPanelProps {
   annualStats: AnnualStatsResponse | null;
   lossStats: LossStatsResponse | null;
   legendClasses: LegendClass[];
+  isCompareMode?: boolean;
+  compareYearA?: number;
+  compareYearB?: number;
   isExpanded?: boolean;
   onToggleExpand?: () => void;
   onRetryStats?: () => void;
@@ -33,6 +36,9 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
   annualStats,
   lossStats: _lossStats,
   legendClasses: _legendClasses,
+  isCompareMode = false,
+  compareYearA = 2010,
+  compareYearB = 2025,
   isExpanded: controlledExpanded,
   onToggleExpand,
   onRetryStats,
@@ -54,11 +60,22 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
   const inegiCode = selectedMunicipality?.inegi_code || '15110';
   const totalAreaHa = selectedMunicipality?.area_ha || 40059.856;
 
-  // Retrieve data for current selected year
+  // Retrieve data for current selected year (or compareYearB when in compare mode)
+  const effectiveYear = isCompareMode ? compareYearB : selectedYear;
   const isDataReady = annualStats?.data_status === 'ready';
   const isDataUnavailable = annualStats?.data_status === 'unavailable';
-  const currentSeries = annualStats?.series?.find((s) => s.year === selectedYear);
+  const currentSeries = annualStats?.series?.find((s) => s.year === effectiveYear);
+  const compareSeriesA = annualStats?.series?.find((s) => s.year === compareYearA);
+  const compareSeriesB = annualStats?.series?.find((s) => s.year === compareYearB);
   const hasYearData = isDataReady && currentSeries && currentSeries.total_forest_approved_ha !== null;
+  const compareForestDeltaHa =
+    isCompareMode &&
+    compareSeriesA?.total_forest_approved_ha !== null &&
+    compareSeriesA?.total_forest_approved_ha !== undefined &&
+    compareSeriesB?.total_forest_approved_ha !== null &&
+    compareSeriesB?.total_forest_approved_ha !== undefined
+      ? compareSeriesB.total_forest_approved_ha - compareSeriesA.total_forest_approved_ha
+      : null;
 
   // Active classes with area > 0 sorted descending
   const activeClasses = (currentSeries?.classes || [])
@@ -184,19 +201,41 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
                 </span>
               </div>
 
-              {/* Metric 2: Superficie Analizada */}
-              <div className="space-y-1 pt-2 sm:pt-0 sm:pl-4">
-                <span className="text-xs text-[#6B8B78] font-medium block">Superficie total analizada (30 m)</span>
-                <div className="flex items-baseline gap-1.5">
-                  <span className="font-['Outfit',sans-serif] text-2xl sm:text-3xl font-light text-[#1B2A24] tabular-nums">
-                    {totalAnalyzedHa.toLocaleString('es-MX')}
+              {/* Metric 2: Superficie Analizada o Cambio Comparativo */}
+              {isCompareMode && compareForestDeltaHa !== null ? (
+                <div className="space-y-1 pt-2 sm:pt-0 sm:pl-4">
+                  <span className="text-xs text-[#6B8B78] font-medium block">
+                    Cambio detectado ({compareYearA} → {compareYearB})
                   </span>
-                  <span className="text-xs text-[#6B8B78]">ha</span>
+                  <div className="flex items-baseline gap-1.5">
+                    <span
+                      className={`font-['Outfit',sans-serif] text-2xl sm:text-3xl font-light tabular-nums ${
+                        compareForestDeltaHa >= 0 ? 'text-[#355044]' : 'text-[#E0643A]'
+                      }`}
+                    >
+                      {compareForestDeltaHa >= 0 ? '+' : ''}
+                      {Math.round(compareForestDeltaHa).toLocaleString('es-MX')}
+                    </span>
+                    <span className="text-xs text-[#6B8B78]">ha forestal</span>
+                  </div>
+                  <span className="text-[11px] text-[#6B8B78] block truncate tabular-nums">
+                    Analizada: {totalAnalyzedHa.toLocaleString('es-MX')} ha · Concordancia {concordancePct.toFixed(2)}%
+                  </span>
                 </div>
-                <span className="text-[11px] text-[#6B8B78] block truncate tabular-nums">
-                  Concordancia INEGI: {concordancePct.toFixed(3)}% ({diffInegiHa >= 0 ? `+${diffInegiHa.toFixed(1)}` : diffInegiHa.toFixed(1)} ha)
-                </span>
-              </div>
+              ) : (
+                <div className="space-y-1 pt-2 sm:pt-0 sm:pl-4">
+                  <span className="text-xs text-[#6B8B78] font-medium block">Superficie total analizada (30 m)</span>
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="font-['Outfit',sans-serif] text-2xl sm:text-3xl font-light text-[#1B2A24] tabular-nums">
+                      {totalAnalyzedHa.toLocaleString('es-MX')}
+                    </span>
+                    <span className="text-xs text-[#6B8B78]">ha</span>
+                  </div>
+                  <span className="text-[11px] text-[#6B8B78] block truncate tabular-nums">
+                    Concordancia INEGI: {concordancePct.toFixed(3)}% ({diffInegiHa >= 0 ? `+${diffInegiHa.toFixed(1)}` : diffInegiHa.toFixed(1)} ha)
+                  </span>
+                </div>
+              )}
 
               {/* Metric 3: Usos No Forestales */}
               <div className="space-y-1 pt-2 sm:pt-0 sm:pl-4">

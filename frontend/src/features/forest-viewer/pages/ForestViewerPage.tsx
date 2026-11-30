@@ -107,6 +107,8 @@ export const ForestViewerPage: React.FC = () => {
   const [annualStats, setAnnualStats] = useState<AnnualStatsResponse | null>(null);
   const [lossStats, setLossStats] = useState<LossStatsResponse | null>(null);
   const [activeRasterLayer, setActiveRasterLayer] = useState<LayerSpec | null>(null);
+  const [compareRasterLayerA, setCompareRasterLayerA] = useState<LayerSpec | null>(null);
+  const [compareRasterLayerB, setCompareRasterLayerB] = useState<LayerSpec | null>(null);
   const [layerError, setLayerError] = useState<string | null>(null);
   const [isLoadingData, setIsLoadingData] = useState<boolean>(true);
   const [statsReloadTick, setStatsReloadTick] = useState<number>(0);
@@ -215,6 +217,39 @@ export const ForestViewerPage: React.FC = () => {
     };
   }, [selectedYear, activeIndicator, layerReloadTick]);
 
+  // Load synchronized Year A and Year B raster layers when compare mode is active (HU-VIS-10)
+  useEffect(() => {
+    let isMounted = true;
+    async function loadCompareLayers() {
+      if (!isCompareMode) {
+        setCompareRasterLayerA(null);
+        setCompareRasterLayerB(null);
+        return;
+      }
+      try {
+        const [layersA, layersB] = await Promise.all([
+          fetchLayers(compareYearA),
+          fetchLayers(compareYearB),
+        ]);
+        if (!isMounted) return;
+        const matchedA = layersA.find((l) => l.indicator === activeIndicator) || layersA[0] || null;
+        const matchedB = layersB.find((l) => l.indicator === activeIndicator) || layersB[0] || null;
+        setCompareRasterLayerA(matchedA);
+        setCompareRasterLayerB(matchedB);
+      } catch (err) {
+        if (isMounted) {
+          setCompareRasterLayerA(null);
+          setCompareRasterLayerB(null);
+        }
+        console.warn('Error loading compare layers', err);
+      }
+    }
+    loadCompareLayers();
+    return () => {
+      isMounted = false;
+    };
+  }, [isCompareMode, compareYearA, compareYearB, activeIndicator, layerReloadTick]);
+
   const selectedMunicipality = useMemo(() => {
     if (selectedCode === '15') {
       return {
@@ -292,6 +327,7 @@ export const ForestViewerPage: React.FC = () => {
           onChangeCompareYearA={setCompareYearA}
           compareYearB={compareYearB}
           onChangeCompareYearB={setCompareYearB}
+          annualStats={annualStats}
           metadata={metadata}
           onOpenMetadataModal={() => setIsMetadataModalOpen(true)}
           isOpenMobile={isSidebarMobileOpen}
@@ -311,6 +347,8 @@ export const ForestViewerPage: React.FC = () => {
               activeIndicator={activeIndicator}
               selectedYear={selectedYear}
               activeRasterLayer={activeRasterLayer}
+              compareRasterLayerA={compareRasterLayerA}
+              compareRasterLayerB={compareRasterLayerB}
               legendClasses={metadata?.legend_classes || []}
               layerError={layerError}
               onRetryLayer={() => setLayerReloadTick((prev) => prev + 1)}
@@ -328,6 +366,9 @@ export const ForestViewerPage: React.FC = () => {
             annualStats={annualStats}
             lossStats={lossStats}
             legendClasses={metadata?.legend_classes || []}
+            isCompareMode={isCompareMode}
+            compareYearA={compareYearA}
+            compareYearB={compareYearB}
             isExpanded={isStatsExpanded}
             onToggleExpand={() => setIsStatsExpanded((prev) => !prev)}
             onRetryStats={() => setStatsReloadTick((prev) => prev + 1)}
