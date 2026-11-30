@@ -15,11 +15,21 @@ async def test_get_forest_metadata():
         assert 2010 in data["years_available"]
         assert 2025 in data["years_available"]
         assert "mapbiomas_mexico" in data["sources"]
+        assert data["sources"]["mapbiomas_mexico"]["license"] == "CC BY 4.0"
         assert "hansen_gfc" in data["sources"]
-        assert len(data["legend_classes"]) >= 15
+        assert "inegi_marco_geoestadistico" in data["sources"]
+        assert data["sources"]["inegi_marco_geoestadistico"]["collection_version"] == "Diciembre 2023"
+        assert "esri_basemaps" in data["sources"]
+        assert len(data["legend_classes"]) == 17
+        assert data["methodological_decision"] is not None
         temperate_forest = next((c for c in data["legend_classes"] if c["code"] == 88), None)
         assert temperate_forest is not None
         assert temperate_forest["is_forest_approved"] is True
+        assert temperate_forest["is_native_forest"] is True
+        plantation = next((c for c in data["legend_classes"] if c["code"] == 9), None)
+        assert plantation is not None
+        assert plantation["is_forest_approved"] is True
+        assert plantation["is_native_forest"] is False
 
 
 @pytest.mark.asyncio
@@ -96,6 +106,12 @@ async def test_get_annual_stats_and_validation():
         c88_2025 = next((c for c in s2025["classes"] if c["code"] == 88), None)
         assert c88_2025 is not None and round(c88_2025["area_ha"]) == 32281
         assert round(s2025["total_forest_approved_ha"]) in (32281, 36743)
+        assert s2025["native_forest_ha"] is not None
+        assert s2025["plantation_forest_ha"] is not None
+        assert s2025["nodata_area_ha"] is not None
+        assert round(s2025["native_forest_ha"] + s2025["plantation_forest_ha"], 2) == round(
+            s2025["total_forest_approved_ha"], 2
+        )
 
         # 2. Ingested region: Acambay (15001) must return ready with full multitemporal series
         res_acambay = await ac.get("/api/v1/forest/stats/annual?region_id=15001&from=2010&to=2025")

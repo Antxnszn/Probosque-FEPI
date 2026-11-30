@@ -35,6 +35,7 @@ export interface ForestMetadata {
   legend_classes: LegendClass[];
   forest_grouping_version: string;
   methodology_version: string;
+  methodological_decision?: string;
 }
 
 export interface RegionSummary {
@@ -58,11 +59,16 @@ export interface AnnualClassStat {
   hex_color: string;
   area_ha?: number | null;
   is_forest_approved: boolean;
+  is_native_forest?: boolean;
 }
 
 export interface AnnualStatsSeries {
   year: number;
   total_forest_approved_ha?: number | null;
+  native_forest_ha?: number | null;
+  plantation_forest_ha?: number | null;
+  nodata_area_ha?: number | null;
+  valid_classified_ha?: number | null;
   classes: AnnualClassStat[];
 }
 

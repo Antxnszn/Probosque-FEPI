@@ -243,6 +243,12 @@ def run_mass_ingestion():
 
                 total_valid_ha = float(y_stat.get("total", 0.0))
                 items = y_stat.get("items", [])
+                nodata_ha = sum(
+                    float(it.get("value", 0.0))
+                    for it in items
+                    if it.get("pixelValue") == 27
+                )
+                classified_ha = max(0.0, total_valid_ha - nodata_ha)
 
                 for item in items:
                     pixel_val = item.get("pixelValue")
@@ -255,8 +261,8 @@ def run_mass_ingestion():
                         "class_code": pixel_val,
                         "area_ha": round(area_val, 4),
                         "valid_area_ha": round(total_valid_ha, 4),
-                        "nodata_area_ha": 0.0,
-                        "classified_area_ha": round(total_valid_ha, 4),
+                        "nodata_area_ha": round(nodata_ha, 4),
+                        "classified_area_ha": round(classified_ha, 4),
                         "boundary_version": "INEGI-MG-2023",
                         "collection_version": "1.0",
                         "processing_version": PROCESSING_VERSION,

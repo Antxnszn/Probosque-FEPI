@@ -50,6 +50,20 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
 
   const totalAnalyzedHa = activeClasses.reduce((acc, c) => acc + (c.area_ha || 0), 0);
   const forestApprovedHa = currentSeries?.total_forest_approved_ha ?? 0;
+  const nativeForestHa =
+    currentSeries?.native_forest_ha ??
+    (currentSeries?.classes || [])
+      .filter((c) => c.is_forest_approved && c.code !== 9)
+      .reduce((acc, c) => acc + (c.area_ha || 0), 0);
+  const plantationForestHa =
+    currentSeries?.plantation_forest_ha ??
+    (currentSeries?.classes || [])
+      .filter((c) => c.code === 9)
+      .reduce((acc, c) => acc + (c.area_ha || 0), 0);
+  const nodataHa =
+    currentSeries?.nodata_area_ha ??
+    (currentSeries?.classes?.find((c) => c.code === 27)?.area_ha ?? 0);
+  const nodataPct = totalAnalyzedHa > 0 ? (nodataHa / totalAnalyzedHa) * 100 : 0;
   const forestCoverPct = totalAnalyzedHa > 0 ? (forestApprovedHa / totalAnalyzedHa) * 100 : 0;
 
   // Difference between pixel raster analysis and official INEGI polygon
@@ -138,54 +152,60 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 divide-y sm:divide-y-0 sm:divide-x divide-[#6B8B78]/20">
               {/* Metric 1: Cobertura Forestal Aprobada */}
               <div className="space-y-1">
-                <span className="text-xs text-[#6B8B78] font-medium block">Bosque Nativo Aprobado</span>
-                <div className="flex items-baseline gap-1.5">
+                <span className="text-xs text-[#6B8B78] font-medium block">Cobertura Forestal Aprobada</span>
+                <div className="flex items-baseline gap-1.5 flex-wrap">
                   <span className="font-['Outfit',sans-serif] text-2xl sm:text-3xl font-light text-[#355044] tabular-nums">
                     {forestApprovedHa.toLocaleString('es-MX')}
                   </span>
                   <span className="text-xs text-[#6B8B78]">ha</span>
+                  <span className="text-[11px] font-semibold bg-[#B9C8B2]/70 text-[#1B2A24] px-2 py-0.5 rounded-full tabular-nums">
+                    {forestCoverPct.toFixed(1)}%
+                  </span>
                 </div>
-                <span className="text-xs font-semibold text-[#355044] block">
-                  {forestCoverPct.toFixed(1)}% del territorio ({selectedYear})
+                <span className="text-[11px] text-[#6B8B78] block truncate" title="Agrupación probosque-v1.0: bosque nativo (88, 89, 3) y plantación forestal (9)">
+                  Nativo: {nativeForestHa.toLocaleString('es-MX')} ha · Plantación: {plantationForestHa.toLocaleString('es-MX')} ha
                 </span>
               </div>
 
               {/* Metric 2: Superficie Analizada */}
               <div className="space-y-1 pt-2 sm:pt-0 sm:pl-4">
-                <span className="text-xs text-[#6B8B78] font-medium block">Superficie Raster 30m</span>
+                <span className="text-xs text-[#6B8B78] font-medium block">Superficie total analizada (30 m)</span>
                 <div className="flex items-baseline gap-1.5">
                   <span className="font-['Outfit',sans-serif] text-2xl sm:text-3xl font-light text-[#1B2A24] tabular-nums">
                     {totalAnalyzedHa.toLocaleString('es-MX')}
                   </span>
                   <span className="text-xs text-[#6B8B78]">ha</span>
                 </div>
-                <span className="text-xs text-[#6B8B78] block truncate">
-                  Concordancia INEGI: {concordancePct.toFixed(2)}%
+                <span className="text-[11px] text-[#6B8B78] block truncate tabular-nums">
+                  Concordancia INEGI: {concordancePct.toFixed(3)}% ({diffInegiHa >= 0 ? `+${diffInegiHa.toFixed(1)}` : diffInegiHa.toFixed(1)} ha)
                 </span>
               </div>
 
               {/* Metric 3: Usos No Forestales */}
               <div className="space-y-1 pt-2 sm:pt-0 sm:pl-4">
-                <span className="text-xs text-[#6B8B78] font-medium block">Otros Usos del Suelo</span>
-                <div className="flex items-baseline gap-1.5">
+                <span className="text-xs text-[#6B8B78] font-medium block">Otros usos del suelo</span>
+                <div className="flex items-baseline gap-1.5 flex-wrap">
                   <span className="font-['Outfit',sans-serif] text-2xl sm:text-3xl font-light text-[#E0643A] tabular-nums">
                     {(totalAnalyzedHa - forestApprovedHa).toLocaleString('es-MX')}
                   </span>
                   <span className="text-xs text-[#6B8B78]">ha</span>
+                  <span className="text-[11px] font-semibold text-[#E0643A] tabular-nums">
+                    {((1 - forestCoverPct / 100) * 100).toFixed(1)}%
+                  </span>
                 </div>
-                <span className="text-xs text-[#6B8B78] block">
-                  {((1 - forestCoverPct / 100) * 100).toFixed(1)}% (Agrícola, urbano, agua)
+                <span className="text-[11px] text-[#6B8B78] block truncate">
+                  Pastizal cultivado, agua, área urbana y matorrales
                 </span>
               </div>
 
-              {/* Metric 4: Validación Científica */}
+              {/* Metric 4: Trazabilidad y Observación */}
               <div className="space-y-1 pt-2 sm:pt-0 sm:pl-4">
-                <span className="text-xs text-[#6B8B78] font-medium block">Validación Científica</span>
-                <div className="font-['Outfit',sans-serif] text-xl font-medium text-[#355044] mt-1">
-                  MapBiomas México
+                <span className="text-xs text-[#6B8B78] font-medium block">Fuente y calidad de corte</span>
+                <div className="font-['Outfit',sans-serif] text-lg sm:text-xl font-medium text-[#355044] mt-0.5">
+                  MapBiomas Col. 1.0
                 </div>
-                <span className="text-xs text-[#6B8B78] block">
-                  Colección 1.0 (Píxel 30m verificado)
+                <span className="text-[11px] text-[#6B8B78] block truncate tabular-nums">
+                  Sin observación (clase 27): {nodataHa.toLocaleString('es-MX', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ha ({nodataPct.toFixed(2)}%)
                 </span>
               </div>
             </div>
@@ -198,16 +218,17 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-[#1B2A24] flex items-center gap-1.5">
                       <Layers className="w-4 h-4 text-[#355044]" />
-                      <span>Desglose por Clases Oficiales ({selectedYear})</span>
+                      <span>Desglose por categoría oficial (mayor a menor superficie)</span>
                     </span>
                     <span className="text-xs text-[#6B8B78]">
-                      {activeClasses.length} categorías detectadas
+                      {activeClasses.length} categorías presentes en {selectedYear}
                     </span>
                   </div>
 
                   <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
                     {activeClasses.map((c) => {
                       const pct = totalAnalyzedHa > 0 ? ((c.area_ha || 0) / totalAnalyzedHa) * 100 : 0;
+                      const isPlantation = c.code === 9 || (c.is_forest_approved && c.is_native_forest === false);
                       return (
                         <div
                           key={c.code}
@@ -221,8 +242,14 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
                               />
                               <span className="font-semibold text-[#1B2A24] truncate">{c.name_es}</span>
                               {c.is_forest_approved && (
-                                <span className="text-[10px] bg-[#B9C8B2] text-[#1B2A24] px-2 py-0.5 rounded-full font-semibold">
-                                  Bosque Aprobado
+                                <span
+                                  className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${
+                                    isPlantation
+                                      ? 'bg-[#D9D1B8] text-[#355044]'
+                                      : 'bg-[#B9C8B2] text-[#1B2A24]'
+                                  }`}
+                                >
+                                  {isPlantation ? 'Plantación aprobada (no nativo)' : 'Cobertura aprobada'}
                                 </span>
                               )}
                             </div>
@@ -257,40 +284,57 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-[#1B2A24] flex items-center gap-1.5">
                       <TreePine className="w-4 h-4 text-[#355044]" />
-                      <span>Trazabilidad y Decisión Metodológica</span>
+                      <span>Concordancia frente a INEGI y trazabilidad</span>
                     </span>
                     <span className="text-[11px] font-semibold text-[#355044] bg-[#D9D1B8] px-2 py-0.5 rounded-full">
                       CC BY 4.0
                     </span>
                   </div>
 
-                  <div className="rounded-xl bg-[#EAE4D3] p-3 text-xs text-[#1B2A24] space-y-2">
+                  <div className="rounded-xl bg-[#EAE4D3] p-3 text-xs text-[#1B2A24] space-y-2.5">
+                    <div className="space-y-1 pb-2 border-b border-[#6B8B78]/20">
+                      <div className="flex items-baseline justify-between">
+                        <span className="text-[#6B8B78] text-[11px]">Concordancia territorial</span>
+                        <strong className="font-['Outfit',sans-serif] text-lg font-semibold text-[#355044] tabular-nums">
+                          {concordancePct.toFixed(3)}%
+                        </strong>
+                      </div>
+                      <div className="w-full bg-[#D9D1B8] rounded-full h-1.5 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-[#355044]"
+                          style={{ width: `${Math.min(100, Math.max(0, concordancePct))}%` }}
+                        />
+                      </div>
+                    </div>
+
                     <div className="grid grid-cols-2 gap-2 text-xs pb-2 border-b border-[#6B8B78]/20">
                       <div>
-                        <span className="text-[#6B8B78] block text-[11px]">Superficie válida analizada:</span>
-                        <strong className="text-[#1B2A24]">{totalAnalyzedHa.toLocaleString('es-MX')} ha</strong>
+                        <span className="text-[#6B8B78] block text-[11px]">Superficie oficial vectorial (INEGI dic-2023):</span>
+                        <strong className="text-[#1B2A24] tabular-nums">{totalAreaHa.toLocaleString('es-MX')} ha</strong>
                       </div>
                       <div>
-                        <span className="text-[#6B8B78] block text-[11px]">Área sin nubes:</span>
-                        <strong className="text-[#355044]">100% verificado</strong>
+                        <span className="text-[#6B8B78] block text-[11px]">Superficie ráster analizada (30 m):</span>
+                        <strong className="text-[#1B2A24] tabular-nums">{totalAnalyzedHa.toLocaleString('es-MX')} ha</strong>
                       </div>
                       <div>
-                        <span className="text-[#6B8B78] block text-[11px]">Superficie vectorial INEGI:</span>
-                        <strong className="text-[#1B2A24]">{totalAreaHa.toLocaleString('es-MX')} ha</strong>
-                      </div>
-                      <div>
-                        <span className="text-[#6B8B78] block text-[11px]">Diferencia rasterización:</span>
-                        <strong className="text-[#6B8B78]">
+                        <span className="text-[#6B8B78] block text-[11px]">Diferencia de rasterización:</span>
+                        <strong className="text-[#6B8B78] tabular-nums">
                           {diffInegiHa >= 0 ? `+${diffInegiHa.toFixed(1)}` : diffInegiHa.toFixed(1)} ha
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-[#6B8B78] block text-[11px]">Área sin observación (no-data, clase 27):</span>
+                        <strong className="text-[#355044] tabular-nums">
+                          {nodataHa.toLocaleString('es-MX', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ha ({nodataPct.toFixed(2)}%)
                         </strong>
                       </div>
                     </div>
 
                     <p className="text-xs leading-relaxed text-[#6B8B78]">
-                      <strong className="text-[#355044]">Criterio Forestal Institucional:</strong> El agrupamiento
-                      de clases forestales aprobadas (Bosque templado código 88) corresponde a la definición técnica de
-                      PROBOSQUE para fiscalizar el macizo boscoso nativo. Las áreas agrícolas y urbanas se mapean fielmente
-                      según la Colección 1 de MapBiomas México pero quedan excluidas del stock de incentivos de conservación.
+                      <strong className="text-[#355044]">Criterio institucional probosque-v1.0:</strong> La Cobertura
+                      Forestal Aprobada integra bosque templado (88), selva seca (89), bosque húmedo tropical (3) y
+                      plantación forestal (9). La clase 9 corresponde a plantaciones forestales inducidas o comerciales
+                      (no nativas) y se desglosa de forma diferenciada respecto al bosque nativo.
                     </p>
                   </div>
                 </div>
