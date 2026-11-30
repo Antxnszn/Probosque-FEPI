@@ -318,3 +318,97 @@ async def test_transition_stats_and_municipal_changes():
                 )
                 session.commit()
             session.close()
+
+
+@pytest.mark.asyncio
+async def test_hansen_loss_stats_and_layer_persistence():
+    """HU-VIS-09 / HU-VIS-16 / RN-05 / RN-06: Verify Hansen GFC v1.13 loss persistence, disclaimer, and layer."""
+    from datetime import datetime, timezone
+    from app.database import SyncSessionLocal
+    from app.models.forest import DataSource, RasterProduct, RegionLossStat
+
+    session = SyncSessionLocal()
+    created_ds_id = None
+    loss_ids = []
+    rp_id = None
+
+    try:
+        ds = session.query(DataSource).filter_by(key="hansen_gfc").first()
+        if not ds:
+            ds = DataSource(
+                key="hansen_gfc",
+                provider="Hansen / UMD / GLAD / Google",
+                product="Global Forest Change v1.13",
+                collection_version="v1.13",
+                asset_id="UMD/hansen/global_forest_change_2025_v1_13",
+                first_year=2000,
+                last_year=2025,
+                resolution_m=30.0,
+                license="CC BY 4.0",
+                citation="Hansen et al. (2013)",
+                ingest_status="ready",
+            )
+            session.add(ds)
+            session.flush()
+            created_ds_id = ds.id
+
+        now = datetime.now(timezone.utc)
+        l1 = RegionLossStat(
+            region_id="15110",
+            source_id=ds.id,
+            year=2020,
+            canopy_threshold_pct=30,
+            gross_loss_ha=42.5,
+            processing_version="pytest-hansen-v1",
+            created_at=now,
+        )
+        l2 = RegionLossStat(
+            region_id="15110",
+            source_id=ds.id,
+            year=2024,
+            canopy_threshold_pct=30,
+            gross_loss_ha=17.5,
+            processing_version="pytest-hansen-v1",
+            created_at=now,
+        )
+        rp = RasterProduct(
+            source_id=ds.id,
+            indicator="tree_cover_loss",
+            year=2024,
+            region_scope="15",
+            processing_version="pytest-hansen-v1",
+            tile_strategy="xyz",
+            tile_url_template="https://earthengine.googleapis.com/v1/projects/mock-hansen/tiles/{z}/{x}/{y}",
+            status="ready",
+            produced_at=now,
+        )
+        session.add_all([l1, l2, rp])
+        session.commit()
+        loss_ids = [l1.id, l2.id]
+        rp_id = rp.id
+
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as ac:
+            res_loss = await ac.get("/api/v1/forest/stats/loss?region_id=15110&from=2010&to=2025")
+            assert res_loss.status_code == 200
+            l_data = res_loss.json()
+            assert l_data["data_status"] == "ready"
+            assert l_data["canopy_threshold_pct"] == 30
+            assert l_data["total_period_loss_ha"] == 60.0
+            assert "NO equivale" in l_data["scientific_disclaimer"]
+
+            res_lyr = await ac.get("/api/v1/forest/layers?indicator=tree_cover_loss&year=2024")
+            assert res_lyr.status_code == 200
+            lyrs = res_lyr.json()
+            assert len(lyrs) == 1
+            assert lyrs[0]["status"] == "ready"
+            assert "mock-hansen" in lyrs[0]["tile_url_template"]
+    finally:
+        if loss_ids:
+            session.query(RegionLossStat).filter(RegionLossStat.id.in_(loss_ids)).delete(synchronize_session=False)
+        if rp_id:
+            session.query(RasterProduct).filter(RasterProduct.id == rp_id).delete(synchronize_session=False)
+        if created_ds_id:
+            session.query(DataSource).filter(DataSource.id == created_ds_id).delete(synchronize_session=False)
+        session.commit()
+        session.close()

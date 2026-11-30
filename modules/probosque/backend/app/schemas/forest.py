@@ -98,6 +98,7 @@ class LossStatsResponse(BaseModel):
     unit: str = "ha"
     source: Dict[str, Any]
     canopy_threshold_pct: int = 30
+    total_period_loss_ha: Optional[float] = None
     scientific_disclaimer: str = (
         "La pérdida bruta de cobertura arbórea (Hansen) mide perturbaciones del dosel arbóreo "
         "y NO equivale automáticamente a deforestación permanente ni cambio de uso de suelo."

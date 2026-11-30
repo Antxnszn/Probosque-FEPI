@@ -17,6 +17,7 @@ from app.models.forest import (
     RasterProduct,
     RegionYearStat,
     RegionTransitionStat,
+    RegionLossStat,
 )
 from app.schemas.forest import (
     ForestMetadataResponse,
@@ -366,20 +367,43 @@ class ForestService:
         return await asyncio.to_thread(self.get_annual_stats, region_id, year_from, year_to)
 
     def get_loss_stats(self, region_id: str, year_from: int = MVP_MIN_YEAR, year_to: int = MVP_MAX_YEAR) -> LossStatsResponse:
-        self._verify_db_connectivity()
         region_detail = self.get_region_detail(region_id)
         name = region_detail.name if region_detail else region_id
 
         clamped_from = max(MVP_MIN_YEAR, year_from)
         clamped_to = min(MVP_MAX_YEAR, year_to)
 
+        loss_by_year: Dict[int, float] = {}
+        session = self._get_db_session()
+        try:
+            rows = (
+                session.query(RegionLossStat)
+                .filter(
+                    RegionLossStat.region_id == region_id,
+                    RegionLossStat.year >= clamped_from,
+                    RegionLossStat.year <= clamped_to,
+                    RegionLossStat.canopy_threshold_pct == 30,
+                )
+                .all()
+            )
+            for r in rows:
+                loss_by_year[r.year] = float(r.gross_loss_ha)
+        except SQLAlchemyError as exc:
+            raise ForestServiceUnavailableError(
+                f"Failed querying tree cover loss stats for region '{region_id}': {exc}"
+            ) from exc
+        finally:
+            session.close()
+
+        has_data = len(loss_by_year) > 0
         series = [
             LossStatsYear(
                 year=y,
-                gross_tree_cover_loss_ha=None,
+                gross_tree_cover_loss_ha=round(loss_by_year[y], 4) if y in loss_by_year else None,
             )
             for y in range(clamped_from, clamped_to + 1)
         ]
+        total_loss = round(sum(loss_by_year.values()), 4) if has_data else None
 
         return LossStatsResponse(
             region_id=region_id,
@@ -391,8 +415,10 @@ class ForestService:
                 "collection": "v1.13",
                 "resolution_m": 30,
             },
+            canopy_threshold_pct=30,
+            total_period_loss_ha=total_loss,
             series=series,
-            data_status="pending_ingest",
+            data_status="ready" if has_data else "pending_ingest",
         )
 
     async def get_loss_stats_async(
@@ -709,16 +735,23 @@ class ForestService:
             )
 
         if indicator is None or indicator == "tree_cover_loss":
+            hansen_rp = await asyncio.to_thread(
+                self._get_fresh_db_raster_product, "tree_cover_loss", target_year, now
+            )
             layers.append(
                 LayerSpec(
                     id=f"hansen_loss_{target_year}",
                     indicator="tree_cover_loss",
-                    name="Pérdida Bruta de Cobertura Arbórea (Hansen v1.13)",
+                    name=f"Pérdida Bruta de Cobertura Arbórea {target_year} (Hansen v1.13)",
                     year=target_year,
-                    tile_strategy="xyz",
-                    tile_url_template=None,
-                    status="pending_ingest",
-                    legend=[{"label": "Año de pérdida (2010-2025)", "color": "#dc2626"}],
+                    tile_strategy=hansen_rp["tile_strategy"] if hansen_rp else "xyz",
+                    tile_url_template=hansen_rp["tile_url_template"] if hansen_rp else None,
+                    status="ready" if hansen_rp else "pending_ingest",
+                    legend=[
+                        {"label": "Pérdida temprana (2010–2014)", "color": "#f59e0b"},
+                        {"label": "Pérdida intermedia (2015–2019)", "color": "#ea580c"},
+                        {"label": "Pérdida reciente (2020–2025)", "color": "#dc2626"},
+                    ],
                 )
             )
 

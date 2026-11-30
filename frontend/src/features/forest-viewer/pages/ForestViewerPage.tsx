@@ -425,6 +425,7 @@ export const ForestViewerPage: React.FC = () => {
             onOpenMetadataModal={() => setIsMetadataModalOpen(true)}
             onChangeYear={setSelectedYear}
             onSelectMunicipality={handleSelectMunicipality}
+            onSwitchToLandCover={() => setActiveIndicator('land_cover')}
           />
         </main>
       </div>

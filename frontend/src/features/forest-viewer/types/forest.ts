@@ -94,6 +94,7 @@ export interface LossStatsResponse {
   unit: string;
   source: Record<string, any>;
   canopy_threshold_pct: number;
+  total_period_loss_ha?: number | null;
   scientific_disclaimer: string;
   series: LossStatsYear[];
   data_status: 'ready' | 'pending_ingest' | 'unavailable';
