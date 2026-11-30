@@ -4,7 +4,7 @@ import {
   MapPin,
   Layers,
   Calendar,
-  SplitSquareVertical,
+  SplitSquareHorizontal,
   Info,
   Check,
   ChevronRight,
@@ -371,7 +371,7 @@ export const ViewerSidebar: React.FC<ViewerSidebarProps> = ({
         <section className="rounded-3xl bg-[#D9D1B8]/40 border border-[#6B8B78]/15 p-4 space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <SplitSquareVertical className="w-4 h-4 text-[#355044]" />
+              <SplitSquareHorizontal className="w-4 h-4 text-[#355044]" />
               <span className="text-xs font-semibold text-[#1B2A24]">Modo Comparativo</span>
             </div>
             <button

@@ -126,13 +126,76 @@ const BASEMAP_STYLES: Record<BasemapMode, StyleSpecification> = {
   },
 };
 
+function buildMunicipalFillPaint(
+  selectedMunicipalityCode: string | null,
+  isRasterReady: boolean,
+  isChangeHighlightActive: boolean,
+  municipalChanges: MunicipalChangeMapResponse | null
+): {
+  fillColor: maplibregl.ExpressionSpecification;
+  fillOpacity: maplibregl.ExpressionSpecification;
+} {
+  const hasChoropleth =
+    isChangeHighlightActive &&
+    municipalChanges?.data_status === 'ready' &&
+    municipalChanges.items.length > 0;
+
+  if (hasChoropleth) {
+    const matchPairs: (string | maplibregl.ExpressionSpecification)[] = ['match', ['get', 'inegi_code']];
+    for (const item of municipalChanges!.items) {
+      const color =
+        item.change_category === 'loss'
+          ? '#E0643A'
+          : item.change_category === 'gain'
+          ? '#329c5a'
+          : item.change_category === 'stable'
+          ? '#D9D1B8'
+          : '#94a3b8';
+      matchPairs.push(item.region_id, color);
+    }
+    matchPairs.push('#94a3b8');
+    return {
+      fillColor: matchPairs as unknown as maplibregl.ExpressionSpecification,
+      fillOpacity: [
+        'case',
+        ['boolean', ['feature-state', 'hover'], false],
+        0.84,
+        0.65,
+      ] as maplibregl.ExpressionSpecification,
+    };
+  }
+
+  return {
+    fillColor: [
+      'case',
+      ['==', ['get', 'inegi_code'], selectedMunicipalityCode || ''],
+      '#10b981',
+      ['boolean', ['feature-state', 'hover'], false],
+      '#059669',
+      '#1e293b',
+    ] as maplibregl.ExpressionSpecification,
+    fillOpacity: (isRasterReady
+      ? ['case', ['boolean', ['feature-state', 'hover'], false], 0.25, 0.0]
+      : [
+          'case',
+          ['==', ['get', 'inegi_code'], selectedMunicipalityCode || ''],
+          0.45,
+          ['boolean', ['feature-state', 'hover'], false],
+          0.35,
+          0.12,
+        ]) as maplibregl.ExpressionSpecification,
+  };
+}
+
 function syncMapSourcesAndLayers(
   map: MapLibreMap,
   municipalitiesGeoJSON: GeoJSON.FeatureCollection,
   stateGeoJSON: GeoJSON.FeatureCollection | null,
   selectedMunicipalityCode: string | null,
   rasterLayer: LayerSpec | null | undefined,
-  opacity: number
+  opacity: number,
+  isChangeHighlightActive: boolean,
+  municipalChanges: MunicipalChangeMapResponse | null
 ) {
   if (!map.isStyleLoaded()) return;
 
@@ -184,16 +247,12 @@ function syncMapSourcesAndLayers(
     });
   }
 
-  const fillOpacityExpr = isRasterReady
-    ? (['case', ['boolean', ['feature-state', 'hover'], false], 0.25, 0.0] as maplibregl.ExpressionSpecification)
-    : ([
-        'case',
-        ['==', ['get', 'inegi_code'], selectedMunicipalityCode || ''],
-        0.45,
-        ['boolean', ['feature-state', 'hover'], false],
-        0.35,
-        0.12,
-      ] as maplibregl.ExpressionSpecification);
+  const { fillColor, fillOpacity } = buildMunicipalFillPaint(
+    selectedMunicipalityCode,
+    isRasterReady,
+    isChangeHighlightActive,
+    municipalChanges
+  );
 
   if (!map.getLayer('municipalities-fill')) {
     map.addLayer({
@@ -201,19 +260,13 @@ function syncMapSourcesAndLayers(
       type: 'fill',
       source: 'municipalities',
       paint: {
-        'fill-color': [
-          'case',
-          ['==', ['get', 'inegi_code'], selectedMunicipalityCode || ''],
-          '#10b981',
-          ['boolean', ['feature-state', 'hover'], false],
-          '#059669',
-          '#1e293b',
-        ],
-        'fill-opacity': fillOpacityExpr,
+        'fill-color': fillColor,
+        'fill-opacity': fillOpacity,
       },
     });
   } else {
-    map.setPaintProperty('municipalities-fill', 'fill-opacity', fillOpacityExpr);
+    map.setPaintProperty('municipalities-fill', 'fill-color', fillColor);
+    map.setPaintProperty('municipalities-fill', 'fill-opacity', fillOpacity);
   }
 
   if (!map.getLayer('municipalities-borders')) {
@@ -307,6 +360,14 @@ export const ForestMap: React.FC<ForestMapProps> = ({
     rasterOpacityRef.current = rasterOpacity;
   }, [rasterOpacity]);
 
+  const choroplethStateRef = useRef<{ active: boolean; data: MunicipalChangeMapResponse | null }>({
+    active: isChangeHighlightActive,
+    data: municipalChanges,
+  });
+  useEffect(() => {
+    choroplethStateRef.current = { active: isChangeHighlightActive, data: municipalChanges };
+  }, [isChangeHighlightActive, municipalChanges]);
+
   // Effective left layer: compareRasterLayerA when compare mode is active, otherwise activeRasterLayer
   const primaryLayer = isCompareMode ? compareRasterLayerA : activeRasterLayer;
 
@@ -367,6 +428,7 @@ export const ForestMap: React.FC<ForestMapProps> = ({
     secondaryMap.on('load', () => {
       setCompareMapLoaded(true);
       secondaryMap.resize();
+      requestAnimationFrame(() => secondaryMap.resize());
     });
 
     const syncFromPrimary = () => {
@@ -447,7 +509,9 @@ export const ForestMap: React.FC<ForestMapProps> = ({
         stateGeoJSON,
         selectedMunicipalityCode,
         primaryLayer,
-        rasterOpacityRef.current
+        rasterOpacityRef.current,
+        choroplethStateRef.current.active,
+        choroplethStateRef.current.data
       );
     };
 
@@ -512,7 +576,9 @@ export const ForestMap: React.FC<ForestMapProps> = ({
         stateGeoJSON,
         selectedMunicipalityCode,
         compareRasterLayerB,
-        rasterOpacityRef.current
+        rasterOpacityRef.current,
+        choroplethStateRef.current.active,
+        choroplethStateRef.current.data
       );
     };
 
@@ -575,69 +641,21 @@ export const ForestMap: React.FC<ForestMapProps> = ({
 
   // Update selected highlight and municipal change choropleth (HU-VIS-11) across active maps
   useEffect(() => {
-    const hasChoropleth =
-      isChangeHighlightActive &&
-      municipalChanges?.data_status === 'ready' &&
-      municipalChanges.items.length > 0;
-
-    let fillColorExpr: maplibregl.ExpressionSpecification;
-    if (hasChoropleth) {
-      const matchPairs: (string | maplibregl.ExpressionSpecification)[] = ['match', ['get', 'inegi_code']];
-      for (const item of municipalChanges!.items) {
-        const color =
-          item.change_category === 'loss'
-            ? '#E0643A'
-            : item.change_category === 'gain'
-            ? '#329c5a'
-            : item.change_category === 'stable'
-            ? '#D9D1B8'
-            : '#94a3b8';
-        matchPairs.push(item.region_id, color);
-      }
-      matchPairs.push('#94a3b8');
-      fillColorExpr = matchPairs as unknown as maplibregl.ExpressionSpecification;
-    } else {
-      fillColorExpr = [
-        'case',
-        ['==', ['get', 'inegi_code'], selectedMunicipalityCode || ''],
-        '#10b981',
-        ['boolean', ['feature-state', 'hover'], false],
-        '#059669',
-        '#1e293b',
-      ];
-    }
-
     for (const m of [mapRef.current, compareMapRef.current]) {
       if (!m || !m.isStyleLoaded() || !m.getLayer('municipalities-fill') || !m.getLayer('municipalities-borders')) {
         continue;
       }
-      m.setPaintProperty('municipalities-fill', 'fill-color', fillColorExpr);
+      const layerForMap = m === compareMapRef.current ? compareRasterLayerB : primaryLayer;
+      const rasterReadyForMap = layerForMap?.status === 'ready' && !!layerForMap?.tile_url_template;
+      const { fillColor, fillOpacity } = buildMunicipalFillPaint(
+        selectedMunicipalityCode,
+        rasterReadyForMap,
+        isChangeHighlightActive,
+        municipalChanges
+      );
 
-      if (hasChoropleth) {
-        m.setPaintProperty('municipalities-fill', 'fill-opacity', [
-          'case',
-          ['boolean', ['feature-state', 'hover'], false],
-          0.82,
-          0.62,
-        ]);
-      } else {
-        const layerForMap = m === compareMapRef.current ? compareRasterLayerB : primaryLayer;
-        const rasterReadyForMap = layerForMap?.status === 'ready' && !!layerForMap?.tile_url_template;
-        m.setPaintProperty(
-          'municipalities-fill',
-          'fill-opacity',
-          rasterReadyForMap
-            ? ['case', ['boolean', ['feature-state', 'hover'], false], 0.25, 0.0]
-            : [
-                'case',
-                ['==', ['get', 'inegi_code'], selectedMunicipalityCode || ''],
-                0.45,
-                ['boolean', ['feature-state', 'hover'], false],
-                0.35,
-                0.12,
-              ]
-        );
-      }
+      m.setPaintProperty('municipalities-fill', 'fill-color', fillColor);
+      m.setPaintProperty('municipalities-fill', 'fill-opacity', fillOpacity);
 
       m.setPaintProperty('municipalities-borders', 'line-color', [
         'case',
@@ -752,18 +770,21 @@ export const ForestMap: React.FC<ForestMapProps> = ({
   return (
     <div
       ref={viewportRef}
-      className="relative w-full h-full min-h-0 bg-[#16251E] overflow-hidden flex flex-col select-none"
+      className="relative w-full h-full min-h-0 bg-[#16251E] overflow-hidden select-none"
     >
-      {/* Base Map Container (Single View or Year A Left Side) */}
-      <div ref={mapContainerRef} className="absolute inset-0 w-full h-full" />
+      {/* Base Map Wrapper (isolated from .maplibregl-map position:relative override) */}
+      <div className="absolute inset-0 w-full h-full">
+        <div ref={mapContainerRef} className="w-full h-full" />
+      </div>
 
-      {/* Synchronized Secondary Map Container for Compare Mode (Year B Right Side, clipped) */}
+      {/* Synchronized Secondary Map Wrapper for Compare Mode (Year B Right Side, strictly overlaid) */}
       {isCompareMode && (
         <div
-          ref={compareMapContainerRef}
           className="absolute inset-0 w-full h-full"
           style={{ clipPath: `inset(0 0 0 ${splitPercent}%)` }}
-        />
+        >
+          <div ref={compareMapContainerRef} className="w-full h-full" />
+        </div>
       )}
 
       {/* Draggable Split Curtain Control (HU-VIS-10 / Mockup Pantalla 4) */}
