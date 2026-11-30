@@ -1,9 +1,27 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as maplibregl from 'maplibre-gl';
-import type { Map as MapLibreMap, LngLatBoundsLike, MapLayerMouseEvent, GeoJSONSource, StyleSpecification } from 'maplibre-gl';
+import type {
+  Map as MapLibreMap,
+  LngLatBoundsLike,
+  MapLayerMouseEvent,
+  GeoJSONSource,
+  StyleSpecification,
+} from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import { Layers, RotateCcw, Moon, Sun, Globe, Eye, AlertTriangle, RefreshCw, ChevronDown, ChevronUp } from 'lucide-react';
+import {
+  Layers,
+  RotateCcw,
+  Moon,
+  Sun,
+  Globe,
+  Eye,
+  AlertTriangle,
+  RefreshCw,
+  ChevronDown,
+  ChevronUp,
+  ChevronsLeftRight,
+} from 'lucide-react';
 import type { RegionSummary, BasemapMode, LayerSpec, LegendClass } from '../types/forest';
 
 // Explicitly register worker for Vite bundler
@@ -18,6 +36,8 @@ interface ForestMapProps {
   activeIndicator: 'land_cover' | 'tree_cover_loss';
   selectedYear: number;
   activeRasterLayer?: LayerSpec | null;
+  compareRasterLayerA?: LayerSpec | null;
+  compareRasterLayerB?: LayerSpec | null;
   legendClasses?: LegendClass[];
   layerError?: string | null;
   onRetryLayer?: () => void;
@@ -98,6 +118,138 @@ const BASEMAP_STYLES: Record<BasemapMode, StyleSpecification> = {
   },
 };
 
+function syncMapSourcesAndLayers(
+  map: MapLibreMap,
+  municipalitiesGeoJSON: GeoJSON.FeatureCollection,
+  stateGeoJSON: GeoJSON.FeatureCollection | null,
+  selectedMunicipalityCode: string | null,
+  rasterLayer: LayerSpec | null | undefined,
+  opacity: number
+) {
+  if (!map.isStyleLoaded()) return;
+
+  const RASTER_SRC = 'mapbiomas-raster';
+  const RASTER_LYR = 'mapbiomas-raster-layer';
+  const isRasterReady = rasterLayer?.status === 'ready' && !!rasterLayer?.tile_url_template;
+
+  if (isRasterReady && rasterLayer?.tile_url_template) {
+    if (!map.getSource(RASTER_SRC)) {
+      map.addSource(RASTER_SRC, {
+        type: 'raster',
+        tiles: [rasterLayer.tile_url_template],
+        tileSize: 256,
+        attribution: 'MapBiomas México Colección 1.0 (CC BY 4.0)',
+      });
+    }
+  }
+
+  if (!map.getSource('municipalities')) {
+    map.addSource('municipalities', {
+      type: 'geojson',
+      data: municipalitiesGeoJSON,
+      generateId: true,
+    });
+  } else {
+    (map.getSource('municipalities') as GeoJSONSource).setData(municipalitiesGeoJSON);
+  }
+
+  if (stateGeoJSON) {
+    if (!map.getSource('state-boundary')) {
+      map.addSource('state-boundary', {
+        type: 'geojson',
+        data: stateGeoJSON,
+      });
+    } else {
+      (map.getSource('state-boundary') as GeoJSONSource).setData(stateGeoJSON);
+    }
+  }
+
+  if (isRasterReady && map.getSource(RASTER_SRC) && !map.getLayer(RASTER_LYR)) {
+    map.addLayer({
+      id: RASTER_LYR,
+      type: 'raster',
+      source: RASTER_SRC,
+      paint: {
+        'raster-opacity': opacity,
+        'raster-fade-duration': 250,
+      },
+    });
+  }
+
+  const fillOpacityExpr = isRasterReady
+    ? (['case', ['boolean', ['feature-state', 'hover'], false], 0.25, 0.0] as maplibregl.ExpressionSpecification)
+    : ([
+        'case',
+        ['==', ['get', 'inegi_code'], selectedMunicipalityCode || ''],
+        0.45,
+        ['boolean', ['feature-state', 'hover'], false],
+        0.35,
+        0.12,
+      ] as maplibregl.ExpressionSpecification);
+
+  if (!map.getLayer('municipalities-fill')) {
+    map.addLayer({
+      id: 'municipalities-fill',
+      type: 'fill',
+      source: 'municipalities',
+      paint: {
+        'fill-color': [
+          'case',
+          ['==', ['get', 'inegi_code'], selectedMunicipalityCode || ''],
+          '#10b981',
+          ['boolean', ['feature-state', 'hover'], false],
+          '#059669',
+          '#1e293b',
+        ],
+        'fill-opacity': fillOpacityExpr,
+      },
+    });
+  } else {
+    map.setPaintProperty('municipalities-fill', 'fill-opacity', fillOpacityExpr);
+  }
+
+  if (!map.getLayer('municipalities-borders')) {
+    map.addLayer({
+      id: 'municipalities-borders',
+      type: 'line',
+      source: 'municipalities',
+      paint: {
+        'line-color': [
+          'case',
+          ['==', ['get', 'inegi_code'], selectedMunicipalityCode || ''],
+          '#34d399',
+          '#475569',
+        ],
+        'line-width': [
+          'case',
+          ['==', ['get', 'inegi_code'], selectedMunicipalityCode || ''],
+          3.0,
+          1.2,
+        ],
+        'line-opacity': 0.85,
+      },
+    });
+  }
+
+  if (stateGeoJSON && !map.getLayer('state-outline')) {
+    map.addLayer({
+      id: 'state-outline',
+      type: 'line',
+      source: 'state-boundary',
+      paint: {
+        'line-color': '#10b981',
+        'line-width': 2.5,
+        'line-dasharray': [2, 1],
+        'line-opacity': 0.9,
+      },
+    });
+  }
+
+  if (map.getLayer(RASTER_LYR) && map.getLayer('municipalities-borders')) {
+    map.moveLayer(RASTER_LYR, 'municipalities-fill');
+  }
+}
+
 export const ForestMap: React.FC<ForestMapProps> = ({
   municipalitiesGeoJSON,
   stateGeoJSON,
@@ -107,6 +259,8 @@ export const ForestMap: React.FC<ForestMapProps> = ({
   activeIndicator,
   selectedYear,
   activeRasterLayer,
+  compareRasterLayerA = null,
+  compareRasterLayerB = null,
   legendClasses = [],
   layerError = null,
   onRetryLayer,
@@ -114,17 +268,39 @@ export const ForestMap: React.FC<ForestMapProps> = ({
   compareYearA,
   compareYearB,
 }) => {
+  const viewportRef = useRef<HTMLDivElement>(null);
   const mapContainerRef = useRef<HTMLDivElement>(null);
+  const compareMapContainerRef = useRef<HTMLDivElement>(null);
+
   const mapRef = useRef<MapLibreMap | null>(null);
+  const compareMapRef = useRef<MapLibreMap | null>(null);
+  const syncLockRef = useRef<boolean>(false);
   const hoveredFeatureIdRef = useRef<string | number | null>(null);
+  const compareHoveredIdRef = useRef<string | number | null>(null);
 
   const [basemap, setBasemap] = useState<BasemapMode>('carto_dark');
   const [hoveredMuniName, setHoveredMuniName] = useState<string | null>(null);
   const [mapLoaded, setMapLoaded] = useState(false);
+  const [compareMapLoaded, setCompareMapLoaded] = useState(false);
   const [rasterOpacity, setRasterOpacity] = useState<number>(0.85);
+  const rasterOpacityRef = useRef<number>(0.85);
   const [showAllLegend, setShowAllLegend] = useState<boolean>(false);
+  const [splitPercent, setSplitPercent] = useState<number>(50);
+  const isDraggingSplitRef = useRef<boolean>(false);
 
-  // Initialize MapLibre
+  const basemapRef = useRef<BasemapMode>(basemap);
+  useEffect(() => {
+    basemapRef.current = basemap;
+  }, [basemap]);
+
+  useEffect(() => {
+    rasterOpacityRef.current = rasterOpacity;
+  }, [rasterOpacity]);
+
+  // Effective left layer: compareRasterLayerA when compare mode is active, otherwise activeRasterLayer
+  const primaryLayer = isCompareMode ? compareRasterLayerA : activeRasterLayer;
+
+  // Initialize Primary MapLibre (Left / Single View)
   useEffect(() => {
     if (!mapContainerRef.current || mapRef.current) return;
 
@@ -158,213 +334,130 @@ export const ForestMap: React.FC<ForestMapProps> = ({
     };
   }, []);
 
-  // Ensure map resizes when container dimension changes
+  // Initialize & Synchronize Secondary MapLibre for Split-Screen Comparison (HU-VIS-10)
   useEffect(() => {
-    if (!mapContainerRef.current) return;
+    if (!isCompareMode) {
+      if (compareMapRef.current) {
+        compareMapRef.current.remove();
+        compareMapRef.current = null;
+      }
+      setCompareMapLoaded(false);
+      mapRef.current?.resize();
+      return;
+    }
+
+    const baseMap = mapRef.current;
+    if (!compareMapContainerRef.current || !baseMap || compareMapRef.current) return;
+
+    const secondaryMap = new maplibregl.Map({
+      container: compareMapContainerRef.current,
+      style: BASEMAP_STYLES[basemapRef.current],
+      center: baseMap.getCenter(),
+      zoom: baseMap.getZoom(),
+      bearing: baseMap.getBearing(),
+      pitch: baseMap.getPitch(),
+      attributionControl: false,
+    });
+
+    secondaryMap.on('load', () => {
+      setCompareMapLoaded(true);
+      secondaryMap.resize();
+    });
+
+    const syncFromPrimary = () => {
+      if (syncLockRef.current || !compareMapRef.current) return;
+      syncLockRef.current = true;
+      compareMapRef.current.jumpTo({
+        center: baseMap.getCenter(),
+        zoom: baseMap.getZoom(),
+        bearing: baseMap.getBearing(),
+        pitch: baseMap.getPitch(),
+      });
+      syncLockRef.current = false;
+    };
+
+    const syncFromSecondary = () => {
+      if (syncLockRef.current || !mapRef.current) return;
+      syncLockRef.current = true;
+      mapRef.current.jumpTo({
+        center: secondaryMap.getCenter(),
+        zoom: secondaryMap.getZoom(),
+        bearing: secondaryMap.getBearing(),
+        pitch: secondaryMap.getPitch(),
+      });
+      syncLockRef.current = false;
+    };
+
+    baseMap.on('move', syncFromPrimary);
+    secondaryMap.on('move', syncFromSecondary);
+
+    compareMapRef.current = secondaryMap;
+
+    return () => {
+      baseMap.off('move', syncFromPrimary);
+      secondaryMap.off('move', syncFromSecondary);
+      secondaryMap.remove();
+      compareMapRef.current = null;
+      setCompareMapLoaded(false);
+    };
+  }, [isCompareMode, mapLoaded]);
+
+  // Ensure both maps resize cleanly when viewport dimensions change
+  useEffect(() => {
+    if (!viewportRef.current) return;
     const observer = new ResizeObserver(() => {
       mapRef.current?.resize();
+      compareMapRef.current?.resize();
     });
-    observer.observe(mapContainerRef.current);
+    observer.observe(viewportRef.current);
     return () => observer.disconnect();
   }, []);
 
-  // Handle basemap style switch
+  // Handle basemap style switch across both maps
   const handleBasemapChange = (mode: BasemapMode) => {
-    if (!mapRef.current || mode === basemap) return;
+    if (mode === basemap) return;
     setBasemap(mode);
-    mapRef.current.setStyle(BASEMAP_STYLES[mode]);
+    mapRef.current?.setStyle(BASEMAP_STYLES[mode]);
+    compareMapRef.current?.setStyle(BASEMAP_STYLES[mode]);
   };
 
-  // Update raster layer opacity dynamically
+  // Update raster layer opacity dynamically across both maps
   useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !mapLoaded) return;
-    if (map.getLayer('mapbiomas-raster-layer')) {
-      map.setPaintProperty('mapbiomas-raster-layer', 'raster-opacity', rasterOpacity);
+    for (const m of [mapRef.current, compareMapRef.current]) {
+      if (m && m.isStyleLoaded() && m.getLayer('mapbiomas-raster-layer')) {
+        m.setPaintProperty('mapbiomas-raster-layer', 'raster-opacity', rasterOpacity);
+      }
     }
-  }, [rasterOpacity, mapLoaded]);
+  }, [rasterOpacity, mapLoaded, compareMapLoaded]);
 
-  // Add vector sources and layers when map is ready and GeoJSON is available
+  // Attach vector + raster layers and pointer interactions on Primary Map
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapLoaded || !municipalitiesGeoJSON) return;
 
-    const isRasterReady = activeRasterLayer?.status === 'ready' && !!activeRasterLayer?.tile_url_template;
-
-    const updateLayers = () => {
-      if (!map.isStyleLoaded()) return;
-
-      // 0. Manage MapBiomas classified raster layer
-      const RASTER_SRC = 'mapbiomas-raster';
-      const RASTER_LYR = 'mapbiomas-raster-layer';
-
-      if (isRasterReady && activeRasterLayer?.tile_url_template) {
-        if (!map.getSource(RASTER_SRC)) {
-          map.addSource(RASTER_SRC, {
-            type: 'raster',
-            tiles: [activeRasterLayer.tile_url_template],
-            tileSize: 256,
-            attribution: 'MapBiomas México Colección 1.0 (CC BY 4.0)',
-          });
-        }
-      }
-
-      // 1. Add Municipalities Source
-      if (!map.getSource('municipalities')) {
-        map.addSource('municipalities', {
-          type: 'geojson',
-          data: municipalitiesGeoJSON,
-          generateId: true,
-        });
-      } else {
-        (map.getSource('municipalities') as GeoJSONSource).setData(municipalitiesGeoJSON);
-      }
-
-      // 2. Add State Source
-      if (stateGeoJSON) {
-        if (!map.getSource('state-boundary')) {
-          map.addSource('state-boundary', {
-            type: 'geojson',
-            data: stateGeoJSON,
-          });
-        } else {
-          (map.getSource('state-boundary') as GeoJSONSource).setData(stateGeoJSON);
-        }
-      }
-
-      // 3. Add Raster Layer (underneath borders & fills)
-      if (isRasterReady && map.getSource(RASTER_SRC) && !map.getLayer(RASTER_LYR)) {
-        map.addLayer({
-          id: RASTER_LYR,
-          type: 'raster',
-          source: RASTER_SRC,
-          paint: {
-            'raster-opacity': rasterOpacity,
-            'raster-fade-duration': 300,
-          },
-        });
-      }
-
-      // 4. Municipal Fill Layer (interactive hover & selection)
-      if (!map.getLayer('municipalities-fill')) {
-        map.addLayer({
-          id: 'municipalities-fill',
-          type: 'fill',
-          source: 'municipalities',
-          paint: {
-            'fill-color': [
-              'case',
-              ['==', ['get', 'inegi_code'], selectedMunicipalityCode || ''],
-              '#10b981', // emerald-500 when selected
-              ['boolean', ['feature-state', 'hover'], false],
-              '#059669', // emerald-600 on hover
-              '#1e293b', // slate-800 default
-            ],
-            'fill-opacity': isRasterReady
-              ? [
-                  'case',
-                  ['boolean', ['feature-state', 'hover'], false],
-                  0.25,
-                  0.0, // transparent so the classified raster shines through
-                ]
-              : [
-                  'case',
-                  ['==', ['get', 'inegi_code'], selectedMunicipalityCode || ''],
-                  0.45,
-                  ['boolean', ['feature-state', 'hover'], false],
-                  0.35,
-                  0.12,
-                ],
-          },
-        });
-      } else {
-        // Update fill-opacity based on whether raster is active
-        map.setPaintProperty(
-          'municipalities-fill',
-          'fill-opacity',
-          isRasterReady
-            ? [
-                'case',
-                ['boolean', ['feature-state', 'hover'], false],
-                0.25,
-                0.0,
-              ]
-            : [
-                'case',
-                ['==', ['get', 'inegi_code'], selectedMunicipalityCode || ''],
-                0.45,
-                ['boolean', ['feature-state', 'hover'], false],
-                0.35,
-                0.12,
-              ]
-        );
-      }
-
-      // 5. Municipal Borders Line Layer
-      if (!map.getLayer('municipalities-borders')) {
-        map.addLayer({
-          id: 'municipalities-borders',
-          type: 'line',
-          source: 'municipalities',
-          paint: {
-            'line-color': [
-              'case',
-              ['==', ['get', 'inegi_code'], selectedMunicipalityCode || ''],
-              '#34d399', // bright emerald
-              '#475569', // slate-600
-            ],
-            'line-width': [
-              'case',
-              ['==', ['get', 'inegi_code'], selectedMunicipalityCode || ''],
-              3.0,
-              1.2,
-            ],
-            'line-opacity': 0.85,
-          },
-        });
-      }
-
-      // 6. State Perimeter Outline
-      if (stateGeoJSON && !map.getLayer('state-outline')) {
-        map.addLayer({
-          id: 'state-outline',
-          type: 'line',
-          source: 'state-boundary',
-          paint: {
-            'line-color': '#10b981',
-            'line-width': 2.5,
-            'line-dasharray': [2, 1],
-            'line-opacity': 0.9,
-          },
-        });
-      }
-
-      // Ensure proper layer ordering (raster at bottom, borders on top)
-      if (map.getLayer(RASTER_LYR) && map.getLayer('municipalities-borders')) {
-        map.moveLayer(RASTER_LYR, 'municipalities-fill');
-      }
+    const updatePrimary = () => {
+      syncMapSourcesAndLayers(
+        map,
+        municipalitiesGeoJSON,
+        stateGeoJSON,
+        selectedMunicipalityCode,
+        primaryLayer,
+        rasterOpacityRef.current
+      );
     };
 
-    // If raster template changed, remove existing raster layer & source to force reload
-    if (map.getLayer('mapbiomas-raster-layer')) {
-      map.removeLayer('mapbiomas-raster-layer');
-    }
-    if (map.getSource('mapbiomas-raster')) {
-      map.removeSource('mapbiomas-raster');
-    }
+    if (map.getLayer('mapbiomas-raster-layer')) map.removeLayer('mapbiomas-raster-layer');
+    if (map.getSource('mapbiomas-raster')) map.removeSource('mapbiomas-raster');
 
-    updateLayers();
-    map.on('styledata', updateLayers);
+    updatePrimary();
+    map.on('styledata', updatePrimary);
 
-    // Mouse interactions
     const onMouseMove = (e: MapLayerMouseEvent) => {
       if (!e.features || e.features.length === 0) return;
       map.getCanvas().style.cursor = 'pointer';
-
       const feat = e.features[0];
       const code = feat.properties?.inegi_code;
       const name = feat.properties?.name;
-
       if (code && feat.id !== undefined) {
         if (hoveredFeatureIdRef.current !== null) {
           map.setFeatureState({ source: 'municipalities', id: hoveredFeatureIdRef.current }, { hover: false });
@@ -387,9 +480,7 @@ export const ForestMap: React.FC<ForestMapProps> = ({
     const onClick = (e: MapLayerMouseEvent) => {
       if (!e.features || e.features.length === 0) return;
       const code = e.features[0].properties?.inegi_code;
-      if (code) {
-        onSelectMunicipality(code);
-      }
+      if (code) onSelectMunicipality(code);
     };
 
     map.on('mousemove', 'municipalities-fill', onMouseMove);
@@ -397,49 +488,123 @@ export const ForestMap: React.FC<ForestMapProps> = ({
     map.on('click', 'municipalities-fill', onClick);
 
     return () => {
-      map.off('styledata', updateLayers);
+      map.off('styledata', updatePrimary);
       map.off('mousemove', 'municipalities-fill', onMouseMove);
       map.off('mouseleave', 'municipalities-fill', onMouseLeave);
       map.off('click', 'municipalities-fill', onClick);
     };
-  }, [mapLoaded, municipalitiesGeoJSON, stateGeoJSON, selectedMunicipalityCode, onSelectMunicipality, activeRasterLayer]);
+  }, [mapLoaded, municipalitiesGeoJSON, stateGeoJSON, selectedMunicipalityCode, onSelectMunicipality, primaryLayer]);
 
-  // Update selected highlight when selectedMunicipalityCode changes
+  // Attach vector + raster layers and pointer interactions on Secondary Map (Year B)
   useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !map.getLayer('municipalities-fill') || !map.getLayer('municipalities-borders')) return;
+    const mapB = compareMapRef.current;
+    if (!isCompareMode || !mapB || !compareMapLoaded || !municipalitiesGeoJSON) return;
 
-    map.setPaintProperty('municipalities-fill', 'fill-color', [
-      'case',
-      ['==', ['get', 'inegi_code'], selectedMunicipalityCode || ''],
-      '#10b981',
-      ['boolean', ['feature-state', 'hover'], false],
-      '#059669',
-      '#1e293b',
-    ]);
+    const updateSecondary = () => {
+      syncMapSourcesAndLayers(
+        mapB,
+        municipalitiesGeoJSON,
+        stateGeoJSON,
+        selectedMunicipalityCode,
+        compareRasterLayerB,
+        rasterOpacityRef.current
+      );
+    };
 
-    map.setPaintProperty('municipalities-borders', 'line-color', [
-      'case',
-      ['==', ['get', 'inegi_code'], selectedMunicipalityCode || ''],
-      '#34d399',
-      '#475569',
-    ]);
+    if (mapB.getLayer('mapbiomas-raster-layer')) mapB.removeLayer('mapbiomas-raster-layer');
+    if (mapB.getSource('mapbiomas-raster')) mapB.removeSource('mapbiomas-raster');
 
-    map.setPaintProperty('municipalities-borders', 'line-width', [
-      'case',
-      ['==', ['get', 'inegi_code'], selectedMunicipalityCode || ''],
-      3.0,
-      1.2,
-    ]);
-  }, [selectedMunicipalityCode]);
+    updateSecondary();
+    mapB.on('styledata', updateSecondary);
 
-  // Camera flyTo on municipality selection
+    const onMouseMove = (e: MapLayerMouseEvent) => {
+      if (!e.features || e.features.length === 0) return;
+      mapB.getCanvas().style.cursor = 'pointer';
+      const feat = e.features[0];
+      const code = feat.properties?.inegi_code;
+      const name = feat.properties?.name;
+      if (code && feat.id !== undefined) {
+        if (compareHoveredIdRef.current !== null) {
+          mapB.setFeatureState({ source: 'municipalities', id: compareHoveredIdRef.current }, { hover: false });
+        }
+        compareHoveredIdRef.current = feat.id;
+        mapB.setFeatureState({ source: 'municipalities', id: feat.id }, { hover: true });
+        setHoveredMuniName(`${name} (${code})`);
+      }
+    };
+
+    const onMouseLeave = () => {
+      mapB.getCanvas().style.cursor = '';
+      if (compareHoveredIdRef.current !== null) {
+        mapB.setFeatureState({ source: 'municipalities', id: compareHoveredIdRef.current }, { hover: false });
+      }
+      compareHoveredIdRef.current = null;
+      setHoveredMuniName(null);
+    };
+
+    const onClick = (e: MapLayerMouseEvent) => {
+      if (!e.features || e.features.length === 0) return;
+      const code = e.features[0].properties?.inegi_code;
+      if (code) onSelectMunicipality(code);
+    };
+
+    mapB.on('mousemove', 'municipalities-fill', onMouseMove);
+    mapB.on('mouseleave', 'municipalities-fill', onMouseLeave);
+    mapB.on('click', 'municipalities-fill', onClick);
+
+    return () => {
+      mapB.off('styledata', updateSecondary);
+      mapB.off('mousemove', 'municipalities-fill', onMouseMove);
+      mapB.off('mouseleave', 'municipalities-fill', onMouseLeave);
+      mapB.off('click', 'municipalities-fill', onClick);
+    };
+  }, [
+    isCompareMode,
+    compareMapLoaded,
+    municipalitiesGeoJSON,
+    stateGeoJSON,
+    selectedMunicipalityCode,
+    onSelectMunicipality,
+    compareRasterLayerB,
+  ]);
+
+  // Update selected highlight across active maps when selectedMunicipalityCode changes
+  useEffect(() => {
+    for (const m of [mapRef.current, compareMapRef.current]) {
+      if (!m || !m.isStyleLoaded() || !m.getLayer('municipalities-fill') || !m.getLayer('municipalities-borders')) {
+        continue;
+      }
+      m.setPaintProperty('municipalities-fill', 'fill-color', [
+        'case',
+        ['==', ['get', 'inegi_code'], selectedMunicipalityCode || ''],
+        '#10b981',
+        ['boolean', ['feature-state', 'hover'], false],
+        '#059669',
+        '#1e293b',
+      ]);
+
+      m.setPaintProperty('municipalities-borders', 'line-color', [
+        'case',
+        ['==', ['get', 'inegi_code'], selectedMunicipalityCode || ''],
+        '#34d399',
+        '#475569',
+      ]);
+
+      m.setPaintProperty('municipalities-borders', 'line-width', [
+        'case',
+        ['==', ['get', 'inegi_code'], selectedMunicipalityCode || ''],
+        3.0,
+        1.2,
+      ]);
+    }
+  }, [selectedMunicipalityCode, compareMapLoaded]);
+
+  // Camera flyTo on municipality selection (primary map moves -> syncFromPrimary moves secondary map)
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !selectedMunicipality) return;
 
     if (selectedMunicipality.inegi_code === '15') {
-      // Entire state
       map.fitBounds(EDOMEX_BBOX as LngLatBoundsLike, { padding: 40, duration: 1200 });
     } else if (selectedMunicipality.bbox) {
       map.fitBounds(selectedMunicipality.bbox as LngLatBoundsLike, {
@@ -455,12 +620,59 @@ export const ForestMap: React.FC<ForestMapProps> = ({
     mapRef.current.fitBounds(EDOMEX_BBOX as LngLatBoundsLike, { padding: 30, duration: 1000 });
   }, []);
 
-  const isRasterActive = activeRasterLayer?.status === 'ready' && !!activeRasterLayer?.tile_url_template;
-  const isLayerUnavailable = !!layerError || activeRasterLayer?.status === 'unavailable';
+  // Split curtain pointer handlers
+  const updateSplitFromClientX = useCallback((clientX: number) => {
+    if (!viewportRef.current) return;
+    const rect = viewportRef.current.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const rawPct = ((clientX - rect.left) / rect.width) * 100;
+    setSplitPercent(Math.min(95, Math.max(5, rawPct)));
+  }, []);
+
+  const handleSliderPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    isDraggingSplitRef.current = true;
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handleSliderPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDraggingSplitRef.current) return;
+    updateSplitFromClientX(e.clientX);
+  };
+
+  const handleSliderPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDraggingSplitRef.current) return;
+    isDraggingSplitRef.current = false;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // Ignore if pointer capture already released
+    }
+  };
+
+  const handleSliderKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      setSplitPercent((prev) => Math.max(5, prev - 3));
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      setSplitPercent((prev) => Math.min(95, prev + 3));
+    }
+  };
+
+  const isRasterActive = isCompareMode
+    ? (compareRasterLayerA?.status === 'ready' && !!compareRasterLayerA?.tile_url_template) ||
+      (compareRasterLayerB?.status === 'ready' && !!compareRasterLayerB?.tile_url_template)
+    : activeRasterLayer?.status === 'ready' && !!activeRasterLayer?.tile_url_template;
+
+  const isLayerUnavailable = isCompareMode
+    ? compareRasterLayerA?.status === 'unavailable' || compareRasterLayerB?.status === 'unavailable'
+    : !!layerError || activeRasterLayer?.status === 'unavailable';
 
   const resolvedLegendItems =
-    activeRasterLayer?.legend && activeRasterLayer.legend.length > 0
-      ? activeRasterLayer.legend
+    primaryLayer?.legend && primaryLayer.legend.length > 0
+      ? primaryLayer.legend
       : activeIndicator === 'tree_cover_loss'
       ? [{ label: 'Año de pérdida bruta de dosel (2010–2025)', color: '#dc2626' }]
       : legendClasses.map((c) => ({ code: c.code, label: c.name_es, color: c.hex_color }));
@@ -468,22 +680,68 @@ export const ForestMap: React.FC<ForestMapProps> = ({
   const visibleLegendItems = showAllLegend ? resolvedLegendItems : resolvedLegendItems.slice(0, 8);
 
   return (
-    <div className="relative w-full h-full min-h-0 bg-[#16251E] overflow-hidden flex flex-col select-none">
-      {/* Map Container */}
+    <div
+      ref={viewportRef}
+      className="relative w-full h-full min-h-0 bg-[#16251E] overflow-hidden flex flex-col select-none"
+    >
+      {/* Base Map Container (Single View or Year A Left Side) */}
       <div ref={mapContainerRef} className="absolute inset-0 w-full h-full" />
 
-      {/* Floating Header Badge / Indicator Overlay */}
-      <div className="absolute top-4 left-4 z-10 flex flex-col gap-2 pointer-events-none">
-        <div className="bg-[#EAE4D3]/95 backdrop-blur-md border border-[#6B8B78]/25 px-3.5 py-2 rounded-full shadow-lg flex items-center gap-2.5 text-xs text-[#1B2A24] pointer-events-auto">
-          <div className="w-2.5 h-2.5 rounded-full bg-[#355044] animate-pulse" />
-          <span className="font-semibold text-[#1B2A24] tracking-wide">
-            {activeIndicator === 'land_cover' ? 'Cobertura y Uso del Suelo' : 'Pérdida Arbórea Bruta'}
-          </span>
-          <span className="text-[#6B8B78]/40">|</span>
-          <span className="bg-[#D9D1B8] text-[#355044] px-2.5 py-0.5 rounded-full font-bold tabular-nums">
-            {isCompareMode ? `${compareYearA} vs ${compareYearB}` : selectedYear}
-          </span>
+      {/* Synchronized Secondary Map Container for Compare Mode (Year B Right Side, clipped) */}
+      {isCompareMode && (
+        <div
+          ref={compareMapContainerRef}
+          className="absolute inset-0 w-full h-full"
+          style={{ clipPath: `inset(0 0 0 ${splitPercent}%)` }}
+        />
+      )}
+
+      {/* Draggable Split Curtain Control (HU-VIS-10 / Mockup Pantalla 4) */}
+      {isCompareMode && (
+        <div
+          role="slider"
+          tabIndex={0}
+          aria-label="Cortinilla de comparación multitemporal"
+          aria-valuemin={5}
+          aria-valuemax={95}
+          aria-valuenow={Math.round(splitPercent)}
+          onPointerDown={handleSliderPointerDown}
+          onPointerMove={handleSliderPointerMove}
+          onPointerUp={handleSliderPointerUp}
+          onPointerCancel={handleSliderPointerUp}
+          onKeyDown={handleSliderKeyDown}
+          className="absolute inset-y-0 z-20 w-8 -ml-4 flex items-center justify-center cursor-ew-resize touch-none focus:outline-none group"
+          style={{ left: `${splitPercent}%` }}
+          title={`Desliza para contrastar ${compareYearA} (izquierda) vs ${compareYearB} (derecha)`}
+        >
+          <div className="h-full w-0.5 bg-[#F4F1EA] shadow-[0_0_12px_rgba(27,42,36,0.6)] pointer-events-none" />
+          <div className="absolute w-11 h-11 rounded-full bg-[#E0643A] group-hover:bg-[#EB7147] border-2 border-[#F4F1EA] text-white shadow-[0_8px_22px_rgba(27,42,36,0.45)] flex items-center justify-center transition-transform group-hover:scale-105 pointer-events-none">
+            <ChevronsLeftRight className="w-5 h-5" />
+          </div>
         </div>
+      )}
+
+      {/* Floating Header Badge / Year A Pill */}
+      <div className="absolute top-4 left-4 z-10 flex flex-col gap-2 pointer-events-none">
+        {isCompareMode ? (
+          <div className="bg-[#EAE4D3]/95 backdrop-blur-md border border-[#6B8B78]/30 px-3.5 py-2 rounded-full shadow-lg flex items-center gap-2 text-xs text-[#1B2A24] pointer-events-auto">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#355044]" />
+            <span className="font-semibold text-[#1B2A24]">
+              {compareYearA} {compareYearA === 2010 ? '(Línea base)' : '(Año A · Izquierda)'}
+            </span>
+          </div>
+        ) : (
+          <div className="bg-[#EAE4D3]/95 backdrop-blur-md border border-[#6B8B78]/25 px-3.5 py-2 rounded-full shadow-lg flex items-center gap-2.5 text-xs text-[#1B2A24] pointer-events-auto">
+            <div className="w-2.5 h-2.5 rounded-full bg-[#355044] animate-pulse" />
+            <span className="font-semibold text-[#1B2A24] tracking-wide">
+              {activeIndicator === 'land_cover' ? 'Cobertura y Uso del Suelo' : 'Pérdida Arbórea Bruta'}
+            </span>
+            <span className="text-[#6B8B78]/40">|</span>
+            <span className="bg-[#E0643A] text-white px-2.5 py-0.5 rounded-full font-bold tabular-nums">
+              {selectedYear}
+            </span>
+          </div>
+        )}
 
         {/* Raster Layer Status Pill */}
         <div className="pointer-events-auto">
@@ -494,7 +752,9 @@ export const ForestMap: React.FC<ForestMapProps> = ({
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-[#355044]"></span>
               </span>
               <span>
-                {activeIndicator === 'land_cover'
+                {isCompareMode
+                  ? `Comparación sincronizada ${compareYearA} vs ${compareYearB} (30 m)`
+                  : activeIndicator === 'land_cover'
                   ? `MapBiomas México Col. 1.0 (30 m) · Corte ${selectedYear}`
                   : `Hansen GFC v1.13 (30 m) · Corte ${selectedYear}`}
               </span>
@@ -531,58 +791,69 @@ export const ForestMap: React.FC<ForestMapProps> = ({
         )}
       </div>
 
-      {/* Top-Right Floating Controls (Basemap Switcher & Opacity & Reset) */}
-      <div className="absolute top-4 right-4 z-10 flex items-center gap-1.5 bg-[#EAE4D3]/95 backdrop-blur-md border border-[#6B8B78]/25 p-1.5 rounded-full shadow-[6px_10px_20px_rgba(27,42,36,0.1)]">
-        {/* Opacity slider for active raster layer */}
-        {isRasterActive && (
-          <div className="flex items-center gap-2 px-3 py-1 bg-[#F4F1EA] rounded-full text-xs text-[#1B2A24] border border-[#6B8B78]/20 shadow-inner">
-            <Eye className="w-3.5 h-3.5 text-[#355044] shrink-0" />
-            <input
-              type="range"
-              min="0.2"
-              max="1.0"
-              step="0.05"
-              value={rasterOpacity}
-              onChange={(e) => setRasterOpacity(parseFloat(e.target.value))}
-              className="w-16 h-1.5 accent-[#355044] cursor-pointer"
-              title={`Opacidad del mosaico: ${Math.round(rasterOpacity * 100)}%`}
-            />
-            <span className="text-xs font-semibold text-[#355044] w-8 text-right tabular-nums">
-              {Math.round(rasterOpacity * 100)}%
+      {/* Top-Right Floating Controls (Basemap Switcher, Opacity, Reset & Year B Badge) */}
+      <div className="absolute top-4 right-4 z-10 flex flex-col items-end gap-2">
+        <div className="flex items-center gap-1.5 bg-[#EAE4D3]/95 backdrop-blur-md border border-[#6B8B78]/25 p-1.5 rounded-full shadow-[6px_10px_20px_rgba(27,42,36,0.1)]">
+          {/* Opacity slider for active raster layer */}
+          {isRasterActive && (
+            <div className="flex items-center gap-2 px-3 py-1 bg-[#F4F1EA] rounded-full text-xs text-[#1B2A24] border border-[#6B8B78]/20 shadow-inner">
+              <Eye className="w-3.5 h-3.5 text-[#355044] shrink-0" />
+              <input
+                type="range"
+                min="0.2"
+                max="1.0"
+                step="0.05"
+                value={rasterOpacity}
+                onChange={(e) => setRasterOpacity(parseFloat(e.target.value))}
+                className="w-16 h-1.5 accent-[#355044] cursor-pointer"
+                title={`Opacidad del mosaico: ${Math.round(rasterOpacity * 100)}%`}
+              />
+              <span className="text-xs font-semibold text-[#355044] w-8 text-right tabular-nums">
+                {Math.round(rasterOpacity * 100)}%
+              </span>
+              <div className="w-px h-4 bg-[#6B8B78]/20 mx-0.5" />
+            </div>
+          )}
+
+          <button
+            onClick={() => handleBasemapChange('carto_dark')}
+            className={`p-2 rounded-full transition-all ${basemap === 'carto_dark' ? 'bg-[#355044] text-white shadow-sm' : 'text-[#355044] hover:bg-[#D9D1B8]'}`}
+            title="Mapa Oscuro"
+          >
+            <Moon className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => handleBasemapChange('carto_positron')}
+            className={`p-2 rounded-full transition-all ${basemap === 'carto_positron' ? 'bg-[#355044] text-white shadow-sm' : 'text-[#355044] hover:bg-[#D9D1B8]'}`}
+            title="Mapa Claro"
+          >
+            <Sun className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => handleBasemapChange('satellite')}
+            className={`p-2 rounded-full transition-all ${basemap === 'satellite' ? 'bg-[#355044] text-white shadow-sm' : 'text-[#355044] hover:bg-[#D9D1B8]'}`}
+            title="Satélite"
+          >
+            <Globe className="w-4 h-4" />
+          </button>
+          <div className="w-px h-5 bg-[#6B8B78]/20 mx-0.5" />
+          <button
+            onClick={resetView}
+            className="p-2 rounded-full text-[#355044] hover:bg-[#D9D1B8] transition-all"
+            title="Centrar en Estado de México"
+          >
+            <RotateCcw className="w-4 h-4" />
+          </button>
+        </div>
+
+        {isCompareMode && (
+          <div className="bg-[#EAE4D3]/95 backdrop-blur-md border border-[#E0643A]/35 px-3.5 py-2 rounded-full shadow-lg flex items-center gap-2 text-xs text-[#1B2A24]">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#E0643A]" />
+            <span className="font-semibold text-[#1B2A24]">
+              {compareYearB} {compareYearB === 2025 ? '(Corte reciente)' : '(Año B · Derecha)'}
             </span>
-            <div className="w-px h-4 bg-[#6B8B78]/20 mx-0.5" />
           </div>
         )}
-
-        <button
-          onClick={() => handleBasemapChange('carto_dark')}
-          className={`p-2 rounded-full transition-all ${basemap === 'carto_dark' ? 'bg-[#355044] text-white shadow-sm' : 'text-[#355044] hover:bg-[#D9D1B8]'}`}
-          title="Mapa Oscuro"
-        >
-          <Moon className="w-4 h-4" />
-        </button>
-        <button
-          onClick={() => handleBasemapChange('carto_positron')}
-          className={`p-2 rounded-full transition-all ${basemap === 'carto_positron' ? 'bg-[#355044] text-white shadow-sm' : 'text-[#355044] hover:bg-[#D9D1B8]'}`}
-          title="Mapa Claro"
-        >
-          <Sun className="w-4 h-4" />
-        </button>
-        <button
-          onClick={() => handleBasemapChange('satellite')}
-          className={`p-2 rounded-full transition-all ${basemap === 'satellite' ? 'bg-[#355044] text-white shadow-sm' : 'text-[#355044] hover:bg-[#D9D1B8]'}`}
-          title="Satélite"
-        >
-          <Globe className="w-4 h-4" />
-        </button>
-        <div className="w-px h-5 bg-[#6B8B78]/20 mx-0.5" />
-        <button
-          onClick={resetView}
-          className="p-2 rounded-full text-[#355044] hover:bg-[#D9D1B8] transition-all"
-          title="Centrar en Estado de México"
-        >
-          <RotateCcw className="w-4 h-4" />
-        </button>
       </div>
 
       {/* In-Map Dynamic Official Legend (HU-VIS-08) */}

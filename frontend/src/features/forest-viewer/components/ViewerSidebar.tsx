@@ -12,7 +12,7 @@ import {
   Maximize2,
   X,
 } from 'lucide-react';
-import type { RegionSummary, ForestMetadata } from '../types/forest';
+import type { RegionSummary, ForestMetadata, AnnualStatsResponse } from '../types/forest';
 
 interface ViewerSidebarProps {
   municipalities: RegionSummary[];
@@ -29,6 +29,7 @@ interface ViewerSidebarProps {
   onChangeCompareYearA: (year: number) => void;
   compareYearB: number;
   onChangeCompareYearB: (year: number) => void;
+  annualStats?: AnnualStatsResponse | null;
   metadata: ForestMetadata | null;
   onOpenMetadataModal: () => void;
   isOpenMobile: boolean;
@@ -50,6 +51,7 @@ export const ViewerSidebar: React.FC<ViewerSidebarProps> = ({
   onChangeCompareYearA,
   compareYearB,
   onChangeCompareYearB,
+  annualStats = null,
   metadata,
   onOpenMetadataModal,
   isOpenMobile,
@@ -67,6 +69,38 @@ export const ViewerSidebar: React.FC<ViewerSidebarProps> = ({
   }, [municipalities, searchQuery]);
 
   const years = metadata?.years_available || Array.from({ length: 16 }, (_, i) => 2010 + i);
+
+  // Compute class deltas between compareYearA and compareYearB (Mockup Pantalla 4 / HU-VIS-10)
+  const detectedContrasts = useMemo(() => {
+    if (!isCompareMode || annualStats?.data_status !== 'ready') return [];
+    const seriesA = annualStats.series.find((s) => s.year === compareYearA);
+    const seriesB = annualStats.series.find((s) => s.year === compareYearB);
+    if (!seriesA || !seriesB) return [];
+
+    const mapA = new Map<number, number>();
+    for (const c of seriesA.classes) {
+      if (c.area_ha !== null && c.area_ha !== undefined) {
+        mapA.set(c.code, c.area_ha);
+      }
+    }
+
+    const deltas = seriesB.classes
+      .filter((c) => c.code !== 27)
+      .map((c) => {
+        const valA = mapA.get(c.code) ?? 0;
+        const valB = c.area_ha ?? 0;
+        return {
+          code: c.code,
+          name_es: c.name_es,
+          hex_color: c.hex_color,
+          deltaHa: valB - valA,
+        };
+      })
+      .filter((d) => Math.abs(d.deltaHa) >= 0.5)
+      .sort((a, b) => Math.abs(b.deltaHa) - Math.abs(a.deltaHa));
+
+    return deltas.slice(0, 4);
+  }, [isCompareMode, annualStats, compareYearA, compareYearB]);
 
   return (
     <aside
@@ -396,8 +430,40 @@ export const ViewerSidebar: React.FC<ViewerSidebarProps> = ({
                 </div>
               </div>
               <p className="text-[11px] text-[#6B8B78] leading-relaxed">
-                Desplaza la cortinilla en el mapa para contrastar ambos momentos temporales.
+                Desliza la manija central sobre el mapa para contrastar la cobertura de {compareYearA} y {compareYearB} a idéntica escala.
               </p>
+
+              {detectedContrasts.length > 0 && (
+                <div className="pt-2.5 border-t border-[#6B8B78]/15 space-y-2">
+                  <span className="text-[11px] font-semibold text-[#1B2A24] block">
+                    Contrastes detectados ({compareYearA} → {compareYearB})
+                  </span>
+                  <div className="space-y-1.5">
+                    {detectedContrasts.map((item) => {
+                      const sign = item.deltaHa >= 0 ? '+' : '';
+                      return (
+                        <div key={item.code} className="flex items-center justify-between text-xs gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className="w-2.5 h-2.5 rounded-full shrink-0 border border-[#1B2A24]/15"
+                              style={{ backgroundColor: item.hex_color }}
+                            />
+                            <span className="truncate text-[#1B2A24]">{item.name_es}</span>
+                          </div>
+                          <span
+                            className={`font-semibold tabular-nums shrink-0 ${
+                              item.deltaHa >= 0 ? 'text-[#355044]' : 'text-[#E0643A]'
+                            }`}
+                          >
+                            {sign}
+                            {Math.round(item.deltaHa).toLocaleString('es-MX')} ha
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </section>
