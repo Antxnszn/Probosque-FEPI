@@ -157,7 +157,10 @@ export async function fetchAnnualStats(
 ): Promise<AnnualStatsResponse> {
   try {
     const res = await fetch(`${API_BASE}/stats/annual?region_id=${regionId}&from=${fromYear}&to=${toYear}`);
-    if (res.ok) return await res.json();
+    const contentType = res.headers.get('content-type') || '';
+    if (res.ok && contentType.includes('application/json')) {
+      return await res.json();
+    }
   } catch (err) {
     console.warn('API /stats/annual error', err);
   }
@@ -169,7 +172,7 @@ export async function fetchAnnualStats(
     unit: 'ha',
     source: { key: 'mapbiomas_mexico', collection: '1.0' },
     series: [],
-    data_status: 'pending_ingest',
+    data_status: 'unavailable',
   };
 }
 
@@ -180,7 +183,10 @@ export async function fetchLossStats(
 ): Promise<LossStatsResponse> {
   try {
     const res = await fetch(`${API_BASE}/stats/loss?region_id=${regionId}&from=${fromYear}&to=${toYear}`);
-    if (res.ok) return await res.json();
+    const contentType = res.headers.get('content-type') || '';
+    if (res.ok && contentType.includes('application/json')) {
+      return await res.json();
+    }
   } catch (err) {
     console.warn('API /stats/loss error', err);
   }
@@ -195,7 +201,7 @@ export async function fetchLossStats(
     scientific_disclaimer:
       'La pérdida bruta de cobertura arbórea (Hansen) mide perturbaciones del dosel arbóreo y NO equivale automáticamente a deforestación permanente ni cambio de uso de suelo.',
     series: [],
-    data_status: 'pending_ingest',
+    data_status: 'unavailable',
   };
 }
 
@@ -206,7 +212,10 @@ export async function fetchTransitionStats(
 ): Promise<TransitionStatsResponse> {
   try {
     const res = await fetch(`${API_BASE}/stats/transitions?region_id=${regionId}&from=${fromYear}&to=${toYear}`);
-    if (res.ok) return await res.json();
+    const contentType = res.headers.get('content-type') || '';
+    if (res.ok && contentType.includes('application/json')) {
+      return await res.json();
+    }
   } catch (err) {
     console.warn('API /stats/transitions error', err);
   }
@@ -218,7 +227,7 @@ export async function fetchTransitionStats(
     year_to: toYear,
     source: { key: 'mapbiomas_mexico', collection: '1.0' },
     transitions: [],
-    data_status: 'pending_ingest',
+    data_status: 'unavailable',
   };
 }
 

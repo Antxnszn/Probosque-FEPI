@@ -6,6 +6,8 @@ import {
   Info,
   Clock,
   Layers,
+  AlertTriangle,
+  RefreshCw,
 } from 'lucide-react';
 import type { RegionSummary, LegendClass, AnnualStatsResponse, LossStatsResponse } from '../types/forest';
 
@@ -16,6 +18,9 @@ interface ForestStatsPanelProps {
   annualStats: AnnualStatsResponse | null;
   lossStats: LossStatsResponse | null;
   legendClasses: LegendClass[];
+  isExpanded?: boolean;
+  onToggleExpand?: () => void;
+  onRetryStats?: () => void;
   onOpenMetadataModal: () => void;
   onChangeYear?: (year: number) => void;
   onSelectMunicipality?: (code: string) => void;
@@ -28,11 +33,22 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
   annualStats,
   lossStats: _lossStats,
   legendClasses: _legendClasses,
+  isExpanded: controlledExpanded,
+  onToggleExpand,
+  onRetryStats,
   onOpenMetadataModal,
   onChangeYear,
   onSelectMunicipality,
 }) => {
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [internalExpanded, setInternalExpanded] = useState(false);
+  const isExpanded = controlledExpanded !== undefined ? controlledExpanded : internalExpanded;
+  const handleToggleExpand = () => {
+    if (onToggleExpand) {
+      onToggleExpand();
+    } else {
+      setInternalExpanded((prev) => !prev);
+    }
+  };
 
   const regionName = selectedMunicipality?.name || 'Valle de Bravo';
   const inegiCode = selectedMunicipality?.inegi_code || '15110';
@@ -40,6 +56,7 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
 
   // Retrieve data for current selected year
   const isDataReady = annualStats?.data_status === 'ready';
+  const isDataUnavailable = annualStats?.data_status === 'unavailable';
   const currentSeries = annualStats?.series?.find((s) => s.year === selectedYear);
   const hasYearData = isDataReady && currentSeries && currentSeries.total_forest_approved_ha !== null;
 
@@ -135,7 +152,7 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
           </button>
 
           <button
-            onClick={() => setIsExpanded(!isExpanded)}
+            onClick={handleToggleExpand}
             className="px-3 py-1.5 rounded-full bg-[#D9D1B8] hover:bg-[#B9C8B2] text-[#1B2A24] transition-colors flex items-center gap-1.5 text-xs font-semibold shadow-sm"
           >
             <span className="hidden sm:inline">{isExpanded ? 'Contraer' : 'Expandir estadísticas'}</span>
@@ -341,6 +358,32 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
               </div>
             )}
           </>
+        ) : isDataUnavailable ? (
+          /* Service Unavailable State (HTTP 503 / Network Error - HU-VIS-19 / RN-08) */
+          <div className="rounded-2xl bg-[#F9DFD5]/80 border border-[#E0643A]/30 p-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs shadow-inner">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-[#EAE4D3] flex items-center justify-center text-[#E0643A] shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h4 className="font-semibold text-[#1B2A24]">Servicio estadístico no disponible temporalmente</h4>
+                <p className="text-xs text-[#6B8B78]">
+                  No fue posible consultar las estadísticas de {regionName} ({inegiCode}) por una falla temporal de conexión. La ausencia de respuesta no equivale a cero cobertura forestal.
+                </p>
+              </div>
+            </div>
+
+            {onRetryStats && (
+              <button
+                type="button"
+                onClick={onRetryStats}
+                className="px-4 py-2 rounded-full bg-[#E0643A] hover:bg-[#c9532b] text-white font-semibold shadow-sm shrink-0 flex items-center gap-1.5 transition-all"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Reintentar consulta</span>
+              </button>
+            )}
+          </div>
         ) : (
           /* Empty / Pending Ingest State */
           <div className="rounded-2xl bg-[#F4F1EA] p-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs shadow-inner">
