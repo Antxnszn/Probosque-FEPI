@@ -8,8 +8,10 @@ import {
   Layers,
   AlertTriangle,
   RefreshCw,
+  TrendingUp,
 } from 'lucide-react';
 import type { RegionSummary, LegendClass, AnnualStatsResponse, LossStatsResponse } from '../types/forest';
+import { ForestEvolutionChart } from './ForestEvolutionChart';
 
 interface ForestStatsPanelProps {
   selectedMunicipality: RegionSummary | null;
@@ -35,7 +37,7 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
   activeIndicator: _activeIndicator,
   annualStats,
   lossStats: _lossStats,
-  legendClasses: _legendClasses,
+  legendClasses,
   isCompareMode = false,
   compareYearA = 2010,
   compareYearB = 2025,
@@ -47,12 +49,19 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
   onSelectMunicipality,
 }) => {
   const [internalExpanded, setInternalExpanded] = useState(false);
+  const [expandedTab, setExpandedTab] = useState<'breakdown' | 'history'>('breakdown');
   const isExpanded = controlledExpanded !== undefined ? controlledExpanded : internalExpanded;
   const handleToggleExpand = () => {
     if (onToggleExpand) {
       onToggleExpand();
     } else {
       setInternalExpanded((prev) => !prev);
+    }
+  };
+  const openHistoryView = () => {
+    setExpandedTab('history');
+    if (!isExpanded) {
+      handleToggleExpand();
     }
   };
 
@@ -158,6 +167,18 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
                 2025
               </button>
             </div>
+          )}
+
+          {hasYearData && (
+            <button
+              type="button"
+              onClick={openHistoryView}
+              className="text-xs text-[#355044] hover:text-[#E0643A] hidden md:flex items-center gap-1 transition-colors px-2.5 py-1.5 rounded-full bg-[#D9D1B8]/60 font-medium"
+              title="Ver gráfica de evolución histórica 2010–2025"
+            >
+              <TrendingUp className="w-3.5 h-3.5" />
+              <span>Serie 2010–2025</span>
+            </button>
           )}
 
           <button
@@ -266,9 +287,50 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
               </div>
             </div>
 
-            {/* Detailed Expanded Section */}
+            {/* Detailed Expanded Section with View Tabs (HU-VIS-14 & HU-VIS-15) */}
             {isExpanded && (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 pt-4 border-t border-[#6B8B78]/20 animate-fadeIn">
+              <div className="pt-4 border-t border-[#6B8B78]/20 space-y-3 animate-fadeIn">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <div className="inline-flex items-center gap-1 bg-[#D9D1B8] p-1 rounded-full shadow-inner">
+                    <button
+                      type="button"
+                      onClick={() => setExpandedTab('breakdown')}
+                      className={`px-3.5 py-1 rounded-full text-xs font-semibold transition-all flex items-center gap-1.5 ${
+                        expandedTab === 'breakdown'
+                          ? 'bg-[#355044] text-white shadow-sm'
+                          : 'text-[#355044] hover:text-[#1B2A24]'
+                      }`}
+                    >
+                      <Layers className="w-3.5 h-3.5" />
+                      <span>Desglose por categoría ({effectiveYear})</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setExpandedTab('history')}
+                      className={`px-3.5 py-1 rounded-full text-xs font-semibold transition-all flex items-center gap-1.5 ${
+                        expandedTab === 'history'
+                          ? 'bg-[#355044] text-white shadow-sm'
+                          : 'text-[#355044] hover:text-[#1B2A24]'
+                      }`}
+                    >
+                      <TrendingUp className="w-3.5 h-3.5" />
+                      <span>Evolución histórica (2010–2025)</span>
+                    </button>
+                  </div>
+                </div>
+
+                {expandedTab === 'history' ? (
+                  <ForestEvolutionChart
+                    series={annualStats?.series || []}
+                    legendClasses={legendClasses}
+                    selectedYear={effectiveYear}
+                    compareYearA={compareYearA}
+                    compareYearB={compareYearB}
+                    isCompareMode={isCompareMode}
+                    onSelectYear={onChangeYear}
+                  />
+                ) : (
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                 {/* Left: Class breakdown */}
                 <div className="rounded-2xl bg-[#F4F1EA] p-4 space-y-3 shadow-inner">
                   <div className="flex items-center justify-between">
@@ -394,6 +456,8 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
                     </p>
                   </div>
                 </div>
+                  </div>
+                )}
               </div>
             )}
           </>
