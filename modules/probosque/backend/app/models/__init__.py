@@ -13,6 +13,7 @@ from app.models.forest import (
     RasterProduct,
     RegionYearStat,
     RegionTransitionStat,
+    RegionLossStat,
     ProcessingRun,
 )
 
@@ -38,5 +39,6 @@ __all__ = [
     "RasterProduct",
     "RegionYearStat",
     "RegionTransitionStat",
+    "RegionLossStat",
     "ProcessingRun",
 ]

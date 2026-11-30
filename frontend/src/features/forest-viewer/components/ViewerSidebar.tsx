@@ -29,6 +29,8 @@ interface ViewerSidebarProps {
   onChangeCompareYearA: (year: number) => void;
   compareYearB: number;
   onChangeCompareYearB: (year: number) => void;
+  isChangeHighlightActive?: boolean;
+  onToggleChangeHighlight?: (active: boolean) => void;
   annualStats?: AnnualStatsResponse | null;
   metadata: ForestMetadata | null;
   onOpenMetadataModal: () => void;
@@ -51,6 +53,8 @@ export const ViewerSidebar: React.FC<ViewerSidebarProps> = ({
   onChangeCompareYearA,
   compareYearB,
   onChangeCompareYearB,
+  isChangeHighlightActive = false,
+  onToggleChangeHighlight,
   annualStats = null,
   metadata,
   onOpenMetadataModal,
@@ -264,49 +268,34 @@ export const ViewerSidebar: React.FC<ViewerSidebarProps> = ({
 
             <button
               type="button"
-              disabled={!isHansenReady}
-              onClick={() => {
-                if (isHansenReady) onChangeIndicator('tree_cover_loss');
-              }}
+              onClick={() => onChangeIndicator('tree_cover_loss')}
               className={`p-3.5 rounded-2xl text-left transition-all ${
-                !isHansenReady
-                  ? 'bg-[#D9D1B8]/40 text-[#6B8B78] cursor-not-allowed opacity-80 border border-[#6B8B78]/15'
-                  : activeIndicator === 'tree_cover_loss'
+                activeIndicator === 'tree_cover_loss'
                   ? 'bg-gradient-to-br from-[#EB7147] to-[#D95B30] text-white shadow-[6px_10px_20px_rgba(224,100,58,0.28),inset_2px_2px_5px_rgba(255,215,195,0.5)]'
                   : 'bg-[#D9D1B8]/60 text-[#1B2A24] hover:bg-[#D9D1B8] shadow-sm'
               }`}
-              title={
-                isHansenReady
-                  ? 'Pérdida bruta anual de cobertura arbórea (Hansen GFC v1.13)'
-                  : 'Indicador secundario en preparación de ingesta estatal'
-              }
+              title="Pérdida bruta anual de cobertura arbórea (Hansen GFC v1.13, umbral ≥ 30%)"
             >
               <div className="flex items-center justify-between mb-1.5 gap-1">
                 <span className="font-semibold text-xs flex items-center gap-2">
                   <span
                     className={`w-2 h-2 rounded-full ${
-                      !isHansenReady
-                        ? 'bg-[#6B8B78]'
-                        : activeIndicator === 'tree_cover_loss'
-                        ? 'bg-white'
-                        : 'bg-[#E0643A]'
+                      activeIndicator === 'tree_cover_loss' ? 'bg-white' : 'bg-[#E0643A]'
                     }`}
                   />
                   Pérdida de Cobertura Arbórea
                 </span>
                 <span
                   className={`text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
-                    !isHansenReady
-                      ? 'bg-[#EAE4D3] text-[#6B8B78]'
-                      : activeIndicator === 'tree_cover_loss'
+                    activeIndicator === 'tree_cover_loss'
                       ? 'bg-white/20 text-white'
                       : 'bg-[#F9DFD5] text-[#E0643A]'
                   }`}
                 >
-                  {isHansenReady ? 'Hansen v1.13' : 'Próximamente'}
+                  {isHansenReady ? 'Hansen v1.13' : 'Hansen v1.13 · Cola ETL'}
                 </span>
               </div>
-              <p className={`text-xs leading-relaxed ${activeIndicator === 'tree_cover_loss' && isHansenReady ? 'text-white/90' : 'text-[#6B8B78]'}`}>
+              <p className={`text-xs leading-relaxed ${activeIndicator === 'tree_cover_loss' ? 'text-white/90' : 'text-[#6B8B78]'}`}>
                 Eventos anuales de pérdida bruta de dosel arbóreo (umbral mayor o igual al 30%, Hansen GFC v1.13).
               </p>
             </button>
@@ -386,6 +375,7 @@ export const ViewerSidebar: React.FC<ViewerSidebarProps> = ({
               <span className="text-xs font-semibold text-[#1B2A24]">Modo Comparativo</span>
             </div>
             <button
+              type="button"
               onClick={() => onToggleCompare(!isCompareMode)}
               className={`px-3 py-1 rounded-full text-xs font-semibold transition-all ${
                 isCompareMode
@@ -396,6 +386,28 @@ export const ViewerSidebar: React.FC<ViewerSidebarProps> = ({
               {isCompareMode ? 'Activado' : 'Desactivado'}
             </button>
           </div>
+
+          {onToggleChangeHighlight && (
+            <div className="flex items-center justify-between pt-2 border-t border-[#6B8B78]/15">
+              <div className="pr-2">
+                <span className="text-xs font-medium text-[#1B2A24] block">Resaltar zonas de cambio</span>
+                <span className="text-[10px] text-[#6B8B78]">
+                   Clasifica cambio neto municipal ({Math.min(compareYearA, compareYearB)}→{Math.max(compareYearA, compareYearB)})
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => onToggleChangeHighlight(!isChangeHighlightActive)}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all shrink-0 ${
+                  isChangeHighlightActive
+                    ? 'bg-[#355044] text-white shadow-sm'
+                    : 'bg-[#D9D1B8] text-[#6B8B78] hover:text-[#1B2A24]'
+                }`}
+              >
+                {isChangeHighlightActive ? 'Visible' : 'Oculto'}
+              </button>
+            </div>
+          )}
 
           {isCompareMode && (
             <div className="space-y-3 pt-2 border-t border-[#6B8B78]/15">

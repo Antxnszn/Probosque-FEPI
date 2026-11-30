@@ -20,6 +20,7 @@ import type {
 } from '../types/forest';
 import { ForestEvolutionChart } from './ForestEvolutionChart';
 import { ForestTransitionMatrix } from './ForestTransitionMatrix';
+import { ForestLossChart } from './ForestLossChart';
 
 interface ForestStatsPanelProps {
   selectedMunicipality: RegionSummary | null;
@@ -39,14 +40,15 @@ interface ForestStatsPanelProps {
   onOpenMetadataModal: () => void;
   onChangeYear?: (year: number) => void;
   onSelectMunicipality?: (code: string) => void;
+  onSwitchToLandCover?: () => void;
 }
 
 export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
   selectedMunicipality,
   selectedYear,
-  activeIndicator: _activeIndicator,
+  activeIndicator,
   annualStats,
-  lossStats: _lossStats,
+  lossStats,
   transitionStats = null,
   legendClasses,
   isCompareMode = false,
@@ -59,6 +61,7 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
   onOpenMetadataModal,
   onChangeYear,
   onSelectMunicipality,
+  onSwitchToLandCover,
 }) => {
   const [internalExpanded, setInternalExpanded] = useState(false);
   const [expandedTab, setExpandedTab] = useState<'breakdown' | 'history' | 'transitions'>('breakdown');
@@ -97,6 +100,22 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
     compareSeriesB?.total_forest_approved_ha !== undefined
       ? compareSeriesB.total_forest_approved_ha - compareSeriesA.total_forest_approved_ha
       : null;
+
+  // Separate Hansen Tree Cover Loss state strictly from MapBiomas stock (RN-05, RN-06)
+  const isLossMode = activeIndicator === 'tree_cover_loss';
+  const isLossReady = lossStats?.data_status === 'ready';
+  const isLossUnavailable = lossStats?.data_status === 'unavailable';
+  const currentLossItem = lossStats?.series?.find((s) => s.year === effectiveYear);
+  const hasLossYearData =
+    isLossReady &&
+    currentLossItem !== undefined &&
+    currentLossItem.gross_tree_cover_loss_ha !== null &&
+    currentLossItem.gross_tree_cover_loss_ha !== undefined;
+  const totalPeriodLossHa =
+    lossStats?.total_period_loss_ha ??
+    (lossStats?.series || []).reduce((acc, s) => acc + (s.gross_tree_cover_loss_ha || 0), 0);
+
+  const headerIndicatorReady = isLossMode ? hasLossYearData : hasYearData;
 
   // Active classes with area > 0 sorted descending
   const activeClasses = (currentSeries?.classes || [])
@@ -137,7 +156,7 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2">
             <span
-              className={`w-2.5 h-2.5 rounded-full ${hasYearData ? 'bg-[#A3C962]' : 'bg-[#E0643A]'}`}
+              className={`w-2.5 h-2.5 rounded-full ${headerIndicatorReady ? 'bg-[#A3C962]' : 'bg-[#E0643A]'}`}
             />
             <h3 className="font-['Outfit',sans-serif] text-sm sm:text-base font-semibold text-[#1B2A24] tracking-tight flex items-center gap-2">
               <span>{regionName}</span>
@@ -213,7 +232,125 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
 
       {/* Main Stats Content */}
       <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
-        {hasYearData ? (
+        {isLossMode ? (
+          hasLossYearData && lossStats ? (
+            <>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 divide-y sm:divide-y-0 sm:divide-x divide-[#6B8B78]/20">
+                <div className="space-y-1">
+                  <span className="text-xs text-[#6B8B78] font-medium block">
+                    Pérdida Bruta Arbórea ({effectiveYear})
+                  </span>
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="font-['Outfit',sans-serif] text-2xl sm:text-3xl font-light text-[#E0643A] tabular-nums">
+                      {(currentLossItem?.gross_tree_cover_loss_ha || 0).toLocaleString('es-MX', {
+                        maximumFractionDigits: 1,
+                      })}
+                    </span>
+                    <span className="text-xs text-[#6B8B78]">ha</span>
+                  </div>
+                  <span className="text-[11px] text-[#6B8B78] block">
+                    Perturbación anual de dosel (no deforestación neta)
+                  </span>
+                </div>
+
+                <div className="space-y-1 pt-2 sm:pt-0 sm:pl-4">
+                  <span className="text-xs text-[#6B8B78] font-medium block">Acumulado Bruto (2010–2025)</span>
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="font-['Outfit',sans-serif] text-2xl sm:text-3xl font-light text-[#1B2A24] tabular-nums">
+                      {totalPeriodLossHa.toLocaleString('es-MX', { maximumFractionDigits: 1 })}
+                    </span>
+                    <span className="text-xs text-[#6B8B78]">ha</span>
+                  </div>
+                  <span className="text-[11px] text-[#6B8B78] block">
+                    Suma de eventos 2010–2025 bajo misma máscara
+                  </span>
+                </div>
+
+                <div className="space-y-1 pt-2 sm:pt-0 sm:pl-4">
+                  <span className="text-xs text-[#6B8B78] font-medium block">Umbral Científico de Copa</span>
+                  <div className="font-['Outfit',sans-serif] text-2xl sm:text-3xl font-light text-[#355044] tabular-nums">
+                    ≥ {lossStats.canopy_threshold_pct || 30}%
+                  </div>
+                  <span className="text-[11px] text-[#6B8B78] block">
+                    Referencia año base 2000 · Píxel 30 m
+                  </span>
+                </div>
+
+                <div className="space-y-1 pt-2 sm:pt-0 sm:pl-4">
+                  <span className="text-xs text-[#6B8B78] font-medium block">Fuente Independiente</span>
+                  <div className="font-['Outfit',sans-serif] text-lg sm:text-xl font-medium text-[#E0643A] mt-0.5">
+                    Hansen GFC v1.13
+                  </div>
+                  <span className="text-[11px] text-[#6B8B78] block">
+                    UMD / GLAD · Separado de MapBiomas (RN-05)
+                  </span>
+                </div>
+              </div>
+
+              {isExpanded && (
+                <div className="pt-4 border-t border-[#6B8B78]/20">
+                  <ForestLossChart
+                    lossStats={lossStats}
+                    selectedYear={effectiveYear}
+                    onSelectYear={onChangeYear}
+                  />
+                </div>
+              )}
+            </>
+          ) : isLossUnavailable ? (
+            <div className="rounded-2xl bg-[#F9DFD5]/80 border border-[#E0643A]/30 p-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs shadow-inner">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-[#EAE4D3] flex items-center justify-center text-[#E0643A] shrink-0">
+                  <AlertTriangle className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="font-semibold text-[#1B2A24]">
+                    Servicio de pérdida arbórea (Hansen GFC) no disponible temporalmente
+                  </h4>
+                  <p className="text-xs text-[#6B8B78]">
+                    No fue posible consultar la serie de perturbación de dosel para {regionName} ({inegiCode}).
+                  </p>
+                </div>
+              </div>
+              {onRetryStats && (
+                <button
+                  type="button"
+                  onClick={onRetryStats}
+                  className="px-4 py-2 rounded-full bg-[#E0643A] hover:bg-[#c9532b] text-white font-semibold shadow-sm shrink-0 flex items-center gap-1.5"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Reintentar consulta</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="rounded-2xl bg-[#F4F1EA] p-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs shadow-inner border border-[#E0643A]/20">
+              <div className="flex items-start gap-3">
+                <div className="w-9 h-9 rounded-xl bg-[#F9DFD5] flex items-center justify-center text-[#E0643A] shrink-0">
+                  <Clock className="w-5 h-5" />
+                </div>
+                <div className="space-y-1">
+                  <h4 className="font-semibold text-[#1B2A24]">
+                    Pérdida Bruta de Cobertura Arbórea (Hansen GFC v1.13) en cola de ingesta
+                  </h4>
+                  <p className="text-xs text-[#6B8B78] leading-relaxed">
+                    La serie anual de perturbación de dosel (umbral ≥ 30%) para {regionName} ({inegiCode}) se encuentra pendiente de procesamiento ETL. Conforme a RN-05 y RN-06, no se muestran ni mezclan las métricas de stock de MapBiomas bajo este indicador.
+                  </p>
+                </div>
+              </div>
+              {onSwitchToLandCover && (
+                <button
+                  type="button"
+                  onClick={onSwitchToLandCover}
+                  className="px-4 py-2 rounded-full bg-[#355044] hover:bg-[#1B2A24] text-white font-semibold shadow-sm shrink-0 flex items-center gap-1.5"
+                >
+                  <TreePine className="w-3.5 h-3.5" />
+                  <span>Ver Cobertura MapBiomas</span>
+                </button>
+              )}
+            </div>
+          )
+        ) : hasYearData ? (
           <>
             {/* Open-Air Metric Strip (Cardless Botanical Taste) */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 divide-y sm:divide-y-0 sm:divide-x divide-[#6B8B78]/20">
