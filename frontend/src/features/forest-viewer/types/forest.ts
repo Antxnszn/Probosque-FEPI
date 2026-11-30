@@ -104,7 +104,10 @@ export interface TransitionCell {
   class_to: number;
   name_from: string;
   name_to: string;
+  hex_from?: string;
+  hex_to?: string;
   area_ha?: number | null;
+  is_persistence?: boolean;
 }
 
 export interface TransitionStatsResponse {
@@ -113,7 +116,29 @@ export interface TransitionStatsResponse {
   year_from: number;
   year_to: number;
   source: Record<string, any>;
+  valid_common_area_ha?: number | null;
+  excluded_nodata_ha?: number | null;
+  changed_area_ha?: number | null;
+  unchanged_area_ha?: number | null;
   transitions: TransitionCell[];
+  data_status: 'ready' | 'pending_ingest' | 'unavailable';
+}
+
+export interface MunicipalChangeItem {
+  region_id: string;
+  name: string;
+  forest_from_ha?: number | null;
+  forest_to_ha?: number | null;
+  delta_forest_ha?: number | null;
+  nodata_ha: number;
+  change_category: 'loss' | 'gain' | 'stable' | 'nodata';
+}
+
+export interface MunicipalChangeMapResponse {
+  year_from: number;
+  year_to: number;
+  source: Record<string, any>;
+  items: MunicipalChangeItem[];
   data_status: 'ready' | 'pending_ingest' | 'unavailable';
 }
 

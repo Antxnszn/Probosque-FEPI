@@ -5,6 +5,7 @@ import type {
   AnnualStatsResponse,
   LossStatsResponse,
   TransitionStatsResponse,
+  MunicipalChangeMapResponse,
   LayerSpec,
 } from '../types/forest';
 
@@ -227,6 +228,29 @@ export async function fetchTransitionStats(
     year_to: toYear,
     source: { key: 'mapbiomas_mexico', collection: '1.0' },
     transitions: [],
+    data_status: 'unavailable',
+  };
+}
+
+export async function fetchMunicipalChanges(
+  fromYear: number = 2010,
+  toYear: number = 2025
+): Promise<MunicipalChangeMapResponse> {
+  try {
+    const res = await fetch(`${API_BASE}/stats/municipal-changes?from=${fromYear}&to=${toYear}`);
+    const contentType = res.headers.get('content-type') || '';
+    if (res.ok && contentType.includes('application/json')) {
+      return await res.json();
+    }
+  } catch (err) {
+    console.warn('API /stats/municipal-changes error', err);
+  }
+
+  return {
+    year_from: fromYear,
+    year_to: toYear,
+    source: { key: 'mapbiomas_mexico', collection: '1.0' },
+    items: [],
     data_status: 'unavailable',
   };
 }

@@ -8,6 +8,7 @@ from app.schemas.forest import (
     AnnualStatsResponse,
     LossStatsResponse,
     TransitionStatsResponse,
+    MunicipalChangeMapResponse,
     LayerSpec,
 )
 from app.services.forest_service import (
@@ -147,5 +148,24 @@ async def get_transition_stats(
         )
     try:
         return await forest_service.get_transition_stats_async(region_id, from_year, to_year)
+    except ForestServiceUnavailableError as exc:
+        _raise_service_unavailable(exc)
+
+
+@router.get("/stats/municipal-changes", response_model=MunicipalChangeMapResponse)
+async def get_municipal_changes(
+    from_year: int = Query(MVP_MIN_YEAR, alias="from", ge=MVP_MIN_YEAR, le=MVP_MAX_YEAR),
+    to_year: int = Query(MVP_MAX_YEAR, alias="to", ge=MVP_MIN_YEAR, le=MVP_MAX_YEAR),
+):
+    """
+    Returns municipal-level forest cover change classification between two years (HU-VIS-11).
+    """
+    if from_year >= to_year:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="from_year must be strictly less than to_year for change highlight.",
+        )
+    try:
+        return await forest_service.get_municipal_changes_async(from_year, to_year)
     except ForestServiceUnavailableError as exc:
         _raise_service_unavailable(exc)

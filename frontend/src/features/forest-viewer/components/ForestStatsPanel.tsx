@@ -9,9 +9,17 @@ import {
   AlertTriangle,
   RefreshCw,
   TrendingUp,
+  ArrowLeftRight,
 } from 'lucide-react';
-import type { RegionSummary, LegendClass, AnnualStatsResponse, LossStatsResponse } from '../types/forest';
+import type {
+  RegionSummary,
+  LegendClass,
+  AnnualStatsResponse,
+  LossStatsResponse,
+  TransitionStatsResponse,
+} from '../types/forest';
 import { ForestEvolutionChart } from './ForestEvolutionChart';
+import { ForestTransitionMatrix } from './ForestTransitionMatrix';
 
 interface ForestStatsPanelProps {
   selectedMunicipality: RegionSummary | null;
@@ -19,10 +27,12 @@ interface ForestStatsPanelProps {
   activeIndicator: 'land_cover' | 'tree_cover_loss';
   annualStats: AnnualStatsResponse | null;
   lossStats: LossStatsResponse | null;
+  transitionStats?: TransitionStatsResponse | null;
   legendClasses: LegendClass[];
   isCompareMode?: boolean;
   compareYearA?: number;
   compareYearB?: number;
+  onChangeCompareYears?: (yearA: number, yearB: number) => void;
   isExpanded?: boolean;
   onToggleExpand?: () => void;
   onRetryStats?: () => void;
@@ -37,10 +47,12 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
   activeIndicator: _activeIndicator,
   annualStats,
   lossStats: _lossStats,
+  transitionStats = null,
   legendClasses,
   isCompareMode = false,
   compareYearA = 2010,
   compareYearB = 2025,
+  onChangeCompareYears,
   isExpanded: controlledExpanded,
   onToggleExpand,
   onRetryStats,
@@ -49,7 +61,7 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
   onSelectMunicipality,
 }) => {
   const [internalExpanded, setInternalExpanded] = useState(false);
-  const [expandedTab, setExpandedTab] = useState<'breakdown' | 'history'>('breakdown');
+  const [expandedTab, setExpandedTab] = useState<'breakdown' | 'history' | 'transitions'>('breakdown');
   const isExpanded = controlledExpanded !== undefined ? controlledExpanded : internalExpanded;
   const handleToggleExpand = () => {
     if (onToggleExpand) {
@@ -316,6 +328,18 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
                       <TrendingUp className="w-3.5 h-3.5" />
                       <span>Evolución histórica (2010–2025)</span>
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setExpandedTab('transitions')}
+                      className={`px-3.5 py-1 rounded-full text-xs font-semibold transition-all flex items-center gap-1.5 ${
+                        expandedTab === 'transitions'
+                          ? 'bg-[#355044] text-white shadow-sm'
+                          : 'text-[#355044] hover:text-[#1B2A24]'
+                      }`}
+                    >
+                      <ArrowLeftRight className="w-3.5 h-3.5" />
+                      <span>Transiciones ({compareYearA}→{compareYearB})</span>
+                    </button>
                   </div>
                 </div>
 
@@ -328,6 +352,14 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
                     compareYearB={compareYearB}
                     isCompareMode={isCompareMode}
                     onSelectYear={onChangeYear}
+                  />
+                ) : expandedTab === 'transitions' ? (
+                  <ForestTransitionMatrix
+                    transitionStats={transitionStats}
+                    annualStatsSeries={annualStats?.series || []}
+                    yearFrom={compareYearA}
+                    yearTo={compareYearB}
+                    onChangeYears={onChangeCompareYears}
                   />
                 ) : (
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">

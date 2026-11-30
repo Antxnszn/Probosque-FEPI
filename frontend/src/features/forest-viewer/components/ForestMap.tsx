@@ -22,7 +22,13 @@ import {
   ChevronUp,
   ChevronsLeftRight,
 } from 'lucide-react';
-import type { RegionSummary, BasemapMode, LayerSpec, LegendClass } from '../types/forest';
+import type {
+  RegionSummary,
+  BasemapMode,
+  LayerSpec,
+  LegendClass,
+  MunicipalChangeMapResponse,
+} from '../types/forest';
 
 // Explicitly register worker for Vite bundler
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
@@ -38,6 +44,8 @@ interface ForestMapProps {
   activeRasterLayer?: LayerSpec | null;
   compareRasterLayerA?: LayerSpec | null;
   compareRasterLayerB?: LayerSpec | null;
+  isChangeHighlightActive?: boolean;
+  municipalChanges?: MunicipalChangeMapResponse | null;
   legendClasses?: LegendClass[];
   layerError?: string | null;
   onRetryLayer?: () => void;
@@ -261,6 +269,8 @@ export const ForestMap: React.FC<ForestMapProps> = ({
   activeRasterLayer,
   compareRasterLayerA = null,
   compareRasterLayerB = null,
+  isChangeHighlightActive = false,
+  municipalChanges = null,
   legendClasses = [],
   layerError = null,
   onRetryLayer,
@@ -568,20 +578,54 @@ export const ForestMap: React.FC<ForestMapProps> = ({
     compareRasterLayerB,
   ]);
 
-  // Update selected highlight across active maps when selectedMunicipalityCode changes
+  // Update selected highlight and municipal change choropleth (HU-VIS-11) across active maps
   useEffect(() => {
-    for (const m of [mapRef.current, compareMapRef.current]) {
-      if (!m || !m.isStyleLoaded() || !m.getLayer('municipalities-fill') || !m.getLayer('municipalities-borders')) {
-        continue;
+    const hasChoropleth =
+      isChangeHighlightActive &&
+      municipalChanges?.data_status === 'ready' &&
+      municipalChanges.items.length > 0;
+
+    let fillColorExpr: maplibregl.ExpressionSpecification;
+    if (hasChoropleth) {
+      const matchPairs: (string | maplibregl.ExpressionSpecification)[] = ['match', ['get', 'inegi_code']];
+      for (const item of municipalChanges!.items) {
+        const color =
+          item.change_category === 'loss'
+            ? '#E0643A'
+            : item.change_category === 'gain'
+            ? '#329c5a'
+            : item.change_category === 'stable'
+            ? '#D9D1B8'
+            : '#94a3b8';
+        matchPairs.push(item.region_id, color);
       }
-      m.setPaintProperty('municipalities-fill', 'fill-color', [
+      matchPairs.push('#94a3b8');
+      fillColorExpr = matchPairs as unknown as maplibregl.ExpressionSpecification;
+    } else {
+      fillColorExpr = [
         'case',
         ['==', ['get', 'inegi_code'], selectedMunicipalityCode || ''],
         '#10b981',
         ['boolean', ['feature-state', 'hover'], false],
         '#059669',
         '#1e293b',
-      ]);
+      ];
+    }
+
+    for (const m of [mapRef.current, compareMapRef.current]) {
+      if (!m || !m.isStyleLoaded() || !m.getLayer('municipalities-fill') || !m.getLayer('municipalities-borders')) {
+        continue;
+      }
+      m.setPaintProperty('municipalities-fill', 'fill-color', fillColorExpr);
+
+      if (hasChoropleth) {
+        m.setPaintProperty('municipalities-fill', 'fill-opacity', [
+          'case',
+          ['boolean', ['feature-state', 'hover'], false],
+          0.82,
+          0.62,
+        ]);
+      }
 
       m.setPaintProperty('municipalities-borders', 'line-color', [
         'case',
@@ -597,7 +641,7 @@ export const ForestMap: React.FC<ForestMapProps> = ({
         1.2,
       ]);
     }
-  }, [selectedMunicipalityCode, compareMapLoaded]);
+  }, [selectedMunicipalityCode, compareMapLoaded, isChangeHighlightActive, municipalChanges, mapLoaded]);
 
   // Camera flyTo on municipality selection (primary map moves -> syncFromPrimary moves secondary map)
   useEffect(() => {
@@ -670,12 +714,18 @@ export const ForestMap: React.FC<ForestMapProps> = ({
     ? compareRasterLayerA?.status === 'unavailable' || compareRasterLayerB?.status === 'unavailable'
     : !!layerError || activeRasterLayer?.status === 'unavailable';
 
-  const resolvedLegendItems =
-    primaryLayer?.legend && primaryLayer.legend.length > 0
-      ? primaryLayer.legend
-      : activeIndicator === 'tree_cover_loss'
-      ? [{ label: 'Año de pérdida bruta de dosel (2010–2025)', color: '#dc2626' }]
-      : legendClasses.map((c) => ({ code: c.code, label: c.name_es, color: c.hex_color }));
+  const resolvedLegendItems = isChangeHighlightActive
+    ? [
+        { label: 'Pérdida forestal neta (> 5 ha)', color: '#E0643A' },
+        { label: 'Ganancia / recuperación (> 5 ha)', color: '#329c5a' },
+        { label: 'Área estable / sin cambio', color: '#D9D1B8' },
+        { label: 'Sin observación (no-data)', color: '#94a3b8' },
+      ]
+    : primaryLayer?.legend && primaryLayer.legend.length > 0
+    ? primaryLayer.legend
+    : activeIndicator === 'tree_cover_loss'
+    ? [{ label: 'Año de pérdida bruta de dosel (2010–2025)', color: '#dc2626' }]
+    : legendClasses.map((c) => ({ code: c.code, label: c.name_es, color: c.hex_color }));
 
   const visibleLegendItems = showAllLegend ? resolvedLegendItems : resolvedLegendItems.slice(0, 8);
 
