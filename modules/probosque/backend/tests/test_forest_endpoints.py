@@ -242,3 +242,79 @@ async def test_layers_upstream_failure_marks_unavailable_and_negative_caches(mon
         assert calls["count"] == 1
 
     forest_service._tile_failure_cache.clear()
+
+
+@pytest.mark.asyncio
+async def test_transition_stats_and_municipal_changes():
+    """HU-VIS-11 / HU-VIS-12 / RN-15: Verify transition matrix persistence, no-data exclusion, and municipal changes."""
+    from datetime import datetime, timezone
+    from app.database import SyncSessionLocal
+    from app.models.forest import DataSource, RegionTransitionStat
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        # 1. Invalid order (from >= to) returns 400
+        res_bad = await ac.get("/api/v1/forest/stats/transitions?region_id=15110&from=2025&to=2010")
+        assert res_bad.status_code == 400
+
+        # 2. Municipal changes endpoint returns 125 municipalities classified from real ingested data
+        res_mun_chg = await ac.get("/api/v1/forest/stats/municipal-changes?from=2010&to=2025")
+        assert res_mun_chg.status_code == 200
+        chg_payload = res_mun_chg.json()
+        assert chg_payload["data_status"] == "ready"
+        assert len(chg_payload["items"]) == 125
+        valle_chg = next((i for i in chg_payload["items"] if i["region_id"] == "15110"), None)
+        assert valle_chg is not None
+        assert valle_chg["change_category"] in ("loss", "gain", "stable")
+
+        # 3. Seed and clean up a test transition pair (2011 -> 2012) to verify matrix calculation & class 27 exclusion
+        session = SyncSessionLocal()
+        inserted_ids = []
+        try:
+            ds = session.query(DataSource).filter_by(key="mapbiomas_mexico").first()
+            assert ds is not None
+            r1 = RegionTransitionStat(
+                region_id="15110",
+                source_id=ds.id,
+                year_from=2011,
+                year_to=2012,
+                class_from=88,
+                class_to=88,
+                area_ha=32000.0,
+                valid_common_area_ha=32150.0,
+                excluded_nodata_ha=12.5,
+                processing_version="pytest-v1",
+                created_at=datetime.now(timezone.utc),
+            )
+            r2 = RegionTransitionStat(
+                region_id="15110",
+                source_id=ds.id,
+                year_from=2011,
+                year_to=2012,
+                class_from=88,
+                class_to=24,
+                area_ha=150.0,
+                valid_common_area_ha=32150.0,
+                excluded_nodata_ha=12.5,
+                processing_version="pytest-v1",
+                created_at=datetime.now(timezone.utc),
+            )
+            session.add_all([r1, r2])
+            session.commit()
+            inserted_ids = [r1.id, r2.id]
+
+            res_ready = await ac.get("/api/v1/forest/stats/transitions?region_id=15110&from=2011&to=2012")
+            assert res_ready.status_code == 200
+            t_data = res_ready.json()
+            assert t_data["data_status"] == "ready"
+            assert t_data["changed_area_ha"] == 150.0
+            assert t_data["unchanged_area_ha"] == 32000.0
+            assert t_data["excluded_nodata_ha"] == 12.5
+            assert len(t_data["transitions"]) == 2
+        finally:
+            if inserted_ids:
+                session.query(RegionTransitionStat).filter(RegionTransitionStat.id.in_(inserted_ids)).delete(
+                    synchronize_session=False
+                )
+                session.commit()
+            session.close()

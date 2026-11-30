@@ -10,7 +10,14 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import SyncSessionLocal
-from app.models.forest import GeoRegion, DataSource, LandCoverClass, RasterProduct, RegionYearStat
+from app.models.forest import (
+    GeoRegion,
+    DataSource,
+    LandCoverClass,
+    RasterProduct,
+    RegionYearStat,
+    RegionTransitionStat,
+)
 from app.schemas.forest import (
     ForestMetadataResponse,
     DataSourceInfo,
@@ -22,7 +29,10 @@ from app.schemas.forest import (
     AnnualClassStat,
     LossStatsResponse,
     LossStatsYear,
+    TransitionCell,
     TransitionStatsResponse,
+    MunicipalChangeItem,
+    MunicipalChangeMapResponse,
     LayerSpec,
 )
 
@@ -393,27 +403,192 @@ class ForestService:
     def get_transition_stats(
         self, region_id: str, year_from: int = MVP_MIN_YEAR, year_to: int = MVP_MAX_YEAR
     ) -> TransitionStatsResponse:
-        self._verify_db_connectivity()
+        self._load_configs()
         region_detail = self.get_region_detail(region_id)
         name = region_detail.name if region_detail else region_id
+
+        class_lookup = {c.code: c for c in self._metadata_cache.legend_classes}
+
+        session = self._get_db_session()
+        try:
+            rows = (
+                session.query(RegionTransitionStat)
+                .filter(
+                    RegionTransitionStat.region_id == region_id,
+                    RegionTransitionStat.year_from == year_from,
+                    RegionTransitionStat.year_to == year_to,
+                )
+                .order_by(RegionTransitionStat.area_ha.desc())
+                .all()
+            )
+        except SQLAlchemyError as exc:
+            raise ForestServiceUnavailableError(
+                f"Failed querying transition stats for region '{region_id}': {exc}"
+            ) from exc
+        finally:
+            session.close()
+
+        if not rows:
+            return TransitionStatsResponse(
+                region_id=region_id,
+                region_name=name,
+                year_from=year_from,
+                year_to=year_to,
+                source={"key": "mapbiomas_mexico", "collection": "1.0"},
+                valid_common_area_ha=None,
+                excluded_nodata_ha=None,
+                changed_area_ha=None,
+                unchanged_area_ha=None,
+                transitions=[],
+                data_status="pending_ingest",
+            )
+
+        transitions: List[TransitionCell] = []
+        changed_sum = 0.0
+        unchanged_sum = 0.0
+        valid_common_ha = float(rows[0].valid_common_area_ha or 0.0)
+        excluded_nodata_ha = float(rows[0].excluded_nodata_ha or 0.0)
+
+        for r in rows:
+            if r.class_from == 27 or r.class_to == 27:
+                continue
+            area_val = float(r.area_ha)
+            c_from_meta = class_lookup.get(r.class_from)
+            c_to_meta = class_lookup.get(r.class_to)
+            persistence = r.class_from == r.class_to
+            if persistence:
+                unchanged_sum += area_val
+            else:
+                changed_sum += area_val
+
+            transitions.append(
+                TransitionCell(
+                    class_from=r.class_from,
+                    class_to=r.class_to,
+                    name_from=c_from_meta.name_es if c_from_meta else f"Clase {r.class_from}",
+                    name_to=c_to_meta.name_es if c_to_meta else f"Clase {r.class_to}",
+                    hex_from=c_from_meta.hex_color if c_from_meta else "#6B8B78",
+                    hex_to=c_to_meta.hex_color if c_to_meta else "#6B8B78",
+                    area_ha=round(area_val, 4),
+                    is_persistence=persistence,
+                )
+            )
+
+        if valid_common_ha <= 0:
+            valid_common_ha = changed_sum + unchanged_sum
 
         return TransitionStatsResponse(
             region_id=region_id,
             region_name=name,
             year_from=year_from,
             year_to=year_to,
-            source={
-                "key": "mapbiomas_mexico",
-                "collection": "1.0",
-            },
-            transitions=[],
-            data_status="pending_ingest",
+            source={"key": "mapbiomas_mexico", "collection": "1.0"},
+            valid_common_area_ha=round(valid_common_ha, 4),
+            excluded_nodata_ha=round(excluded_nodata_ha, 4),
+            changed_area_ha=round(changed_sum, 4),
+            unchanged_area_ha=round(unchanged_sum, 4),
+            transitions=transitions,
+            data_status="ready",
         )
 
     async def get_transition_stats_async(
         self, region_id: str, year_from: int = MVP_MIN_YEAR, year_to: int = MVP_MAX_YEAR
     ) -> TransitionStatsResponse:
         return await asyncio.to_thread(self.get_transition_stats, region_id, year_from, year_to)
+
+    def get_municipal_changes(
+        self, year_from: int = MVP_MIN_YEAR, year_to: int = MVP_MAX_YEAR
+    ) -> MunicipalChangeMapResponse:
+        self._load_configs()
+        approved_codes = {c.code for c in self._metadata_cache.legend_classes if c.is_forest_approved}
+        mun_catalog = self.get_municipalities()
+
+        session = self._get_db_session()
+        try:
+            records = (
+                session.query(RegionYearStat)
+                .filter(
+                    RegionYearStat.region_id != "15",
+                    RegionYearStat.year.in_([year_from, year_to]),
+                )
+                .all()
+            )
+        except SQLAlchemyError as exc:
+            raise ForestServiceUnavailableError(f"Failed querying municipal changes: {exc}") from exc
+        finally:
+            session.close()
+
+        by_muni: Dict[str, Dict[str, Any]] = {}
+        for r in records:
+            entry = by_muni.setdefault(
+                r.region_id,
+                {"from_ha": 0.0, "to_ha": 0.0, "has_from": False, "has_to": False, "nodata_ha": 0.0},
+            )
+            val = float(r.area_ha)
+            if r.year == year_from:
+                entry["has_from"] = True
+                if r.class_code in approved_codes:
+                    entry["from_ha"] += val
+                elif r.class_code == 27:
+                    entry["nodata_ha"] += val
+            elif r.year == year_to:
+                entry["has_to"] = True
+                if r.class_code in approved_codes:
+                    entry["to_ha"] += val
+                elif r.class_code == 27:
+                    entry["nodata_ha"] += val
+
+        items: List[MunicipalChangeItem] = []
+        any_ready = False
+        for m in mun_catalog:
+            st = by_muni.get(m.inegi_code)
+            if not st or not st["has_from"] or not st["has_to"]:
+                items.append(
+                    MunicipalChangeItem(
+                        region_id=m.inegi_code,
+                        name=m.name,
+                        forest_from_ha=None,
+                        forest_to_ha=None,
+                        delta_forest_ha=None,
+                        nodata_ha=st["nodata_ha"] if st else 0.0,
+                        change_category="nodata",
+                    )
+                )
+                continue
+
+            any_ready = True
+            delta = st["to_ha"] - st["from_ha"]
+            if delta < -5.0:
+                cat = "loss"
+            elif delta > 5.0:
+                cat = "gain"
+            else:
+                cat = "stable"
+
+            items.append(
+                MunicipalChangeItem(
+                    region_id=m.inegi_code,
+                    name=m.name,
+                    forest_from_ha=round(st["from_ha"], 2),
+                    forest_to_ha=round(st["to_ha"], 2),
+                    delta_forest_ha=round(delta, 2),
+                    nodata_ha=round(st["nodata_ha"], 2),
+                    change_category=cat,
+                )
+            )
+
+        return MunicipalChangeMapResponse(
+            year_from=year_from,
+            year_to=year_to,
+            source={"key": "mapbiomas_mexico", "collection": "1.0", "grouping": "probosque-v1.0"},
+            items=items,
+            data_status="ready" if any_ready else "pending_ingest",
+        )
+
+    async def get_municipal_changes_async(
+        self, year_from: int = MVP_MIN_YEAR, year_to: int = MVP_MAX_YEAR
+    ) -> MunicipalChangeMapResponse:
+        return await asyncio.to_thread(self.get_municipal_changes, year_from, year_to)
 
     def _persist_raster_tile_url(self, year: int, live_url: str, now: datetime) -> None:
         session = self._get_db_session()

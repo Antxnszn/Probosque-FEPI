@@ -111,7 +111,10 @@ class TransitionCell(BaseModel):
     class_to: int
     name_from: str
     name_to: str
+    hex_from: str = "#6B8B78"
+    hex_to: str = "#6B8B78"
     area_ha: Optional[float] = None
+    is_persistence: bool = False
 
 
 class TransitionStatsResponse(BaseModel):
@@ -120,7 +123,29 @@ class TransitionStatsResponse(BaseModel):
     year_from: int
     year_to: int
     source: Dict[str, Any]
+    valid_common_area_ha: Optional[float] = None
+    excluded_nodata_ha: Optional[float] = None
+    changed_area_ha: Optional[float] = None
+    unchanged_area_ha: Optional[float] = None
     transitions: List[TransitionCell]
+    data_status: str
+
+
+class MunicipalChangeItem(BaseModel):
+    region_id: str
+    name: str
+    forest_from_ha: Optional[float] = None
+    forest_to_ha: Optional[float] = None
+    delta_forest_ha: Optional[float] = None
+    nodata_ha: float = 0.0
+    change_category: str  # "loss" | "gain" | "stable" | "nodata"
+
+
+class MunicipalChangeMapResponse(BaseModel):
+    year_from: int
+    year_to: int
+    source: Dict[str, Any]
+    items: List[MunicipalChangeItem]
     data_status: str
 
 

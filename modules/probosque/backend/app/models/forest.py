@@ -35,6 +35,7 @@ class GeoRegion(Base):
     created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
 
     year_stats = relationship("RegionYearStat", back_populates="region")
+    transition_stats = relationship("RegionTransitionStat", back_populates="region")
 
 
 class DataSource(Base):
@@ -58,6 +59,7 @@ class DataSource(Base):
     legend_classes = relationship("LandCoverClass", back_populates="source", cascade="all, delete-orphan")
     raster_products = relationship("RasterProduct", back_populates="source", cascade="all, delete-orphan")
     year_stats = relationship("RegionYearStat", back_populates="source", cascade="all, delete-orphan")
+    transition_stats = relationship("RegionTransitionStat", back_populates="source", cascade="all, delete-orphan")
 
 
 class LandCoverClass(Base):
@@ -139,6 +141,41 @@ class RegionYearStat(Base):
             name="uq_region_year_class_version"
         ),
         Index("idx_region_year", "region_id", "year"),
+    )
+
+
+class RegionTransitionStat(Base):
+    __tablename__ = "region_transition_stats"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    region_id = Column(String(10), ForeignKey("geo_regions.inegi_code"), nullable=False, index=True)
+    source_id = Column(UUID(as_uuid=True), ForeignKey("data_sources.id"), nullable=False, index=True)
+    year_from = Column(Integer, nullable=False, index=True)
+    year_to = Column(Integer, nullable=False, index=True)
+    class_from = Column(Integer, nullable=False)
+    class_to = Column(Integer, nullable=False)
+    area_ha = Column(Numeric(14, 4), nullable=False)
+    valid_common_area_ha = Column(Numeric(14, 4), nullable=False, default=0.0)
+    excluded_nodata_ha = Column(Numeric(14, 4), nullable=False, default=0.0)
+    collection_version = Column(String(50), nullable=False, default="1.0")
+    processing_version = Column(String(50), nullable=False, default="v1.0")
+    created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+    region = relationship("GeoRegion", back_populates="transition_stats")
+    source = relationship("DataSource", back_populates="transition_stats")
+
+    __table_args__ = (
+        UniqueConstraint(
+            "region_id",
+            "source_id",
+            "year_from",
+            "year_to",
+            "class_from",
+            "class_to",
+            "processing_version",
+            name="uq_region_transition_pair_version",
+        ),
+        Index("idx_transition_region_years", "region_id", "year_from", "year_to"),
     )
 
 

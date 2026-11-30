@@ -12,6 +12,8 @@ import {
   fetchStateGeoJSON,
   fetchAnnualStats,
   fetchLossStats,
+  fetchTransitionStats,
+  fetchMunicipalChanges,
   fetchLayers,
 } from '../services/forestApi';
 import type {
@@ -19,6 +21,8 @@ import type {
   RegionSummary,
   AnnualStatsResponse,
   LossStatsResponse,
+  TransitionStatsResponse,
+  MunicipalChangeMapResponse,
   LayerSpec,
 } from '../types/forest';
 
@@ -90,10 +94,11 @@ export const ForestViewerPage: React.FC = () => {
   const [activeIndicator, setActiveIndicator] = useState<'land_cover' | 'tree_cover_loss'>(initialHydration.indicator);
   const [selectedYear, setSelectedYear] = useState<number>(initialHydration.year);
 
-  // Compare mode
+  // Compare mode & Change highlight (HU-VIS-10, HU-VIS-11, HU-VIS-12)
   const [isCompareMode, setIsCompareMode] = useState<boolean>(initialHydration.compare);
   const [compareYearA, setCompareYearA] = useState<number>(initialHydration.yearA);
   const [compareYearB, setCompareYearB] = useState<number>(initialHydration.yearB);
+  const [isChangeHighlightActive, setIsChangeHighlightActive] = useState<boolean>(false);
 
   // Expanded panel & URL notice state
   const [isStatsExpanded, setIsStatsExpanded] = useState<boolean>(initialHydration.statsExpanded);
@@ -106,6 +111,8 @@ export const ForestViewerPage: React.FC = () => {
   // Stats, Raster Layers & Retry triggers
   const [annualStats, setAnnualStats] = useState<AnnualStatsResponse | null>(null);
   const [lossStats, setLossStats] = useState<LossStatsResponse | null>(null);
+  const [transitionStats, setTransitionStats] = useState<TransitionStatsResponse | null>(null);
+  const [municipalChanges, setMunicipalChanges] = useState<MunicipalChangeMapResponse | null>(null);
   const [activeRasterLayer, setActiveRasterLayer] = useState<LayerSpec | null>(null);
   const [compareRasterLayerA, setCompareRasterLayerA] = useState<LayerSpec | null>(null);
   const [compareRasterLayerB, setCompareRasterLayerB] = useState<LayerSpec | null>(null);
@@ -187,6 +194,40 @@ export const ForestViewerPage: React.FC = () => {
       isMounted = false;
     };
   }, [selectedCode, statsReloadTick]);
+
+  // Load transition matrix for selected region and year pair (HU-VIS-12)
+  useEffect(() => {
+    let isMounted = true;
+    async function loadTransitions() {
+      if (!selectedCode || compareYearA >= compareYearB) {
+        setTransitionStats(null);
+        return;
+      }
+      const trans = await fetchTransitionStats(selectedCode, compareYearA, compareYearB);
+      if (isMounted) setTransitionStats(trans);
+    }
+    loadTransitions();
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedCode, compareYearA, compareYearB, statsReloadTick]);
+
+  // Load municipal change choropleth when change highlight is enabled (HU-VIS-11)
+  useEffect(() => {
+    let isMounted = true;
+    async function loadMunicipalChanges() {
+      if (!isChangeHighlightActive) return;
+      const fromYr = Math.min(compareYearA, compareYearB);
+      const toYr = Math.max(compareYearA, compareYearB);
+      if (fromYr >= toYr) return;
+      const changes = await fetchMunicipalChanges(fromYr, toYr);
+      if (isMounted) setMunicipalChanges(changes);
+    }
+    loadMunicipalChanges();
+    return () => {
+      isMounted = false;
+    };
+  }, [isChangeHighlightActive, compareYearA, compareYearB, statsReloadTick]);
 
   // Load active raster layer when year or indicator changes or user retries
   useEffect(() => {
@@ -327,6 +368,8 @@ export const ForestViewerPage: React.FC = () => {
           onChangeCompareYearA={setCompareYearA}
           compareYearB={compareYearB}
           onChangeCompareYearB={setCompareYearB}
+          isChangeHighlightActive={isChangeHighlightActive}
+          onToggleChangeHighlight={setIsChangeHighlightActive}
           annualStats={annualStats}
           metadata={metadata}
           onOpenMetadataModal={() => setIsMetadataModalOpen(true)}
@@ -349,6 +392,8 @@ export const ForestViewerPage: React.FC = () => {
               activeRasterLayer={activeRasterLayer}
               compareRasterLayerA={compareRasterLayerA}
               compareRasterLayerB={compareRasterLayerB}
+              isChangeHighlightActive={isChangeHighlightActive}
+              municipalChanges={municipalChanges}
               legendClasses={metadata?.legend_classes || []}
               layerError={layerError}
               onRetryLayer={() => setLayerReloadTick((prev) => prev + 1)}
@@ -365,10 +410,15 @@ export const ForestViewerPage: React.FC = () => {
             activeIndicator={activeIndicator}
             annualStats={annualStats}
             lossStats={lossStats}
+            transitionStats={transitionStats}
             legendClasses={metadata?.legend_classes || []}
             isCompareMode={isCompareMode}
             compareYearA={compareYearA}
             compareYearB={compareYearB}
+            onChangeCompareYears={(a, b) => {
+              setCompareYearA(a);
+              setCompareYearB(b);
+            }}
             isExpanded={isStatsExpanded}
             onToggleExpand={() => setIsStatsExpanded((prev) => !prev)}
             onRetryStats={() => setStatsReloadTick((prev) => prev + 1)}
