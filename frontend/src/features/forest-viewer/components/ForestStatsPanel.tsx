@@ -200,7 +200,7 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
             </div>
           )}
 
-          {hasYearData && (
+          {!isLossMode && hasYearData && (
             <button
               type="button"
               onClick={openHistoryView}

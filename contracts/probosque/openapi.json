@@ -864,7 +864,7 @@
           "Carbon"
         ],
         "summary": "List Allometric Equations",
-        "description": "Returns the catalog of validated regional allometric equations for Estado de M\u00e9xico.",
+        "description": "Returns the catalog of validated regional allometric equations for Estado de México.",
         "operationId": "list_allometric_equations_api_v1_carbon_equations_get",
         "responses": {
           "200": {
@@ -1051,7 +1051,7 @@
           "Forest Viewer"
         ],
         "summary": "Get State Geojson",
-        "description": "Returns official GeoJSON geometry of Estado de M\u00e9xico perimeter.",
+        "description": "Returns official GeoJSON geometry of Estado de México perimeter.",
         "operationId": "get_state_geojson_api_v1_forest_geojson_state_get",
         "parameters": [
           {
@@ -1135,7 +1135,7 @@
           "Forest Viewer"
         ],
         "summary": "Get Layers",
-        "description": "Returns available raster/vector map layers and their tile strategy.",
+        "description": "Returns available raster/vector map layers and their tile strategy for validated MVP years (2010-2025).",
         "operationId": "get_layers_api_v1_forest_layers_get",
         "parameters": [
           {
@@ -1161,7 +1161,9 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "integer",
+                  "maximum": 2025,
+                  "minimum": 2010
                 },
                 {
                   "type": "null"
@@ -1205,7 +1207,7 @@
           "Forest Viewer"
         ],
         "summary": "Get Annual Stats",
-        "description": "Returns annual land cover surface per class for the selected region.",
+        "description": "Returns annual land cover surface per class for the selected region (2010-2025).",
         "operationId": "get_annual_stats_api_v1_forest_stats_annual_get",
         "parameters": [
           {
@@ -1226,7 +1228,7 @@
             "schema": {
               "type": "integer",
               "maximum": 2025,
-              "minimum": 1985,
+              "minimum": 2010,
               "default": 2010,
               "title": "From"
             }
@@ -1238,7 +1240,7 @@
             "schema": {
               "type": "integer",
               "maximum": 2025,
-              "minimum": 1985,
+              "minimum": 2010,
               "default": 2025,
               "title": "To"
             }
@@ -1274,7 +1276,7 @@
           "Forest Viewer"
         ],
         "summary": "Get Loss Stats",
-        "description": "Returns gross tree cover loss series (Hansen GFC v1.13) with scientific disclaimer.",
+        "description": "Returns gross tree cover loss series (Hansen GFC v1.13) with scientific disclaimer (2010-2025).",
         "operationId": "get_loss_stats_api_v1_forest_stats_loss_get",
         "parameters": [
           {
@@ -1295,7 +1297,7 @@
             "schema": {
               "type": "integer",
               "maximum": 2025,
-              "minimum": 2000,
+              "minimum": 2010,
               "default": 2010,
               "title": "From"
             }
@@ -1307,7 +1309,7 @@
             "schema": {
               "type": "integer",
               "maximum": 2025,
-              "minimum": 2000,
+              "minimum": 2010,
               "default": 2025,
               "title": "To"
             }
@@ -1343,7 +1345,7 @@
           "Forest Viewer"
         ],
         "summary": "Get Transition Stats",
-        "description": "Returns land cover transition matrix between two selected years.",
+        "description": "Returns land cover transition matrix between two selected years (2010-2025).",
         "operationId": "get_transition_stats_api_v1_forest_stats_transitions_get",
         "parameters": [
           {
@@ -1364,7 +1366,7 @@
             "schema": {
               "type": "integer",
               "maximum": 2025,
-              "minimum": 1985,
+              "minimum": 2010,
               "default": 2010,
               "title": "From"
             }
@@ -1376,7 +1378,7 @@
             "schema": {
               "type": "integer",
               "maximum": 2025,
-              "minimum": 1985,
+              "minimum": 2010,
               "default": 2025,
               "title": "To"
             }
@@ -1389,6 +1391,64 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TransitionStatsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/forest/stats/municipal-changes": {
+      "get": {
+        "tags": [
+          "Forest Viewer"
+        ],
+        "summary": "Get Municipal Changes",
+        "description": "Returns municipal-level forest cover change classification between two years (HU-VIS-11).",
+        "operationId": "get_municipal_changes_api_v1_forest_stats_municipal_changes_get",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2025,
+              "minimum": 2010,
+              "default": 2010,
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2025,
+              "minimum": 2010,
+              "default": 2025,
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MunicipalChangeMapResponse"
                 }
               }
             }
@@ -1456,6 +1516,11 @@
           "is_forest_approved": {
             "type": "boolean",
             "title": "Is Forest Approved"
+          },
+          "is_native_forest": {
+            "type": "boolean",
+            "title": "Is Native Forest",
+            "default": false
           }
         },
         "type": "object",
@@ -1530,6 +1595,50 @@
               }
             ],
             "title": "Total Forest Approved Ha"
+          },
+          "native_forest_ha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Native Forest Ha"
+          },
+          "plantation_forest_ha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plantation Forest Ha"
+          },
+          "nodata_area_ha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nodata Area Ha"
+          },
+          "valid_classified_ha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Classified Ha"
           },
           "classes": {
             "items": {
@@ -2822,7 +2931,7 @@
           "state_name": {
             "type": "string",
             "title": "State Name",
-            "default": "Estado de M\u00e9xico"
+            "default": "Estado de México"
           },
           "municipalities_count": {
             "type": "integer",
@@ -2858,6 +2967,17 @@
             "type": "string",
             "title": "Methodology Version",
             "default": "PROBOSQUE-VF-1.0"
+          },
+          "methodological_decision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Methodological Decision"
           }
         },
         "type": "object",
@@ -3035,10 +3155,21 @@
             "title": "Canopy Threshold Pct",
             "default": 30
           },
+          "total_period_loss_ha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Period Loss Ha"
+          },
           "scientific_disclaimer": {
             "type": "string",
             "title": "Scientific Disclaimer",
-            "default": "La p\u00e9rdida bruta de cobertura arb\u00f3rea (Hansen) mide perturbaciones del dosel arb\u00f3reo y NO equivale autom\u00e1ticamente a deforestaci\u00f3n permanente ni cambio de uso de suelo."
+            "default": "La pérdida bruta de cobertura arbórea (Hansen) mide perturbaciones del dosel arbóreo y NO equivale automáticamente a deforestación permanente ni cambio de uso de suelo."
           },
           "series": {
             "items": {
@@ -3085,6 +3216,104 @@
           "year"
         ],
         "title": "LossStatsYear"
+      },
+      "MunicipalChangeItem": {
+        "properties": {
+          "region_id": {
+            "type": "string",
+            "title": "Region Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "forest_from_ha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Forest From Ha"
+          },
+          "forest_to_ha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Forest To Ha"
+          },
+          "delta_forest_ha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delta Forest Ha"
+          },
+          "nodata_ha": {
+            "type": "number",
+            "title": "Nodata Ha",
+            "default": 0.0
+          },
+          "change_category": {
+            "type": "string",
+            "title": "Change Category"
+          }
+        },
+        "type": "object",
+        "required": [
+          "region_id",
+          "name",
+          "change_category"
+        ],
+        "title": "MunicipalChangeItem"
+      },
+      "MunicipalChangeMapResponse": {
+        "properties": {
+          "year_from": {
+            "type": "integer",
+            "title": "Year From"
+          },
+          "year_to": {
+            "type": "integer",
+            "title": "Year To"
+          },
+          "source": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Source"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MunicipalChangeItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "data_status": {
+            "type": "string",
+            "title": "Data Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "year_from",
+          "year_to",
+          "source",
+          "items",
+          "data_status"
+        ],
+        "title": "MunicipalChangeMapResponse"
       },
       "PlotCreate": {
         "properties": {
@@ -3687,6 +3916,16 @@
             "type": "string",
             "title": "Name To"
           },
+          "hex_from": {
+            "type": "string",
+            "title": "Hex From",
+            "default": "#6B8B78"
+          },
+          "hex_to": {
+            "type": "string",
+            "title": "Hex To",
+            "default": "#6B8B78"
+          },
           "area_ha": {
             "anyOf": [
               {
@@ -3697,6 +3936,11 @@
               }
             ],
             "title": "Area Ha"
+          },
+          "is_persistence": {
+            "type": "boolean",
+            "title": "Is Persistence",
+            "default": false
           }
         },
         "type": "object",
@@ -3730,6 +3974,50 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Source"
+          },
+          "valid_common_area_ha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Common Area Ha"
+          },
+          "excluded_nodata_ha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excluded Nodata Ha"
+          },
+          "changed_area_ha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed Area Ha"
+          },
+          "unchanged_area_ha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unchanged Area Ha"
           },
           "transitions": {
             "items": {

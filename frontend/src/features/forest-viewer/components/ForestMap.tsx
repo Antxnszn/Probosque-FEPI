@@ -347,11 +347,6 @@ export const ForestMap: React.FC<ForestMapProps> = ({
   // Initialize & Synchronize Secondary MapLibre for Split-Screen Comparison (HU-VIS-10)
   useEffect(() => {
     if (!isCompareMode) {
-      if (compareMapRef.current) {
-        compareMapRef.current.remove();
-        compareMapRef.current = null;
-      }
-      setCompareMapLoaded(false);
       mapRef.current?.resize();
       return;
     }
@@ -625,6 +620,23 @@ export const ForestMap: React.FC<ForestMapProps> = ({
           0.82,
           0.62,
         ]);
+      } else {
+        const layerForMap = m === compareMapRef.current ? compareRasterLayerB : primaryLayer;
+        const rasterReadyForMap = layerForMap?.status === 'ready' && !!layerForMap?.tile_url_template;
+        m.setPaintProperty(
+          'municipalities-fill',
+          'fill-opacity',
+          rasterReadyForMap
+            ? ['case', ['boolean', ['feature-state', 'hover'], false], 0.25, 0.0]
+            : [
+                'case',
+                ['==', ['get', 'inegi_code'], selectedMunicipalityCode || ''],
+                0.45,
+                ['boolean', ['feature-state', 'hover'], false],
+                0.35,
+                0.12,
+              ]
+        );
       }
 
       m.setPaintProperty('municipalities-borders', 'line-color', [
@@ -641,7 +653,15 @@ export const ForestMap: React.FC<ForestMapProps> = ({
         1.2,
       ]);
     }
-  }, [selectedMunicipalityCode, compareMapLoaded, isChangeHighlightActive, municipalChanges, mapLoaded]);
+  }, [
+    selectedMunicipalityCode,
+    compareMapLoaded,
+    isChangeHighlightActive,
+    municipalChanges,
+    mapLoaded,
+    primaryLayer,
+    compareRasterLayerB,
+  ]);
 
   // Camera flyTo on municipality selection (primary map moves -> syncFromPrimary moves secondary map)
   useEffect(() => {
