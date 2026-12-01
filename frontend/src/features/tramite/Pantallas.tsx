@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { PROGRAMAS, PUESTOS, apiTramite, leerCuenta } from './cliente';
+import { PROGRAMAS, PUESTOS, abrirArchivo, apiTramite, leerCuenta } from './cliente';
 import { Cascaron } from './Cascaron';
 
 type Fila = {
@@ -19,6 +19,8 @@ type Fila = {
   fecha_visita?: string | null;
   correccion?: string;
   fecha_limite_subsanacion?: string | null;
+  dictamen_juridico?: string;
+  archivos?: { id: number; clase: string; nombre: string }[];
 };
 
 function fechaDe(valor?: string | null) {
@@ -31,6 +33,7 @@ function nombreEstado(estado: string) {
   if (estado === 'borrador') return 'Borrador';
   if (estado === 'recibida') return 'Recibida';
   if (estado === 'subsanacion') return 'En corrección';
+  if (estado === 'dictaminada_juridico') return 'Dictamen jurídico';
   return estado;
 }
 
@@ -46,17 +49,19 @@ export function ExpedienteSolicitante() {
   return (
     <Cascaron>
       <h1>{primera?.nombre_predio || 'Expediente'}</h1>
+      <p className="subtitle">Aquí están tus solicitudes, el folio y lo que la delegación escribió al recibir.</p>
       {error ? <p className="aviso">{error}</p> : null}
       <section className="tabla"><table>
-        <thead><tr><th>Programa</th><th>Estado</th><th>Folio</th><th>Superficie</th><th></th></tr></thead>
+        <thead><tr><th>Predio</th><th>Programa</th><th>Estado</th><th>Folio</th><th>Superficie</th><th></th></tr></thead>
         <tbody>
-          {filas.length === 0 ? <tr><td colSpan={5}>Todavía no hay solicitudes.</td></tr> : filas.map((fila) => (
+          {filas.length === 0 ? <tr><td colSpan={6}>Todavía no hay solicitudes.</td></tr> : filas.map((fila) => (
             <tr key={fila.id}>
+              <td>{fila.nombre_predio || 'Sin nombre'}</td>
               <td>{PROGRAMAS[fila.programa] || fila.programa}</td>
               <td><span className="estado">{nombreEstado(fila.estado)}</span></td>
               <td>{fila.folio || 'Sin folio'}</td>
               <td>{fila.superficie_ha ? `${fila.superficie_ha} ha` : '—'}</td>
-              <td><Link className="btn btn-outline" to={`/tramite/solicitudes/${fila.id}`}>Ver solicitud</Link></td>
+              <td><Link className="btn btn-outline" to={`/tramite/solicitudes/${fila.id}`}>{fila.estado === 'borrador' ? 'Continuar' : 'Ver solicitud'}</Link></td>
             </tr>
           ))}
         </tbody>
@@ -65,16 +70,35 @@ export function ExpedienteSolicitante() {
         <h2>Recepción</h2>
         <p className="nota">{textoRecepcion(primera)}</p>
       </section>
+      {filas.filter((fila) => fila.dictamen_juridico).map((fila) => (
+        <section className="bloque" key={fila.id}>
+          <h2>Dictamen jurídico{filas.length > 1 ? ` · ${fila.nombre_predio || 'Solicitud'}` : ''}</h2>
+          <p className="nota">{fila.dictamen_juridico === 'procedente' ? 'Procedente' : 'No procedente'}.</p>
+          {(fila.archivos || []).filter((archivo) => archivo.clase === 'fo_pb_505').map((archivo) => (
+            <button key={archivo.id} type="button" className="btn btn-outline" style={{ marginTop: 12 }} onClick={() => abrirArchivo(`/api/tramite/v1/solicitudes/${fila.id}/archivos/${archivo.id}`)}>{archivo.nombre}</button>
+          ))}
+        </section>
+      ))}
       <section className="bloque">
         <h2>Después</h2>
-        <p className="nota">Dictámenes, resultado, contrato con metas, aviso de entrega y los documentos que subes tú y los que sube seguimiento. Quedan en este expediente.</p>
+        <p className="nota">Resultado, contrato con metas, aviso de entrega y los documentos que subes tú y los que sube seguimiento. Quedan en este expediente.</p>
       </section>
     </Cascaron>
   );
 }
 
+function ListaAvisos({ titulo, vacio, children }: { titulo: string; vacio: boolean; children: ReactNode }) {
+  return (
+    <article className="card aviso-tema">
+      <h2>{titulo}</h2>
+      {vacio ? <p>Cuando exista, aparece en esta lista.</p> : children}
+    </article>
+  );
+}
+
 function textoRecepcion(fila?: Fila) {
   if (!fila) return 'Cuando envíes la solicitud, la delegación escribe aquí el lugar y la fecha de la visita. La visita no se opera.';
+  if (fila.estado === 'borrador') return 'Es un borrador. Todavía no se envía y no tiene folio.';
   if (fila.estado === 'recibida') {
     return `Folio ${fila.folio || '—'}. Recibió ${fila.quien_recibio || '—'} el ${fechaDe(fila.fecha_recepcion)}. Revisión: ${fila.lugar_visita || 'sin lugar'}, ${fechaDe(fila.fecha_visita)}. ${fila.observaciones || 'Sin observaciones a los documentos.'} La visita no se opera.`;
   }
@@ -94,26 +118,32 @@ export function AvisosSolicitante() {
   return (
     <Cascaron>
       <h1>Avisos</h1>
-      {recibidas.map((fila) => (
-        <article key={`recepcion-${fila.id}`} className="card" style={{ marginBottom: 12 }}>
-          <h2>Recepción</h2>
-          <p>Folio {fila.folio || '—'}. Revisión del predio: {fila.lugar_visita || 'sin lugar'}, {fechaDe(fila.fecha_visita)}. La visita no se opera. No se manda por correo.</p>
-        </article>
-      ))}
-      {correcciones.map((fila) => (
-        <article key={`correccion-${fila.id}`} className="card" style={{ marginBottom: 12 }}>
-          <h2>Corrección</h2>
-          <p>{fila.correccion || 'La delegación pidió una corrección.'} Fecha límite: {fechaDe(fila.fecha_limite_subsanacion)}. No se manda por correo.</p>
-        </article>
-      ))}
-      {['Recepción', 'Corrección', 'Visita de revisión', 'Resultado del comité', 'Contrato por firmar', 'Entrega ya realizada', 'Informe y cierre', 'Respuesta a la queja']
-        .filter((nombre) => (nombre === 'Recepción' || nombre === 'Visita de revisión' ? recibidas.length === 0 : nombre === 'Corrección' ? correcciones.length === 0 : true))
-        .map((nombre) => (
-          <article key={nombre} className="card" style={{ marginBottom: 12 }}>
-            <h2>{nombre}</h2>
-            <p>Cuando exista, aparece en esta lista. No se manda por correo.</p>
+      <p className="subtitle">En esta pantalla se leen la recepción, la corrección y los avisos que vengan después.</p>
+      <ListaAvisos titulo="Recepción" vacio={recibidas.length === 0}>
+        {recibidas.map((fila) => (
+          <article key={`recepcion-${fila.id}`} className="aviso-interno">
+            <p>Folio {fila.folio || '—'}. Recibió {fila.quien_recibio || '—'} el {fechaDe(fila.fecha_recepcion)}.</p>
+            <p>Revisión del predio: {fila.lugar_visita || 'sin lugar'}, {fechaDe(fila.fecha_visita)}.</p>
+            {fila.observaciones ? <p>{fila.observaciones}</p> : null}
           </article>
         ))}
+      </ListaAvisos>
+      <ListaAvisos titulo="Corrección" vacio={correcciones.length === 0}>
+        {correcciones.map((fila) => (
+          <article key={`correccion-${fila.id}`} className="aviso-interno">
+            <p>{fila.correccion || 'La delegación pidió una corrección.'}</p>
+            <p>Fecha límite: {fechaDe(fila.fecha_limite_subsanacion)}</p>
+          </article>
+        ))}
+      </ListaAvisos>
+      {['Visita de revisión', 'Resultado del comité', 'Contrato por firmar', 'Entrega ya realizada', 'Informe y cierre', 'Respuesta a la queja']
+        .filter((nombre) => nombre !== 'Visita de revisión' || recibidas.length === 0)
+        .map((nombre) => (
+        <article key={nombre} className="card aviso-tema">
+          <h2>{nombre}</h2>
+          <p>Cuando exista, aparece en esta lista.</p>
+        </article>
+      ))}
     </Cascaron>
   );
 }
@@ -134,6 +164,7 @@ export function QuejaSolicitante() {
   return (
     <Cascaron>
       <h1>Queja</h1>
+      <p className="subtitle">Escribes qué ocurrió. La queja se lee dentro del sistema.</p>
       <form className="bloque" onSubmit={enviar}>
         <label className="campo">Qué ocurrió
           <textarea value={texto} onChange={(evento) => setTexto(evento.target.value)} placeholder="La lee el Órgano de Control dentro del sistema." />
@@ -150,9 +181,9 @@ export function ResultadosConvocatoria() {
   return (
     <Cascaron>
       <h1>Resultados</h1>
-      <p className="subtitle">La lista de personas beneficiarias se anexa a la convocatoria cuando el comité la marca.</p>
+      <p className="subtitle">En esta pantalla se consulta el resultado que publica el comité.</p>
       <section className="bloque">
-        <p className="nota">Desde aquí no se dictamina ni se paga. El PDF de la lista y la constancia de estrados se publican como resultado de la convocatoria.</p>
+        <p className="nota">El resultado queda publicado junto con la convocatoria.</p>
         <Link className="btn btn-outline" to="/tramite/convocatorias" style={{ marginTop: 12 }}>Ver convocatorias</Link>
       </section>
     </Cascaron>
@@ -191,6 +222,7 @@ export function NuevaCuenta() {
     <Cascaron>
       <Link className="btn btn-outline" to="/tramite">Volver</Link>
       <h1>Nueva cuenta</h1>
+      <p className="subtitle">Das de alta a una persona del personal y le asignas su puesto.</p>
       <form className="bloque" onSubmit={crear}>
         <div className="grupo">
           <label className="campo">Nombre<input name="nombre" required /></label>

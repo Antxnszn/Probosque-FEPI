@@ -57,16 +57,26 @@ function menuDe(cuenta: CuentaTramite | null, ruta: string) {
       { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
       { id: 'bandeja', nombre: 'Bandeja', to: '/tramite/bandeja' },
       { id: 'recepcion', nombre: 'Recepción', to: ruta.startsWith('/tramite/solicitudes/') ? ruta : '/tramite/recepcion' },
-      { id: 'solicitantes', nombre: 'Solicitantes', to: '/tramite/solicitantes' },
+    ];
+  }
+  if (cuenta.puesto === 'unidad_juridica') {
+    return [
+      { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
+      { id: 'bandeja', nombre: 'Bandeja', to: '/tramite/bandeja' },
+      ...(ruta.startsWith('/tramite/solicitudes/') ? [{ id: 'dictamen', nombre: 'Dictamen', to: ruta }] : []),
     ];
   }
   return [{ id: 'inicio', nombre: 'Inicio', to: '/tramite' }];
 }
 
 function activoDe(ruta: string, cuenta: CuentaTramite | null) {
-  if (cuenta?.puesto === 'delegacion') {
+  if (cuenta?.puesto === 'unidad_juridica') {
+    if (ruta.startsWith('/tramite/solicitudes')) return 'dictamen';
     if (ruta.startsWith('/tramite/bandeja')) return 'bandeja';
-    if (ruta.startsWith('/tramite/solicitantes')) return 'solicitantes';
+    return 'inicio';
+  }
+  if (cuenta?.puesto === 'delegacion') {
+    if (ruta.startsWith('/tramite/bandeja') || ruta.startsWith('/tramite/solicitantes')) return 'bandeja';
     if (ruta.startsWith('/tramite/recepcion') || ruta.startsWith('/tramite/solicitudes')) return 'recepcion';
     return 'inicio';
   }
@@ -81,30 +91,33 @@ function activoDe(ruta: string, cuenta: CuentaTramite | null) {
   return 'inicio';
 }
 
-function chipDe(cuenta: CuentaTramite | null, ruta: string, chip?: string) {
-  if (chip) return chip;
-  if (cuenta?.puesto === 'delegacion') return `Delegación ${cuenta.delegacion || ''}`.trim();
-  if (ruta.includes('/solicitudes')) return 'Solicitud Única (FO-PB-501)';
-  if (!cuenta) return 'Trámite de apoyos 2026';
-  if (cuenta.clase === 'solicitante') return 'Solicitante';
-  if (cuenta.puesto === 'super_admin') return 'Cuenta de arranque';
-  if (cuenta.puesto === 'convocatorias') return 'Convocatorias';
-  return 'Trámite de apoyos 2026';
+function rolDe(cuenta: CuentaTramite) {
+  if (cuenta.clase === 'solicitante') return 'Solicitante del apoyo';
+  if (cuenta.puesto === 'super_admin') return 'Crea las cuentas del personal';
+  if (cuenta.puesto === 'convocatorias') return 'Publicación de convocatorias';
+  if (cuenta.puesto === 'delegacion') return `Recibe solicitudes en ${cuenta.delegacion || 'su delegación'}`;
+  if (cuenta.puesto === 'coordinacion_delegaciones') return 'Coordina a las delegaciones';
+  if (cuenta.puesto === 'unidad_juridica') return 'Dictamina en lo jurídico';
+  if (cuenta.puesto === 'area_tecnica') return 'Dictamina en lo técnico';
+  if (cuenta.puesto === 'comite') return 'Decide quién recibe el apoyo';
+  if (cuenta.puesto === 'administracion_finanzas') return 'Registra la entrega del apoyo';
+  if (cuenta.puesto === 'seguimiento') return 'Da seguimiento al apoyo';
+  if (cuenta.puesto === 'gestion_documental') return 'Archiva los expedientes';
+  if (cuenta.puesto === 'uippe') return 'Consulta los indicadores';
+  if (cuenta.puesto === 'fiduciaria') return 'Registra el pago del fideicomiso';
+  if (cuenta.puesto === 'organo_control') return 'Atiende las quejas';
+  return 'Personal de PROBOSQUE';
 }
 
-function leyendaDe(cuenta: CuentaTramite | null, ruta: string) {
-  if (!cuenta) return '';
-  if (cuenta.clase === 'solicitante') return ruta.includes('/queja') ? 'Persona beneficiaria' : 'Solo su expediente';
-  if (cuenta.puesto === 'convocatorias') {
-    if (ruta.includes('/nueva') || ruta.endsWith('/editar')) return 'Guardar no publica';
-    if (ruta.includes('/convocatorias')) return 'Editar o eliminar';
-    return 'No recibe solicitudes';
-  }
-  if (cuenta.puesto === 'super_admin') return ruta.includes('/cuentas/nueva') ? 'Asigna el puesto' : 'No tramita';
-  if (cuenta.puesto === 'delegacion') {
-    return ruta.startsWith('/tramite/solicitudes') || ruta.startsWith('/tramite/recepcion') ? 'Comprobante' : 'Sus municipios';
-  }
-  return 'PROBOSQUE-FEPI';
+function Chip({ cuenta }: { cuenta: CuentaTramite | null }) {
+  if (!cuenta) return <div className="document-chip">Trámite de apoyos 2026</div>;
+  const rol = rolDe(cuenta);
+  return (
+    <div className="document-chip" title={`${cuenta.nombre}. ${rol}`}>
+      <strong>{cuenta.nombre}</strong>
+      <small>{rol}</small>
+    </div>
+  );
 }
 
 export function GuardaSesion() {
@@ -117,7 +130,7 @@ export function GuardaSesion() {
   return <Navigate to={RUTA_PUBLICA} replace />;
 }
 
-export function Cascaron({ children, chip, publico = false }: { children: ReactNode; chip?: string; publico?: boolean }) {
+export function Cascaron({ children, publico = false }: { children: ReactNode; chip?: string; publico?: boolean }) {
   const cuenta = leerCuenta();
   const ruta = useLocation().pathname;
 
@@ -126,7 +139,7 @@ export function Cascaron({ children, chip, publico = false }: { children: ReactN
       <div className="state-logo"><div className="crest" aria-hidden="true">✥</div><span>GOBIERNO DEL<br />ESTADO DE MÉXICO</span></div>
       <div className="topbar-divider" />
       <Link to={cuenta ? '/tramite' : RUTA_PUBLICA} className="probosque">PROB<span className="brand-o">◉</span>SQUE<small>Estado de México</small></Link>
-      <div className="document-chip">{chipDe(cuenta, ruta, chip)}</div>
+      <Chip cuenta={publico ? null : cuenta} />
       <Bosque />
     </header>
   );
@@ -143,7 +156,7 @@ export function Cascaron({ children, chip, publico = false }: { children: ReactN
         <aside>
           <div className="sidebar-brand">
             <div className="sidebar-logo" aria-hidden="true">♣</div>
-            <div><strong>PROBOSQUE-FEPI</strong><small>{leyendaDe(cuenta, ruta)}</small></div>
+            <div><strong>{cuenta.nombre}</strong><small>{rolDe(cuenta)}</small></div>
           </div>
           <nav>
             {menuDe(cuenta, ruta).map((item) => (

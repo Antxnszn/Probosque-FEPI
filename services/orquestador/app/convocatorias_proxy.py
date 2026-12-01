@@ -172,6 +172,26 @@ async def subir_pdf(
     )
 
 
+@router.post("/convocatorias/{convocatoria_id}/reglas")
+async def subir_reglas(
+    convocatoria_id: int,
+    reglas: UploadFile = File(...),
+    cuenta: Cuenta = Depends(cuenta_actual),
+):
+    exigir(cuenta, {"convocatorias"})
+    return await reenviar(
+        "POST",
+        f"/interno/v1/convocatorias/{convocatoria_id}/reglas",
+        cuenta,
+        archivos=[await empaquetar(reglas, "reglas")],
+    )
+
+
+@router.get("/convocatorias/{convocatoria_id}/reglas")
+async def bajar_reglas(convocatoria_id: int, cuenta: Cuenta | None = Depends(cuenta_opcional)):
+    return await reenviar("GET", f"/interno/v1/convocatorias/{convocatoria_id}/reglas", cuenta)
+
+
 @router.get("/convocatorias/{convocatoria_id}/pdf")
 async def bajar_pdf(convocatoria_id: int, cuenta: Cuenta | None = Depends(cuenta_opcional)):
     return await reenviar("GET", f"/interno/v1/convocatorias/{convocatoria_id}/pdf", cuenta)

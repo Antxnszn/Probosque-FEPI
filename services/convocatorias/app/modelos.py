@@ -27,6 +27,7 @@ class Convocatoria(Base):
     tipo: Mapped[str] = mapped_column(String(20), default="individual")
     estado: Mapped[str] = mapped_column(String(20), default="borrador")
     ruta_pdf: Mapped[str] = mapped_column(String(400), default="")
+    ruta_reglas: Mapped[str] = mapped_column(String(400), default="")
     creado_por: Mapped[int | None] = mapped_column(Integer)
     modificado_por: Mapped[int | None] = mapped_column(Integer)
     modificado_en: Mapped[datetime | None] = mapped_column(DateTime)

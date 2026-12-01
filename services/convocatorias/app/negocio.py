@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.actor import actor, exige
 from app.archivos import borrar_carpeta, guardar, ruta_absoluta
 from app.db import sesion
-from app.modelos import PROGRAMAS, TIPOS_ANEXO, Anexo, Convocatoria, ConvocatoriaPrograma, DocumentoPedido
+from app.modelos import PROGRAMAS, Anexo, Convocatoria, ConvocatoriaPrograma, DocumentoPedido
 
 router = APIRouter(prefix="/interno/v1", tags=["convocatorias"])
 
@@ -57,6 +57,7 @@ def serializar(fila: Convocatoria) -> dict:
         "tipo": fila.tipo,
         "estado": fila.estado,
         "tiene_pdf": bool(fila.ruta_pdf),
+        "tiene_reglas": bool(fila.ruta_reglas),
         "programas": [
             {"clave": item.programa, "nombre": PROGRAMAS.get(item.programa, item.programa)}
             for item in fila.programas
@@ -75,6 +76,7 @@ def serializar(fila: Convocatoria) -> dict:
                 "nombre_programa": PROGRAMAS.get(anexo.programa) if anexo.programa else None,
             }
             for anexo in fila.anexos
+            if anexo.tipo == "material"
         ],
     }
 
@@ -151,6 +153,11 @@ def exigir_visible(fila: Convocatoria | None, quien: dict) -> Convocatoria:
     return fila
 
 
+def exigir_borrador(fila: Convocatoria) -> None:
+    if fila.estado != "borrador":
+        raise HTTPException(status_code=409, detail="Una convocatoria publicada ya no se edita")
+
+
 @router.get("/programas")
 def programas():
     return [{"clave": clave, "nombre": nombre} for clave, nombre in PROGRAMAS.items()]
@@ -208,6 +215,7 @@ def cambiar(
 ):
     exige(quien, {"convocatorias"})
     fila = exigir_visible(carga(db, convocatoria_id), quien)
+    exigir_borrador(fila)
     if cuerpo.titulo is not None:
         titulo = cuerpo.titulo.strip()
         if not titulo:
@@ -235,6 +243,7 @@ def cambiar(
 def publicar(convocatoria_id: int, db: Session = Depends(sesion), quien: dict = Depends(actor)):
     exige(quien, {"convocatorias"})
     fila = exigir_visible(carga(db, convocatoria_id), quien)
+    exigir_borrador(fila)
     fila.tipo = "individual"
     validar_tipo(fila.tipo, [item.programa for item in fila.programas], publicar=True)
     if not fila.ruta_pdf:
@@ -268,10 +277,35 @@ def subir_pdf(
 ):
     exige(quien, {"convocatorias"})
     fila = exigir_visible(carga(db, convocatoria_id), quien)
+    exigir_borrador(fila)
     fila.ruta_pdf = guardar(fila.id, pdf, "convocatoria")
     marcar(fila, quien)
     db.commit()
     return serializar(carga(db, fila.id))
+
+
+@router.post("/convocatorias/{convocatoria_id}/reglas")
+def subir_reglas(
+    convocatoria_id: int,
+    reglas: UploadFile = File(...),
+    db: Session = Depends(sesion),
+    quien: dict = Depends(actor),
+):
+    exige(quien, {"convocatorias"})
+    fila = exigir_visible(carga(db, convocatoria_id), quien)
+    exigir_borrador(fila)
+    fila.ruta_reglas = guardar(fila.id, reglas, "reglas")
+    marcar(fila, quien)
+    db.commit()
+    return serializar(carga(db, fila.id))
+
+
+@router.get("/convocatorias/{convocatoria_id}/reglas")
+def bajar_reglas(convocatoria_id: int, db: Session = Depends(sesion), quien: dict = Depends(actor)):
+    fila = exigir_visible(carga(db, convocatoria_id), quien)
+    if not fila.ruta_reglas:
+        raise HTTPException(status_code=404, detail="Esta convocatoria no tiene el documento de reglas de negocio")
+    return FileResponse(ruta_absoluta(fila.id, fila.ruta_reglas), filename=f"reglas-de-negocio{Path(fila.ruta_reglas).suffix}")
 
 
 @router.get("/convocatorias/{convocatoria_id}/pdf")
@@ -294,11 +328,12 @@ def subir_anexo(
 ):
     exige(quien, {"convocatorias"})
     fila = exigir_visible(carga(db, convocatoria_id), quien)
+    exigir_borrador(fila)
     limpio = nombre.strip()
     if not limpio:
         raise HTTPException(status_code=422, detail="El anexo necesita un nombre")
-    if tipo not in TIPOS_ANEXO:
-        raise HTTPException(status_code=422, detail="El anexo es material de la convocatoria o un resultado publicado")
+    if tipo != "material":
+        raise HTTPException(status_code=422, detail="El anexo es material de la convocatoria")
     clave = programa.strip() or None
     if clave is not None and clave not in {item.programa for item in fila.programas}:
         raise HTTPException(status_code=422, detail="El anexo tiene que ser de un programa de esta convocatoria")
@@ -324,6 +359,7 @@ def quitar_anexo(
 ):
     exige(quien, {"convocatorias"})
     fila = exigir_visible(carga(db, convocatoria_id), quien)
+    exigir_borrador(fila)
     anexo = next((item for item in fila.anexos if item.id == anexo_id), None)
     if anexo is None:
         raise HTTPException(status_code=404, detail="El anexo no existe")

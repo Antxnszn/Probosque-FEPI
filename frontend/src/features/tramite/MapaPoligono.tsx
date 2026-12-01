@@ -16,6 +16,7 @@ export function MapaPoligono({ vertices, onChange, className, lectura = false }:
   const dibujo = useRef<L.Layer | null>(null);
   const actuales = useRef(vertices);
   const alCambiar = useRef(onChange);
+  const anteriores = useRef<Vertice[]>([]);
   actuales.current = vertices;
   alCambiar.current = onChange;
 
@@ -44,10 +45,14 @@ export function MapaPoligono({ vertices, onChange, className, lectura = false }:
       dibujo.current = null;
     }
     const puntos = vertices.map((vertice) => [vertice.lat, vertice.lng] as [number, number]);
+    const previo = anteriores.current;
+    const unPuntoMas = vertices.length === previo.length + 1
+      && vertices.slice(0, -1).every((punto, indice) => punto.lat === previo[indice]?.lat && punto.lng === previo[indice]?.lng);
+    anteriores.current = vertices;
     if (puntos.length >= 3) {
       const poligono = L.polygon(puntos, { color: '#2f6b45', weight: 2, fillOpacity: 0.35 }).addTo(mapa.current);
       dibujo.current = poligono;
-      if (lectura) {
+      if (lectura || !unPuntoMas) {
         requestAnimationFrame(() => {
           mapa.current?.invalidateSize();
           mapa.current?.fitBounds(poligono.getBounds(), { padding: [16, 16] });
