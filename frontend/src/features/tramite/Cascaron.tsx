@@ -52,6 +52,11 @@ function menuDe(cuenta: CuentaTramite | null, ruta: string) {
       { id: 'nueva', nombre: 'Nueva cuenta', to: '/tramite/cuentas/nueva' },
     ];
   }
+  if (cuenta.puesto === 'comite') return [
+    { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
+    { id: 'bandeja', nombre: 'Bandeja', to: '/tramite/comite' },
+    { id: 'resultados', nombre: 'Resultados', to: '/tramite/comite/resultados' },
+  ];
   if (cuenta.puesto === 'delegacion') {
     return [
       { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
@@ -70,6 +75,7 @@ function menuDe(cuenta: CuentaTramite | null, ruta: string) {
 }
 
 function activoDe(ruta: string, cuenta: CuentaTramite | null) {
+  if (cuenta?.puesto === 'comite') return ruta.startsWith('/tramite/comite/resultados') ? 'resultados' : ruta.startsWith('/tramite/comite') ? 'bandeja' : 'inicio';
   if (cuenta?.puesto === 'unidad_juridica' || cuenta?.puesto === 'area_tecnica') {
     if (ruta.startsWith('/tramite/solicitudes')) return 'dictamen';
     if (ruta.startsWith('/tramite/bandeja')) return 'bandeja';
@@ -99,7 +105,7 @@ function rolDe(cuenta: CuentaTramite) {
   if (cuenta.puesto === 'coordinacion_delegaciones') return 'Coordina a las delegaciones';
   if (cuenta.puesto === 'unidad_juridica') return 'Dictamina en lo jurídico';
   if (cuenta.puesto === 'area_tecnica') return 'Dictamina en lo técnico';
-  if (cuenta.puesto === 'comite') return 'Decide quién recibe el apoyo';
+  if (cuenta.puesto === 'comite') return 'Comité de Admisión y Seguimiento';
   if (cuenta.puesto === 'administracion_finanzas') return 'Registra la entrega del apoyo';
   if (cuenta.puesto === 'seguimiento') return 'Da seguimiento al apoyo';
   if (cuenta.puesto === 'gestion_documental') return 'Archiva los expedientes';

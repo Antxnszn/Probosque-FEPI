@@ -10,7 +10,7 @@ import {
 } from './cliente';
 import { ListaPublica } from './Convocatorias';
 import { TablaConvocatoriasAuditoria, TablaSolicitudes, type Solicitud } from './Solicitudes';
-import { Cascaron, accion, campo, secundario } from './Cascaron';
+import { Cascaron, accion, secundario } from './Cascaron';
 
 const celda = 'w-full min-w-40 rounded-lg border border-[#D3D9E1] bg-white px-3 py-2 text-sm text-[#111827]';
 const POR_PAGINA = 5;
@@ -157,12 +157,13 @@ function Formulario({
 }
 
 function Sesion({ cuenta }: { cuenta: CuentaTramite }) {
-  if (cuenta.puesto === 'super_admin') return <PanelSuper cuenta={cuenta} />;
+  if (cuenta.puesto === 'super_admin') return <PanelSuper />;
   if (cuenta.puesto === 'convocatorias') return <InicioConvocatorias />;
   if (cuenta.clase === 'solicitante') return <InicioSolicitante />;
   if (cuenta.puesto === 'delegacion') return <InicioDelegacion />;
   if (cuenta.puesto === 'unidad_juridica') return <InicioJuridico />;
   if (cuenta.puesto === 'area_tecnica') return <InicioTecnico />;
+  if (cuenta.puesto === 'comite') return <><h1>Comité de Admisión y Seguimiento</h1><p className="subtitle">Consulta los expedientes y registra las resoluciones del Comité.</p><div className="rejilla"><Link className="card" to="/tramite/comite"><h2>Bandeja</h2><p>Consulta solicitudes y resoluciones.</p></Link><Link className="card" to="/tramite/comite/resultados"><h2>Resultados</h2><p>Consulta las resoluciones registradas.</p></Link></div></>;
   if (cuenta.puesto === 'coordinacion_delegaciones') {
     return (
       <div className="space-y-6">
@@ -183,7 +184,7 @@ function Sesion({ cuenta }: { cuenta: CuentaTramite }) {
   );
 }
 
-function PanelSuper({ cuenta }: { cuenta: CuentaTramite }) {
+function PanelSuper() {
   const [ver, setVer] = useState<'cuentas' | 'solicitudes' | 'convocatorias'>('cuentas');
   return (
     <>
@@ -195,7 +196,7 @@ function PanelSuper({ cuenta }: { cuenta: CuentaTramite }) {
           <Link className={accion} to="/tramite/cuentas/nueva">Nueva cuenta</Link>
         </div>
       </div>
-      {ver === 'cuentas' ? <AdminCuentas cuenta={cuenta} /> : null}
+      {ver === 'cuentas' ? <AdminCuentas /> : null}
       {ver === 'solicitudes' ? <TablaSolicitudes encabezado="Solicitudes" texto="Incluye borradores. Desde aquí no se aprueba, no se publica y no se recibe." /> : null}
       {ver === 'convocatorias' ? <TablaConvocatoriasAuditoria /> : null}
     </>
@@ -275,12 +276,11 @@ export function EntradaRecepcion() {
   );
 }
 
-function AdminCuentas({ cuenta }: { cuenta: CuentaTramite }) {
+function AdminCuentas() {
   const [filas, setFilas] = useState<Personal[]>([]);
   const [delegaciones, setDelegaciones] = useState<string[]>([]);
   const [pagina, setPagina] = useState(0);
   const [error, setError] = useState('');
-  const [aviso, setAviso] = useState('');
 
   async function cargar() {
     const lista = await apiTramite<Personal[]>('/cuentas');
@@ -311,7 +311,6 @@ function AdminCuentas({ cuenta }: { cuenta: CuentaTramite }) {
   return (
     <>
       {error ? <p className="aviso">{error}</p> : null}
-      {aviso ? <p className="nota">{aviso}</p> : null}
       {filas.length === 0 ? (
         <p className="nota">Todavía no hay cuentas de personal.</p>
       ) : (

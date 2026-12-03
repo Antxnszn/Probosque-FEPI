@@ -240,7 +240,7 @@ def serializar(fila: Solicitud) -> dict:
                 "titulo": archivo.titulo or titulo_de(archivo, {persona.id: persona for persona in fila.personas}),
                 "persona_id": archivo.persona_id,
             }
-            for archivo in fila.documentos
+            for archivo in fila.documentos if archivo.clase != "acuerdo_comite"
         ],
     }
 
@@ -254,6 +254,8 @@ def puede_ver(fila: Solicitud, quien: dict) -> bool:
         return fila.estado in {"recibida", "dictaminada_juridico"}
     if quien["puesto"] == "area_tecnica":
         return fila.estado in {"dictaminada_juridico", "dictaminada_tecnico"}
+    if quien["puesto"] == "comite" and quien["clase"] == "personal":
+        return fila.estado in {"recibida", "dictaminada_juridico", "dictaminada_tecnico", "resuelta", "formalizada", "seguimiento", "cerrada", "archivada"}
     if quien["puesto"] in CONSULTA:
         return True if quien["puesto"] == "super_admin" else fila.estado in {"enviada", "subsanacion", "recibida", "dictaminada_juridico", "dictaminada_tecnico"}
     return False
@@ -674,6 +676,8 @@ def bajar(solicitud_id: int, archivo_id: int, db: Session = Depends(sesion), qui
     fila = exigir_vista(carga(db, solicitud_id), quien)
     archivo = next((item for item in fila.documentos if item.id == archivo_id), None)
     if archivo is None:
+        raise HTTPException(status_code=404, detail="El archivo no está")
+    if archivo.clase == "acuerdo_comite" and not (quien["clase"] == "personal" and quien["puesto"] == "comite"):
         raise HTTPException(status_code=404, detail="El archivo no está")
     return FileResponse(carpeta_solicitud(fila.id) / archivo.ruta, filename=archivo.nombre or "documento.pdf")
 

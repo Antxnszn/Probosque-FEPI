@@ -5,6 +5,7 @@ from redis.exceptions import RedisError
 
 from app.config import settings
 from app.solicitudes import router as solicitudes_router
+from app.comite import router as comite_router
 
 app = FastAPI(
     title=settings.nombre,
@@ -12,6 +13,7 @@ app = FastAPI(
     description="REQ-02. Postulación, registro de solicitud y expediente digital.",
 )
 app.include_router(solicitudes_router)
+app.include_router(comite_router)
 
 
 def estado_bus() -> str:

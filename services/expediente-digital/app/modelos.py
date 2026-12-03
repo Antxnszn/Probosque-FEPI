@@ -108,6 +108,22 @@ class DocumentoSolicitud(Base):
     solicitud: Mapped[Solicitud] = relationship(back_populates="documentos")
 
 
+class ResolucionComite(Base):
+    __tablename__ = "resolucion_comite"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    solicitud_id: Mapped[int] = mapped_column(ForeignKey("solicitud.id"), nullable=False, unique=True)
+    documento_id: Mapped[int] = mapped_column(ForeignKey("documento_solicitud.id"), nullable=False, unique=True)
+    resultado: Mapped[str] = mapped_column(String(24), nullable=False)
+    sesion: Mapped[str] = mapped_column(String(120), nullable=False)
+    acuerdo: Mapped[str] = mapped_column(String(120), nullable=False)
+    fecha_resolucion: Mapped[date] = mapped_column(Date, nullable=False)
+    motivo: Mapped[str] = mapped_column(Text, nullable=False)
+    observaciones: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    usuario_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    creado_en: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+
+
 class PersonaSolicitud(Base):
     __tablename__ = "persona_solicitud"
 

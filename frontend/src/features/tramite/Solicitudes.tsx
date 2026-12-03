@@ -286,7 +286,7 @@ export type Solicitud = {
   personas: Persona[];
   archivos: Archivo[];
 };
-type Convocatoria = {
+export type Convocatoria = {
   id: number;
   titulo: string;
   lectura: string;
@@ -379,7 +379,7 @@ function Paginador({ pagina, total, onPagina }: { pagina: number; total: number;
   );
 }
 
-function esDictamen(puesto?: string) {
+function esDictamen(puesto?: string | null) {
   return puesto === 'unidad_juridica' || puesto === 'area_tecnica';
 }
 
@@ -1493,7 +1493,7 @@ function cuerpoMarcas(solicitud: Solicitud, marcas: Record<number, MarcaDoc>) {
   ];
 }
 
-function Lectura({ solicitud, convocatoria, marcas, onMarca, onNota }: { solicitud: Solicitud; convocatoria: Convocatoria; marcas?: Record<number, MarcaDoc>; onMarca?: (archivoId: number, correcto: boolean) => void; onNota?: (archivoId: number, nota: string) => void }) {
+export function Lectura({ solicitud, convocatoria, marcas, onMarca, onNota }: { solicitud: Solicitud; convocatoria: Convocatoria; marcas?: Record<number, MarcaDoc>; onMarca?: (archivoId: number, correcto: boolean) => void; onNota?: (archivoId: number, nota: string) => void }) {
   const dictamen = esDictamen(leerCuenta()?.puesto);
   const etiqueta = ETIQUETAS.find((item) => item.id === solicitud.etiqueta)?.nombre || dato(solicitud.etiqueta);
   const grupo = (solicitud.grupo || '').split(',').filter(Boolean).map((id) => GRUPOS.find((item) => item.id === id)?.nombre || id).join(', ');
@@ -1514,6 +1514,7 @@ function Lectura({ solicitud, convocatoria, marcas, onMarca, onNota }: { solicit
           )}
           {solicitud.estado !== 'borrador' && solicitud.momento ? <FilaLectura etiqueta="Envío" valor={solicitud.momento} /> : null}
           <FilaLectura etiqueta="Folio de refrendo" valor={(solicitud.refrendos || []).map((item) => item.folio.trim()).filter(Boolean).join(', ') || 'No'} />
+          {leerCuenta()?.puesto === 'comite' ? (solicitud.refrendos || []).map((item, indice) => <FilaLectura key={`${item.anio}-${indice}`} etiqueta={`Refrendo ${item.anio}`} valor={item.folio || 'Sin folio'} />) : null}
           <FilaLectura etiqueta="Documentación en PROBOSQUE" valor={solicitud.documentacion_en_probosque ? 'Sí, y no pasa de tres años' : 'No'} />
         </dl></div>
       </article>

@@ -86,6 +86,32 @@ async def detalle(solicitud_id: int, cuenta: Cuenta = Depends(cuenta_actual)):
     return await pedir("GET", f"/interno/v1/solicitudes/{solicitud_id}", cuenta)
 
 
+@router.get("/comite/solicitudes")
+async def bandeja_comite(cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"comite"})
+    return await pedir("GET", "/interno/v1/comite/solicitudes", cuenta)
+
+
+@router.get("/comite/solicitudes/{solicitud_id}")
+async def detalle_comite(solicitud_id: int, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"comite"})
+    return await pedir("GET", f"/interno/v1/comite/solicitudes/{solicitud_id}", cuenta)
+
+
+@router.post("/comite/solicitudes/{solicitud_id}/resolucion")
+async def resolver_comite(solicitud_id: int, resultado: str = Form(...), numero_sesion: str = Form(...),
+                         acuerdo: str = Form(...), fecha_resolucion: str = Form(...), motivo: str = Form(...),
+                         observaciones: str = Form(""), archivo: UploadFile = File(...),
+                         cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"comite"})
+    campo, carga = await empaquetar(archivo, "archivo")
+    campos = {"resultado": resultado, "numero_sesion": numero_sesion, "acuerdo": acuerdo,
+              "fecha_resolucion": fecha_resolucion, "motivo": motivo, "observaciones": observaciones}
+    archivos = [(clave, (None, valor)) for clave, valor in campos.items()]
+    archivos.append((campo, carga))
+    return await pedir("POST", f"/interno/v1/comite/solicitudes/{solicitud_id}/resolucion", cuenta, archivos=archivos)
+
+
 @router.patch("/solicitudes/{solicitud_id}")
 async def cambiar(solicitud_id: int, cuerpo: dict, cuenta: Cuenta = Depends(cuenta_actual)):
     _solicitante(cuenta)
