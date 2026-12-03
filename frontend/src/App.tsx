@@ -36,10 +36,11 @@ import { ForestViewerPage } from './features/forest-viewer/pages/ForestViewerPag
 import { ProbosqueWorkspace } from './features/home/ProbosqueWorkspace';
 import { GestionEstructuraPage } from './features/gestion/GestionEstructuraPage';
 import { GuardaSesion } from './features/tramite/Cascaron';
-import { BandejaDelegacion, EntradaRecepcion, PuertaCuentas, SolicitantesDelegacion } from './features/tramite/PuertaCuentas';
+import { BandejaDelegacion, EntradaRecepcion, PuertaCuentas } from './features/tramite/PuertaCuentas';
 import { DetalleConvocatoria, FormularioConvocatoria, PaginaConvocatorias } from './features/tramite/Convocatorias';
 import { FormularioSolicitud } from './features/tramite/Solicitudes';
 import { AvisosSolicitante, ExpedienteSolicitante, NuevaCuenta, QuejaSolicitante, ResultadosConvocatoria } from './features/tramite/Pantallas';
+import { BandejaComite, ExpedienteComite, ResultadosComite } from './features/tramite/Comite';
 
 export function App() {
   useEffect(() => {
@@ -56,9 +57,12 @@ export function App() {
           <Route path="/visor" element={<ForestViewerPage />} />
           <Route path="/gestion" element={<GestionEstructuraPage />} />
           <Route path="/tramite" element={<PuertaCuentas />} />
+          <Route path="/tramite/comite" element={<BandejaComite />} />
+          <Route path="/tramite/comite/resultados" element={<ResultadosComite />} />
+          <Route path="/tramite/comite/:id" element={<ExpedienteComite />} />
           <Route path="/tramite/bandeja" element={<BandejaDelegacion />} />
           <Route path="/tramite/recepcion" element={<EntradaRecepcion />} />
-          <Route path="/tramite/solicitantes" element={<SolicitantesDelegacion />} />
+          <Route path="/tramite/solicitantes" element={<Navigate to="/tramite/bandeja" replace />} />
           <Route path="/tramite/convocatorias" element={<PaginaConvocatorias />} />
           <Route path="/tramite/expediente" element={<ExpedienteSolicitante />} />
           <Route path="/tramite/avisos" element={<AvisosSolicitante />} />
