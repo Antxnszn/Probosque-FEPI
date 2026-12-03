@@ -125,6 +125,7 @@ services:
     build:
       context: ../frontend
       dockerfile: Dockerfile
+      target: dev
     container_name: probosque-frontend
     restart: unless-stopped
     ports:

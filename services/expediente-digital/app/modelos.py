@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -59,6 +59,8 @@ class Solicitud(Base):
     estado: Mapped[str] = mapped_column(String(32), default="borrador")
     superficie_ha: Mapped[float] = mapped_column(Float, default=0)
     folio: Mapped[str] = mapped_column(String(40), default="")
+    prefolio: Mapped[str] = mapped_column(String(40), default="")
+    entregado_en: Mapped[datetime | None] = mapped_column(DateTime)
     quien_recibio: Mapped[str] = mapped_column(String(200), default="")
     fecha_recepcion: Mapped[date | None] = mapped_column(Date)
     observaciones: Mapped[str] = mapped_column(Text, default="")
@@ -69,14 +71,20 @@ class Solicitud(Base):
     wkt: Mapped[str] = mapped_column(Text, default="")
     tipo: Mapped[str] = mapped_column(String(32), default="persona_fisica")
     etiqueta: Mapped[str] = mapped_column(String(32), default="")
-    grupo: Mapped[str] = mapped_column(String(80), default="")
+    grupo: Mapped[str] = mapped_column(String(240), default="")
     documentacion_en_probosque: Mapped[bool] = mapped_column(Boolean, default=False)
     declaratoria_sin_litigio: Mapped[bool] = mapped_column(Boolean, default=False)
     aviso_privacidad: Mapped[bool] = mapped_column(Boolean, default=False)
     nombre_predio: Mapped[str] = mapped_column(String(200), default="")
     localidad: Mapped[str] = mapped_column(String(160), default="")
     programa_manejo: Mapped[bool] = mapped_column(Boolean, default=False)
+    tiene_certificado: Mapped[bool] = mapped_column(Boolean, default=False)
     tipo_certificado: Mapped[str] = mapped_column(String(120), default="")
+    datos_tecnicos: Mapped[dict] = mapped_column(JSON, default=dict)
+    dictamen_juridico: Mapped[str] = mapped_column(String(20), default="")
+    dictamen_tecnico: Mapped[str] = mapped_column(String(20), default="")
+    revision_delegacion: Mapped[list] = mapped_column(JSON, default=list)
+    revision_juridica: Mapped[list] = mapped_column(JSON, default=list)
     creado_en: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     modificado_en: Mapped[datetime | None] = mapped_column(DateTime)
     modificado_por: Mapped[int | None] = mapped_column(Integer)
@@ -92,6 +100,7 @@ class DocumentoSolicitud(Base):
     solicitud_id: Mapped[int] = mapped_column(ForeignKey("solicitud.id"), nullable=False)
     nombre: Mapped[str] = mapped_column(String(240), nullable=False)
     clase: Mapped[str] = mapped_column(String(40), default="pedido")
+    titulo: Mapped[str] = mapped_column(String(240), default="")
     persona_id: Mapped[int | None] = mapped_column(Integer)
     subido_por: Mapped[int | None] = mapped_column(Integer)
     ruta: Mapped[str] = mapped_column(String(400), nullable=False)
@@ -106,6 +115,7 @@ class PersonaSolicitud(Base):
     solicitud_id: Mapped[int] = mapped_column(ForeignKey("solicitud.id"), nullable=False)
     papel: Mapped[str] = mapped_column(String(32), nullable=False)
     nombre: Mapped[str] = mapped_column(String(200), nullable=False)
+    cargo: Mapped[str] = mapped_column(String(80), default="")
     primer_apellido: Mapped[str] = mapped_column(String(80), default="")
     segundo_apellido: Mapped[str] = mapped_column(String(80), default="")
     fecha_nacimiento: Mapped[date | None] = mapped_column(Date)
