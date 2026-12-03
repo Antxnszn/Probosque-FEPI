@@ -158,6 +158,7 @@ async def shapefile(
 async def dictamen_juridico(
     solicitud_id: int,
     procede: str = Form(...),
+    documentos: str = Form("[]"),
     archivo: UploadFile = File(...),
     cuenta: Cuenta = Depends(cuenta_actual),
 ):
@@ -167,7 +168,24 @@ async def dictamen_juridico(
         "POST",
         f"/interno/v1/solicitudes/{solicitud_id}/dictamen-juridico",
         cuenta,
-        archivos=[("procede", (None, procede)), (campo, carga)],
+        archivos=[("procede", (None, procede)), ("documentos", (None, documentos)), (campo, carga)],
+    )
+
+
+@router.post("/solicitudes/{solicitud_id}/dictamen-tecnico")
+async def dictamen_tecnico(
+    solicitud_id: int,
+    marca: str = Form(...),
+    archivo: UploadFile = File(...),
+    cuenta: Cuenta = Depends(cuenta_actual),
+):
+    exigir(cuenta, {"area_tecnica"})
+    campo, carga = await empaquetar(archivo, "archivo")
+    return await pedir(
+        "POST",
+        f"/interno/v1/solicitudes/{solicitud_id}/dictamen-tecnico",
+        cuenta,
+        archivos=[("marca", (None, marca)), (campo, carga)],
     )
 
 

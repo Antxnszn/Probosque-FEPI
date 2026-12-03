@@ -162,6 +162,7 @@ function Sesion({ cuenta }: { cuenta: CuentaTramite }) {
   if (cuenta.clase === 'solicitante') return <InicioSolicitante />;
   if (cuenta.puesto === 'delegacion') return <InicioDelegacion />;
   if (cuenta.puesto === 'unidad_juridica') return <InicioJuridico />;
+  if (cuenta.puesto === 'area_tecnica') return <InicioTecnico />;
   if (cuenta.puesto === 'coordinacion_delegaciones') {
     return (
       <div className="space-y-6">
@@ -213,6 +214,18 @@ function InicioJuridico() {
   );
 }
 
+function InicioTecnico() {
+  return (
+    <>
+      <h1>Dictamen técnico</h1>
+      <p className="subtitle">En esta pantalla se entra a las solicitudes con dictamen jurídico para registrar el dictamen técnico.</p>
+      <section className="rejilla">
+        <Link className="card" to="/tramite/bandeja"><strong>Bandeja</strong><span>Solicitudes con dictamen jurídico. El técnico se guarda con un PDF y la marca factible o no factible.</span></Link>
+      </section>
+    </>
+  );
+}
+
 function InicioDelegacion() {
   return (
     <>
@@ -229,10 +242,11 @@ function InicioDelegacion() {
 export function BandejaDelegacion() {
   const cuenta = leerCuenta();
   const juridica = cuenta?.puesto === 'unidad_juridica';
+  const tecnica = cuenta?.puesto === 'area_tecnica';
   return (
     <Cascaron>
       <h1>Bandeja</h1>
-      <p className="subtitle">{juridica ? 'En esta pantalla se consultan las solicitudes ya recibidas.' : `Solicitudes enviadas a ${cuenta?.delegacion || 'tu delegación'}. Abre una para ver el predio, el mapa y el shapefile.`}</p>
+      <p className="subtitle">{juridica ? 'En esta pantalla se consultan las solicitudes ya recibidas.' : tecnica ? 'En esta pantalla se consultan las solicitudes con dictamen jurídico.' : `Solicitudes enviadas a ${cuenta?.delegacion || 'tu delegación'}. Abre una para ver el predio, el mapa y el shapefile.`}</p>
       <TablaSolicitudes encabezado="" texto="" />
     </Cascaron>
   );
@@ -365,11 +379,14 @@ function AdminCuentas({ cuenta }: { cuenta: CuentaTramite }) {
 }
 
 function InicioSolicitante() {
-  const [filas, setFilas] = useState<{ id: number; programa: string; nombre_predio?: string; municipio: string; delegacion: string; estado: string }[]>([]);
+  const [filas, setFilas] = useState<{ id: number; programa: string; nombre_predio?: string; municipio: string; delegacion: string; estado: string; dictamen_juridico?: string }[]>([]);
   const [avisos, setAvisos] = useState(0);
 
   useEffect(() => {
-    apiTramite<typeof filas>('/solicitudes').then((lista) => setFilas(lista)).catch(() => setFilas([]));
+    apiTramite<typeof filas>('/solicitudes').then((lista) => {
+      setFilas(lista);
+      setAvisos(lista.filter((fila) => fila.estado === 'recibida' || fila.estado === 'subsanacion' || fila.dictamen_juridico === 'procedente' || fila.dictamen_juridico === 'no_procedente').length);
+    }).catch(() => setFilas([]));
   }, []);
 
   const primera = filas[0];

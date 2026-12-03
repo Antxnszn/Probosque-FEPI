@@ -40,12 +40,26 @@
 .pb .fila { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
 .pb .rejilla { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 16px; }
 .pb .card, .pb .tabla, .pb .bloque { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+.pb .tabla { overflow-x: auto; }
+.pb .lista-docs { list-style: none; display: flex; flex-direction: column; gap: 12px; margin: 14px 0 0; padding: 0; }
+.pb .doc-fila { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; border: 1px solid var(--border); border-radius: 12px; padding: 14px; background: #fff; }
+.pb .nombre-doc { margin: 0; font-weight: 700; }
+.pb .doc-marca { display: flex; gap: 8px; }
+.pb .marca { width: 42px; height: 42px; border-radius: 10px; border: 1.5px solid #d2d8e0; background: #fff; font-size: 20px; }
+.pb .marca.ok { background: #e5f4e4; border-color: var(--primary); }
+.pb .marca.no { background: #fdecea; border-color: #b42318; }
 .pb .card, .pb .bloque { padding: 18px 20px; }
 .pb button.card { width: 100%; text-align: left; }
 .pb .bloque { margin-top: 16px; }
 .pb .card p, .pb .nota { color: var(--secondary); margin: 0; font-size: 15px; line-height: 1.45; }
 .pb .aviso-tema { margin-bottom: 12px; }
 .pb .aviso-interno { margin-top: 12px; background: #f3f8f2; border: 1px solid #c5ddc4; border-radius: 10px; padding: 14px 16px; }
+.pb .correccion-detalle { display: flex; flex-direction: column; gap: 14px; }
+.pb .correccion-etiqueta { margin: 0 0 4px; font-size: 12px; font-weight: 700; color: #5c6778; }
+.pb .correccion-detalle p { margin: 0; }
+.pb .correccion-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.pb .correccion-lista li { display: flex; flex-direction: column; gap: 2px; background: #fff; border: 1px solid #d5e4d4; border-radius: 8px; padding: 10px 12px; }
+.pb .correccion-lista strong { font-weight: 700; }
 .pb .aviso-interno p + p { margin-top: 6px; }
 .pb .aviso-interno p { color: var(--text); }
 .pb .num { font-size: 32px; font-weight: 800; color: var(--primary); letter-spacing: -1px; }
@@ -152,7 +166,7 @@
 .pb .radio-row { display: flex; align-items: center; gap: 36px; }
 .pb .radio-row label { display: inline-flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 500; }
 .pb .radio-row input { width: 20px; height: 20px; accent-color: var(--primary); }
-.pb .mapa { height: 220px; border-radius: 12px; border: 1px solid var(--border); overflow: hidden; }
+.pb .mapa { height: 340px; border-radius: 12px; border: 1px solid var(--border); overflow: hidden; }
 .pb .mapa-acciones { display: flex; gap: 12px; margin: 12px 0 8px; flex-wrap: wrap; }
 .pb .technical-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
 .pb .technical-tab { border: 1.5px solid #d3d9e1; border-radius: 9px; background: #f8f9fb; min-height: 78px; padding: 10px; color: #111827; text-align: center; }

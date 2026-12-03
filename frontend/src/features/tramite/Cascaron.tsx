@@ -59,7 +59,7 @@ function menuDe(cuenta: CuentaTramite | null, ruta: string) {
       { id: 'recepcion', nombre: 'Recepción', to: ruta.startsWith('/tramite/solicitudes/') ? ruta : '/tramite/recepcion' },
     ];
   }
-  if (cuenta.puesto === 'unidad_juridica') {
+  if (cuenta.puesto === 'unidad_juridica' || cuenta.puesto === 'area_tecnica') {
     return [
       { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
       { id: 'bandeja', nombre: 'Bandeja', to: '/tramite/bandeja' },
@@ -70,7 +70,7 @@ function menuDe(cuenta: CuentaTramite | null, ruta: string) {
 }
 
 function activoDe(ruta: string, cuenta: CuentaTramite | null) {
-  if (cuenta?.puesto === 'unidad_juridica') {
+  if (cuenta?.puesto === 'unidad_juridica' || cuenta?.puesto === 'area_tecnica') {
     if (ruta.startsWith('/tramite/solicitudes')) return 'dictamen';
     if (ruta.startsWith('/tramite/bandeja')) return 'bandeja';
     return 'inicio';

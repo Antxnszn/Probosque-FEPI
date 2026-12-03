@@ -12,6 +12,8 @@ type Fila = {
   estado: string;
   superficie_ha?: number | null;
   folio?: string;
+  prefolio?: string;
+  momento?: string;
   quien_recibio?: string;
   fecha_recepcion?: string | null;
   observaciones?: string;
@@ -19,7 +21,10 @@ type Fila = {
   fecha_visita?: string | null;
   correccion?: string;
   fecha_limite_subsanacion?: string | null;
+  revision_delegacion?: { archivo_id: number; correcto: boolean; nota: string; titulo?: string }[];
   dictamen_juridico?: string;
+  dictamen_tecnico?: string;
+  revision_juridica?: { archivo_id: number; correcto: boolean; nota: string; titulo?: string }[];
   archivos?: { id: number; clase: string; nombre: string }[];
 };
 
@@ -28,12 +33,50 @@ function fechaDe(valor?: string | null) {
   return anio && mes && dia ? `${dia}/${mes}/${anio}` : '—';
 }
 
+export function DetalleCorreccion({ correccion, revision, fecha }: { correccion?: string; revision?: Fila['revision_delegacion']; fecha?: string | null }) {
+  const documentos = (revision || []).filter((item) => !item.correcto);
+  let general = (correccion || '').trim();
+  for (const item of documentos) {
+    general = general.split(`${item.titulo}: ${item.nota}`).join(' ');
+  }
+  general = general.replace(/\s+/g, ' ').trim();
+  return (
+    <div className="correccion-detalle">
+      {general ? (
+        <div>
+          <p className="correccion-etiqueta">Corrección general</p>
+          <p>{general}</p>
+        </div>
+      ) : null}
+      {documentos.length > 0 ? (
+        <div>
+          <p className="correccion-etiqueta">Por apartado</p>
+          <ul className="correccion-lista">
+            {documentos.map((item) => (
+              <li key={item.archivo_id}>
+                <strong>{item.titulo || 'Documento'}</strong>
+                <span>{item.nota}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {!general && documentos.length === 0 ? <p>{correccion || 'La delegación pidió una corrección.'}</p> : null}
+      <div>
+        <p className="correccion-etiqueta">Fecha límite</p>
+        <p>{fechaDe(fecha)}</p>
+      </div>
+    </div>
+  );
+}
+
 function nombreEstado(estado: string) {
   if (estado === 'enviada') return 'Enviada';
   if (estado === 'borrador') return 'Borrador';
   if (estado === 'recibida') return 'Recibida';
   if (estado === 'subsanacion') return 'En corrección';
   if (estado === 'dictaminada_juridico') return 'Dictamen jurídico';
+  if (estado === 'dictaminada_tecnico') return 'Dictamen técnico';
   return estado;
 }
 
@@ -49,32 +92,53 @@ export function ExpedienteSolicitante() {
   return (
     <Cascaron>
       <h1>{primera?.nombre_predio || 'Expediente'}</h1>
-      <p className="subtitle">Aquí están tus solicitudes, el folio y lo que la delegación escribió al recibir.</p>
+      <p className="subtitle">Aquí están tus solicitudes, el prefolio, el folio y lo que la delegación escribió al recibir.</p>
       {error ? <p className="aviso">{error}</p> : null}
       <section className="tabla"><table>
-        <thead><tr><th>Predio</th><th>Programa</th><th>Estado</th><th>Folio</th><th>Superficie</th><th></th></tr></thead>
+        <thead><tr><th>Predio</th><th>Programa</th><th>Estado</th><th>Prefolio</th><th>Modificación / entrega</th><th>Folio</th><th>Superficie</th><th></th></tr></thead>
         <tbody>
-          {filas.length === 0 ? <tr><td colSpan={6}>Todavía no hay solicitudes.</td></tr> : filas.map((fila) => (
+          {filas.length === 0 ? <tr><td colSpan={8}>Todavía no hay solicitudes.</td></tr> : filas.map((fila) => {
+            const acuse = (fila.archivos || []).find((archivo) => archivo.clase === 'acuse');
+            const recepcionPdf = (fila.archivos || []).find((archivo) => archivo.clase === 'acuse_recepcion');
+            return (
             <tr key={fila.id}>
               <td>{fila.nombre_predio || 'Sin nombre'}</td>
               <td>{PROGRAMAS[fila.programa] || fila.programa}</td>
               <td><span className="estado">{nombreEstado(fila.estado)}</span></td>
+              <td>{fila.prefolio || 'Sin prefolio'}</td>
+              <td>{fila.momento || '—'}</td>
               <td>{fila.folio || 'Sin folio'}</td>
               <td>{fila.superficie_ha ? `${fila.superficie_ha} ha` : '—'}</td>
-              <td><Link className="btn btn-outline" to={`/tramite/solicitudes/${fila.id}`}>{fila.estado === 'borrador' ? 'Continuar' : 'Ver solicitud'}</Link></td>
+              <td>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 10 }}>
+                  <Link className="btn btn-outline" to={`/tramite/solicitudes/${fila.id}`}>{fila.estado === 'borrador' ? 'Continuar' : 'Ver solicitud'}</Link>
+                  {acuse ? <button type="button" className="btn btn-outline" onClick={() => abrirArchivo(`/api/tramite/v1/solicitudes/${fila.id}/archivos/${acuse.id}`)}>Acuse de envío</button> : null}
+                  {recepcionPdf ? <button type="button" className="btn btn-outline" onClick={() => abrirArchivo(`/api/tramite/v1/solicitudes/${fila.id}/archivos/${recepcionPdf.id}`)}>Acuse de recepción</button> : null}
+                </div>
+              </td>
             </tr>
-          ))}
+            );
+          })}
         </tbody>
       </table></section>
       <section className="bloque">
         <h2>Recepción</h2>
-        <p className="nota">{textoRecepcion(primera)}</p>
+        {primera?.estado === 'subsanacion' ? <DetalleCorreccion correccion={primera.correccion} revision={primera.revision_delegacion} fecha={primera.fecha_limite_subsanacion} /> : <p className="nota">{textoRecepcion(primera)}</p>}
       </section>
       {filas.filter((fila) => fila.dictamen_juridico).map((fila) => (
         <section className="bloque" key={fila.id}>
           <h2>Dictamen jurídico{filas.length > 1 ? ` · ${fila.nombre_predio || 'Solicitud'}` : ''}</h2>
           <p className="nota">{fila.dictamen_juridico === 'procedente' ? 'Procedente' : 'No procedente'}.</p>
           {(fila.archivos || []).filter((archivo) => archivo.clase === 'fo_pb_505').map((archivo) => (
+            <button key={archivo.id} type="button" className="btn btn-outline" style={{ marginTop: 12 }} onClick={() => abrirArchivo(`/api/tramite/v1/solicitudes/${fila.id}/archivos/${archivo.id}`)}>{archivo.nombre}</button>
+          ))}
+        </section>
+      ))}
+      {filas.filter((fila) => fila.dictamen_tecnico).map((fila) => (
+        <section className="bloque" key={`tecnico-${fila.id}`}>
+          <h2>Dictamen técnico{filas.length > 1 ? ` · ${fila.nombre_predio || 'Solicitud'}` : ''}</h2>
+          <p className="nota">{fila.dictamen_tecnico === 'factible' ? 'Factible.' : 'No factible.'}</p>
+          {(fila.archivos || []).filter((archivo) => archivo.clase === 'dictamen_tecnico').map((archivo) => (
             <button key={archivo.id} type="button" className="btn btn-outline" style={{ marginTop: 12 }} onClick={() => abrirArchivo(`/api/tramite/v1/solicitudes/${fila.id}/archivos/${archivo.id}`)}>{archivo.nombre}</button>
           ))}
         </section>
@@ -115,24 +179,41 @@ export function AvisosSolicitante() {
 
   const recibidas = filas.filter((fila) => fila.estado === 'recibida');
   const correcciones = filas.filter((fila) => fila.estado === 'subsanacion');
+  const dictamenes = filas.filter((fila) => fila.dictamen_juridico === 'procedente' || fila.dictamen_juridico === 'no_procedente');
   return (
     <Cascaron>
       <h1>Avisos</h1>
-      <p className="subtitle">En esta pantalla se leen la recepción, la corrección y los avisos que vengan después.</p>
+      <p className="subtitle">En esta pantalla se leen la recepción, la corrección y el dictamen jurídico.</p>
       <ListaAvisos titulo="Recepción" vacio={recibidas.length === 0}>
         {recibidas.map((fila) => (
           <article key={`recepcion-${fila.id}`} className="aviso-interno">
             <p>Folio {fila.folio || '—'}. Recibió {fila.quien_recibio || '—'} el {fechaDe(fila.fecha_recepcion)}.</p>
             <p>Revisión del predio: {fila.lugar_visita || 'sin lugar'}, {fechaDe(fila.fecha_visita)}.</p>
             {fila.observaciones ? <p>{fila.observaciones}</p> : null}
+            {(fila.archivos || []).filter((archivo) => archivo.clase === 'acuse_recepcion').map((archivo) => (
+              <button key={archivo.id} type="button" className="btn btn-outline" style={{ marginTop: 12 }} onClick={() => abrirArchivo(`/api/tramite/v1/solicitudes/${fila.id}/archivos/${archivo.id}`)}>Acuse de recepción</button>
+            ))}
           </article>
         ))}
       </ListaAvisos>
       <ListaAvisos titulo="Corrección" vacio={correcciones.length === 0}>
         {correcciones.map((fila) => (
           <article key={`correccion-${fila.id}`} className="aviso-interno">
-            <p>{fila.correccion || 'La delegación pidió una corrección.'}</p>
-            <p>Fecha límite: {fechaDe(fila.fecha_limite_subsanacion)}</p>
+            <DetalleCorreccion correccion={fila.correccion} revision={fila.revision_delegacion} fecha={fila.fecha_limite_subsanacion} />
+          </article>
+        ))}
+      </ListaAvisos>
+      <ListaAvisos titulo="Dictamen jurídico" vacio={dictamenes.length === 0}>
+        {dictamenes.map((fila) => (
+          <article key={`dictamen-${fila.id}`} className="aviso-interno">
+            <p>{fila.nombre_predio || 'Solicitud'}. Folio {fila.folio || '—'}.</p>
+            <p>{fila.dictamen_juridico === 'procedente' ? 'Procedente.' : 'No procedente.'}</p>
+            {fila.dictamen_juridico === 'no_procedente' ? (fila.revision_juridica || []).filter((item) => !item.correcto).map((item) => (
+              <p key={item.archivo_id}>{item.titulo || 'Apartado'}: {item.nota}</p>
+            )) : null}
+            {(fila.archivos || []).filter((archivo) => archivo.clase === 'fo_pb_505').map((archivo) => (
+              <button key={archivo.id} type="button" className="btn btn-outline" style={{ marginTop: 12 }} onClick={() => abrirArchivo(`/api/tramite/v1/solicitudes/${fila.id}/archivos/${archivo.id}`)}>FO-PB-505</button>
+            ))}
           </article>
         ))}
       </ListaAvisos>
