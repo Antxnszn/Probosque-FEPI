@@ -163,7 +163,13 @@ function Sesion({ cuenta }: { cuenta: CuentaTramite }) {
   if (cuenta.puesto === 'delegacion') return <InicioDelegacion />;
   if (cuenta.puesto === 'unidad_juridica') return <InicioJuridico />;
   if (cuenta.puesto === 'area_tecnica') return <InicioTecnico />;
-  if (cuenta.puesto === 'comite') return <><h1>Comité de Admisión y Seguimiento</h1><p className="subtitle">Consulta los expedientes y registra las resoluciones del Comité.</p><div className="rejilla"><Link className="card" to="/tramite/comite"><h2>Bandeja</h2><p>Consulta solicitudes y resoluciones.</p></Link><Link className="card" to="/tramite/comite/resultados"><h2>Resultados</h2><p>Consulta las resoluciones registradas.</p></Link></div></>;
+  if (cuenta.puesto === 'comite') return <><h1>Comité de Admisión y Seguimiento</h1><p className="subtitle">En esta pantalla se consultan los expedientes y se registran las resoluciones del comité.</p><div className="rejilla"><Link className="card" to="/tramite/comite"><h2>Bandeja</h2><p>Solicitudes con folio y su resolución.</p></Link><Link className="card" to="/tramite/comite/resultados"><h2>Resultados</h2><p>Las tres listas y el PDF de la convocatoria.</p></Link></div></>;
+  if (cuenta.puesto === 'administracion_finanzas') return <><h1>Formalización</h1><p className="subtitle">En esta pantalla se guarda el contrato ya firmado y el aviso de una entrega ya realizada.</p><div className="rejilla"><Link className="card" to="/tramite/finanzas"><h2>Contratos</h2><p>La versión firmada y los compromisos en renglones.</p></Link><Link className="card" to="/tramite/finanzas/entregas"><h2>Entregas</h2><p>Fecha, concepto, monto y comprobante. El sistema no paga.</p></Link></div></>;
+  if (cuenta.puesto === 'fiduciaria') return <><h1>FIPASAHEM</h1><p className="subtitle">En esta pantalla se guarda el aviso del cheque nominativo de una entrega ya realizada.</p><div className="rejilla"><Link className="card" to="/tramite/fiduciaria"><h2>Entregas</h2><p>Cheque nominativo. Sin enlace al fideicomiso ni a un banco.</p></Link></div></>;
+  if (cuenta.puesto === 'seguimiento') return <><h1>Seguimiento</h1><p className="subtitle">En esta pantalla están los contratos ya formalizados. Cada expediente muestra los compromisos, la verificación, el informe y el cierre del apoyo.</p><div className="rejilla"><Link className="card" to="/tramite/seguimiento"><h2>Expedientes</h2><p>Los compromisos, la verificación, el informe y el cierre.</p></Link></div></>;
+  if (cuenta.puesto === 'gestion_documental') return <><h1>Gestión documental</h1><p className="subtitle">En esta pantalla se consultan las solicitudes cerradas y sus tres expedientes.</p><div className="rejilla"><Link className="card" to="/tramite/archivo"><h2>Expedientes</h2><p>Pagos, predio y administrativo. Solo si la solicitud ya tiene cierre.</p></Link></div></>;
+  if (cuenta.puesto === 'uippe') return <><h1>UIPPE</h1><p className="subtitle">En esta pantalla se consultan los expedientes del cierre y los conteos del ejercicio.</p><div className="rejilla"><Link className="card" to="/tramite/archivo"><h2>Expedientes</h2><p>Las tres descargas de cada solicitud cerrada.</p></Link><Link className="card" to="/tramite/indicadores"><h2>Indicadores</h2><p>Beneficiario, lista de espera y fuera del programa.</p></Link></div></>;
+  if (cuenta.puesto === 'organo_control') return <><h1>Órgano Interno de Control</h1><p className="subtitle">En esta pantalla se leen las quejas del apoyo y se guarda la respuesta.</p><div className="rejilla"><Link className="card" to="/tramite/quejas"><h2>Quejas</h2><p>Nombre, programa, predio y texto. La respuesta queda en el aviso de quien la presentó.</p></Link></div></>;
   if (cuenta.puesto === 'coordinacion_delegaciones') {
     return (
       <div className="space-y-6">
@@ -378,13 +384,13 @@ function AdminCuentas() {
 }
 
 function InicioSolicitante() {
-  const [filas, setFilas] = useState<{ id: number; programa: string; nombre_predio?: string; municipio: string; delegacion: string; estado: string; dictamen_juridico?: string }[]>([]);
+  const [filas, setFilas] = useState<{ id: number; programa: string; nombre_predio?: string; municipio: string; delegacion: string; estado: string; dictamen_juridico?: string; resolucion?: { resultado: string } | null; contrato?: { formalizado: boolean } | null; entregas?: { id: number }[] }[]>([]);
   const [avisos, setAvisos] = useState(0);
 
   useEffect(() => {
     apiTramite<typeof filas>('/solicitudes').then((lista) => {
       setFilas(lista);
-      setAvisos(lista.filter((fila) => fila.estado === 'recibida' || fila.estado === 'subsanacion' || fila.dictamen_juridico === 'procedente' || fila.dictamen_juridico === 'no_procedente').length);
+      setAvisos(lista.filter((fila) => fila.estado === 'recibida' || fila.estado === 'subsanacion' || fila.dictamen_juridico === 'procedente' || fila.dictamen_juridico === 'no_procedente' || fila.resolucion || fila.contrato?.formalizado || (fila.entregas || []).length > 0).length);
     }).catch(() => setFilas([]));
   }, []);
 
@@ -446,5 +452,11 @@ function InicioConvocatorias() {
 function etiquetaEstado(estado: string) {
   if (estado === 'enviada') return 'Enviada';
   if (estado === 'borrador') return 'Borrador';
+  if (estado === 'recibida') return 'Recibida';
+  if (estado === 'subsanacion') return 'En corrección';
+  if (estado === 'dictaminada_juridico') return 'Dictamen jurídico';
+  if (estado === 'dictaminada_tecnico') return 'Dictamen técnico';
+  if (estado === 'resuelta') return 'Resolución del comité';
+  if (estado === 'formalizada') return 'Contrato formalizado';
   return estado;
 }

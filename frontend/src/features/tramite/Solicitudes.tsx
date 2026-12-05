@@ -351,6 +351,12 @@ const FILAS_PERSONA = [
   { papel: 'tesoreria', etiqueta: 'Tesorero(a)' },
   { papel: 'segunda', etiqueta: 'Segunda persona beneficiaria' },
 ];
+
+function papelesActivos(tipoPersona: string) {
+  if (tipoPersona === 'nucleo_agrario') return new Set(['denominacion', 'titular', 'secretaria', 'tesoreria', 'segunda']);
+  if (tipoPersona === 'persona_juridica') return new Set(['denominacion', 'titular', 'segunda']);
+  return new Set(['titular', 'segunda']);
+}
 const PASOS = ['Refrendos', 'Solicitante', 'Predio', 'Datos técnicos', 'Documentos', 'Declaraciones', 'Revisión'];
 
 function personaVacia(papel: string): Persona {
@@ -380,7 +386,7 @@ function Paginador({ pagina, total, onPagina }: { pagina: number; total: number;
 }
 
 function esDictamen(puesto?: string | null) {
-  return puesto === 'unidad_juridica' || puesto === 'area_tecnica';
+  return puesto === 'unidad_juridica' || puesto === 'area_tecnica' || puesto === 'comite';
 }
 
 function etiquetaEstado(estado: string) {
@@ -598,6 +604,7 @@ function Texto({
   placeholder,
   requerido,
   tipo = 'text',
+  bloqueado,
   onChange,
 }: {
   etiqueta: string;
@@ -605,12 +612,13 @@ function Texto({
   placeholder: string;
   requerido?: boolean;
   tipo?: string;
+  bloqueado?: boolean;
   onChange: (valor: string) => void;
 }) {
   return (
     <div>
       <label>{etiqueta}{requerido ? <span className="required"> *</span> : null}</label>
-      <input type={tipo} inputMode={tipo === 'number' ? 'decimal' : undefined} min={tipo === 'number' ? '0' : undefined} step={tipo === 'number' ? 'any' : undefined} value={valor} placeholder={placeholder} onChange={(evento) => onChange(evento.target.value)} />
+      <input type={tipo} inputMode={tipo === 'number' ? 'decimal' : undefined} min={tipo === 'number' ? '0' : undefined} step={tipo === 'number' ? 'any' : undefined} value={bloqueado ? '' : valor} placeholder={placeholder} disabled={bloqueado} onChange={(evento) => onChange(evento.target.value)} />
     </div>
   );
 }
@@ -787,6 +795,7 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
       datos_tecnicos: datosTecnicos,
       refrendos: tieneRefrendo && folioRefrendo.trim() ? [{ anio: 2025, folio: folioRefrendo.trim() }] : [],
       personas: personas
+        .filter((persona) => papelesActivos(tipo).has(persona.papel))
         .filter((persona) => [persona.nombre, persona.primer_apellido, persona.segundo_apellido, persona.cargo || ''].some((valor) => valor.trim()))
         .map((persona) => ({
           ...persona,
@@ -933,13 +942,18 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
                   <div className="applicant-types" role="radiogroup">
                     {ETIQUETAS.map((item) => (
                       <label key={item.id} className="applicant-type">
-                        <input type="radio" name="etiqueta" checked={etiqueta === item.id} onChange={() => { setEtiqueta(item.id); setTipo(item.tipo); }} />
+                        <input type="radio" name="etiqueta" checked={etiqueta === item.id} onChange={() => {
+                          setEtiqueta(item.id);
+                          setTipo(item.tipo);
+                          const activos = papelesActivos(item.tipo);
+                          setPersonas((lista) => lista.map((persona) => (activos.has(persona.papel) ? persona : personaVacia(persona.papel))));
+                        }} />
                         <span className="applicant-text"><strong>{item.nombre}</strong></span>
                       </label>
                     ))}
                   </div>
                   <div className="field-group" style={{ marginTop: 14 }}>
-                    <Texto etiqueta="Denominación o razón social" valor={denominacion.nombre} placeholder="" onChange={(valor) => actualizar('denominacion', { ...denominacion, nombre: valor })} />
+                    <Texto etiqueta="Denominación o razón social" valor={denominacion.nombre} placeholder="" bloqueado={!papelesActivos(tipo).has('denominacion')} onChange={(valor) => actualizar('denominacion', { ...denominacion, nombre: valor })} />
                   </div>
                   <div className="tabla-persona">
                     <div className="persona-encabezado">
@@ -950,12 +964,13 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
                     </div>
                     {FILAS_PERSONA.map((fila) => {
                       const persona = personas.find((item) => item.papel === fila.papel) || personaVacia(fila.papel);
+                      const activo = papelesActivos(tipo).has(fila.papel);
                       return (
-                        <div key={fila.papel} className="persona-fila">
+                        <div key={fila.papel} className={activo ? 'persona-fila' : 'persona-fila bloqueada'}>
                           <p>{fila.etiqueta}</p>
-                          <input aria-label={`Nombre de ${fila.etiqueta}`} placeholder="Nombre(s)" value={persona.nombre} onChange={(evento) => actualizar(fila.papel, { ...persona, nombre: evento.target.value })} />
-                          <input aria-label={`Primer apellido de ${fila.etiqueta}`} placeholder="Primer apellido" value={persona.primer_apellido} onChange={(evento) => actualizar(fila.papel, { ...persona, primer_apellido: evento.target.value })} />
-                          <input aria-label={`Segundo apellido de ${fila.etiqueta}`} placeholder="Segundo apellido" value={persona.segundo_apellido} onChange={(evento) => actualizar(fila.papel, { ...persona, segundo_apellido: evento.target.value })} />
+                          <input aria-label={`Nombre de ${fila.etiqueta}`} placeholder="Nombre(s)" value={activo ? persona.nombre : ''} disabled={!activo} onChange={(evento) => actualizar(fila.papel, { ...persona, nombre: evento.target.value })} />
+                          <input aria-label={`Primer apellido de ${fila.etiqueta}`} placeholder="Primer apellido" value={activo ? persona.primer_apellido : ''} disabled={!activo} onChange={(evento) => actualizar(fila.papel, { ...persona, primer_apellido: evento.target.value })} />
+                          <input aria-label={`Segundo apellido de ${fila.etiqueta}`} placeholder="Segundo apellido" value={activo ? persona.segundo_apellido : ''} disabled={!activo} onChange={(evento) => actualizar(fila.papel, { ...persona, segundo_apellido: evento.target.value })} />
                         </div>
                       );
                     })}

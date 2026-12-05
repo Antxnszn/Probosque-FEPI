@@ -140,6 +140,23 @@ def _corto(texto: str) -> str:
     return (limpio[:90] + "...") if len(limpio) > 90 else (limpio or "-")
 
 
+def pdf_de_lineas(lineas: list[tuple[int, str]]) -> bytes:
+    paginas: list[list[tuple[int, str]]] = []
+    actual: list[tuple[int, str]] = []
+    y = 740
+    for tamano, texto in lineas:
+        alto = 14 if not texto else tamano + 8
+        if actual and y - alto < 56:
+            paginas.append(actual)
+            actual = []
+            y = 740
+        actual.append((tamano, texto))
+        y -= alto
+    if actual:
+        paginas.append(actual)
+    return _pdf_varias(paginas or [[(12, "Sin contenido")]])
+
+
 def _pdf(lineas: list[tuple[int, str]]) -> bytes:
     y = 740
     comandos = ["BT"]
@@ -160,6 +177,56 @@ def _pdf(lineas: list[tuple[int, str]]) -> bytes:
         b"<< /Length %d >>\nstream\n" % len(flujo) + flujo + b"\nendstream",
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
     ]
+    salida = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for indice, objeto in enumerate(objetos, start=1):
+        offsets.append(len(salida))
+        salida.extend(f"{indice} 0 obj\n".encode())
+        salida.extend(objeto)
+        salida.extend(b"\nendobj\n")
+    inicio = len(salida)
+    salida.extend(f"xref\n0 {len(objetos) + 1}\n".encode())
+    salida.extend(b"0000000000 65535 f \n")
+    for offset in offsets:
+        salida.extend(f"{offset:010d} 00000 n \n".encode())
+    salida.extend(
+        f"trailer << /Size {len(objetos) + 1} /Root 1 0 R >>\nstartxref\n{inicio}\n%%EOF".encode()
+    )
+    return bytes(salida)
+
+
+def _pdf_varias(paginas: list[list[tuple[int, str]]]) -> bytes:
+    contenidos = []
+    for lineas in paginas:
+        y = 740
+        comandos = ["BT"]
+        for tamano, texto in lineas:
+            if not texto:
+                y -= 14
+                continue
+            comandos.append(f"/F1 {tamano} Tf")
+            comandos.append(f"1 0 0 1 56 {y} Tm")
+            comandos.append(f"({_escapar(texto)}) Tj")
+            y -= tamano + 8
+        comandos.append("ET")
+        contenidos.append("\n".join(comandos).encode("latin-1", errors="replace"))
+    fuente = 3 + len(contenidos) * 2
+    hijos = " ".join(f"{3 + indice * 2} 0 R" for indice in range(len(contenidos)))
+    objetos = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        f"<< /Type /Pages /Kids [{hijos}] /Count {len(contenidos)} >>".encode(),
+    ]
+    for indice, flujo in enumerate(contenidos):
+        pagina = 3 + indice * 2
+        objetos.append(
+            f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {pagina + 1} 0 R /Resources << /Font << /F1 {fuente} 0 R >> >> >>".encode()
+        )
+        objetos.append(b"<< /Length %d >>\nstream\n" % len(flujo) + flujo + b"\nendstream")
+    objetos.append(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+    return _ensamblar(objetos)
+
+
+def _ensamblar(objetos: list[bytes]) -> bytes:
     salida = bytearray(b"%PDF-1.4\n")
     offsets = []
     for indice, objeto in enumerate(objetos, start=1):

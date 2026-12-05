@@ -28,6 +28,7 @@ type Convocatoria = {
   programas: Programa[];
   documentos: string[];
   anexos: Anexo[];
+  resultado?: { id: number; nombre: string } | null;
 };
 type AnexoNuevo = { nombre: string; archivo: File | null };
 
@@ -252,6 +253,15 @@ export function DetalleConvocatoria() {
             {fila.tiene_reglas ? (
               <button type="button" className={accion} onClick={() => abrirArchivo(`/api/tramite/v1/convocatorias/${fila.id}/reglas`).catch((causa) => setError(mensajeDe(causa)))}>Descargar documento</button>
             ) : <p className="nota">Esta convocatoria no tiene documento de reglas de negocio.</p>}
+          </section>
+          <section className="consulta-bloque">
+            <h2>Resultados del comité</h2>
+            {fila.resultado ? (
+              <>
+                <p className="nota">Quien quedó con asignación de recursos firma el contrato en persona, en los diez días hábiles siguientes a la publicación de esta lista.</p>
+                <button type="button" className={accion} onClick={() => abrirArchivo(`/api/tramite/v1/convocatorias/${fila.id}/anexos/${fila.resultado?.id}/archivo`).catch((causa) => setError(mensajeDe(causa)))}>Descargar PDF</button>
+              </>
+            ) : <p className="nota">El comité todavía no envía la lista.</p>}
           </section>
           <section className="consulta-bloque">
             <h2>Anexos</h2>

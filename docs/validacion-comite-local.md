@@ -31,7 +31,7 @@ Los resultados anteriores son pruebas HTTP y de servicios; no se pudo realizar l
 
 ## Uso manual
 
-Con una instalación local de desarrollo y una cuenta de personal con puesto Comité, abrir `http://localhost:5173/tramite` e iniciar sesión. Desde Inicio abrir **Bandeja**, consultar un expediente y su resolución; en **Resultados** se muestran las tres clasificaciones. Para probar un registro hay que crear una solicitud y completar los dictámenes aplicables.
+Con una instalación local de desarrollo y una cuenta de personal con puesto Comité, abrir `http://localhost:8080/tramite` e iniciar sesión. Desde Inicio abrir **Bandeja**, consultar un expediente y su resolución; en **Resultados** se muestran las tres clasificaciones. Para probar un registro hay que crear una solicitud y completar los dictámenes aplicables.
 
 Desde la raíz del repositorio se puede iniciar la configuración habitual con:
 

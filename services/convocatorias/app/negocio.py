@@ -78,7 +78,15 @@ def serializar(fila: Convocatoria) -> dict:
             for anexo in fila.anexos
             if anexo.tipo == "material"
         ],
+        "resultado": _resultado(fila),
     }
+
+
+def _resultado(fila: Convocatoria) -> dict | None:
+    anexo = next((item for item in reversed(list(fila.anexos)) if item.tipo == "resultado"), None)
+    if anexo is None:
+        return None
+    return {"id": anexo.id, "nombre": anexo.nombre}
 
 
 def administra(quien: dict) -> bool:
@@ -314,6 +322,39 @@ def bajar_pdf(convocatoria_id: int, db: Session = Depends(sesion), quien: dict =
     if not fila.ruta_pdf:
         raise HTTPException(status_code=404, detail="Esta convocatoria no tiene PDF")
     return FileResponse(ruta_absoluta(fila.id, fila.ruta_pdf), filename="convocatoria.pdf")
+
+
+@router.post("/convocatorias/{convocatoria_id}/resultado")
+def publicar_resultado(
+    convocatoria_id: int,
+    archivo: UploadFile = File(...),
+    db: Session = Depends(sesion),
+    quien: dict = Depends(actor),
+):
+    exige(quien, {"comite"})
+    fila = carga(db, convocatoria_id)
+    if fila is None:
+        raise HTTPException(status_code=404, detail="La convocatoria no existe")
+    if fila.estado != "publicada":
+        raise HTTPException(status_code=409, detail="La convocatoria todavía no está publicada")
+    if not (archivo.filename or "").lower().endswith(".pdf"):
+        raise HTTPException(status_code=422, detail="La lista tiene que ser un PDF")
+    previos = []
+    for anexo in list(fila.anexos):
+        if anexo.tipo != "resultado":
+            continue
+        try:
+            previos.append(ruta_absoluta(fila.id, anexo.ruta))
+        except HTTPException:
+            pass
+        db.delete(anexo)
+    db.flush()
+    db.add(Anexo(convocatoria_id=fila.id, nombre="Resultados del comité", tipo="resultado", ruta=guardar(fila.id, archivo, "resultado")))
+    marcar(fila, quien)
+    db.commit()
+    for ruta in previos:
+        ruta.unlink(missing_ok=True)
+    return serializar(carga(db, fila.id))
 
 
 @router.post("/convocatorias/{convocatoria_id}/anexos")

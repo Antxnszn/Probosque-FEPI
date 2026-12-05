@@ -1,6 +1,7 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import { RUTA_PUBLICA, irAConvocatoriasPublicas, leerCuenta, tokenVencido, type CuentaTramite } from './cliente';
+import { marcasMenu } from './notificaciones';
 import './tramite.css';
 
 export const titulo = '';
@@ -52,6 +53,32 @@ function menuDe(cuenta: CuentaTramite | null, ruta: string) {
       { id: 'nueva', nombre: 'Nueva cuenta', to: '/tramite/cuentas/nueva' },
     ];
   }
+  if (cuenta.puesto === 'administracion_finanzas') return [
+    { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
+    { id: 'contratos', nombre: 'Contratos', to: '/tramite/finanzas' },
+    { id: 'entregas', nombre: 'Entregas', to: '/tramite/finanzas/entregas' },
+  ];
+  if (cuenta.puesto === 'fiduciaria') return [
+    { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
+    { id: 'entregas', nombre: 'Entregas', to: '/tramite/fiduciaria' },
+  ];
+  if (cuenta.puesto === 'seguimiento') return [
+    { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
+    { id: 'expedientes', nombre: 'Expedientes', to: '/tramite/seguimiento' },
+  ];
+  if (cuenta.puesto === 'gestion_documental') return [
+    { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
+    { id: 'expedientes', nombre: 'Expedientes', to: '/tramite/archivo' },
+  ];
+  if (cuenta.puesto === 'uippe') return [
+    { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
+    { id: 'expedientes', nombre: 'Expedientes', to: '/tramite/archivo' },
+    { id: 'indicadores', nombre: 'Indicadores', to: '/tramite/indicadores' },
+  ];
+  if (cuenta.puesto === 'organo_control') return [
+    { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
+    { id: 'quejas', nombre: 'Quejas', to: '/tramite/quejas' },
+  ];
   if (cuenta.puesto === 'comite') return [
     { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
     { id: 'bandeja', nombre: 'Bandeja', to: '/tramite/comite' },
@@ -75,6 +102,18 @@ function menuDe(cuenta: CuentaTramite | null, ruta: string) {
 }
 
 function activoDe(ruta: string, cuenta: CuentaTramite | null) {
+  if (cuenta?.puesto === 'administracion_finanzas') {
+    if (ruta.startsWith('/tramite/finanzas/entregas')) return 'entregas';
+    return ruta.startsWith('/tramite/finanzas') ? 'contratos' : 'inicio';
+  }
+  if (cuenta?.puesto === 'fiduciaria') return ruta.startsWith('/tramite/fiduciaria') ? 'entregas' : 'inicio';
+  if (cuenta?.puesto === 'seguimiento') return ruta.startsWith('/tramite/seguimiento') ? 'expedientes' : 'inicio';
+  if (cuenta?.puesto === 'gestion_documental') return ruta.startsWith('/tramite/archivo') ? 'expedientes' : 'inicio';
+  if (cuenta?.puesto === 'uippe') {
+    if (ruta.startsWith('/tramite/indicadores')) return 'indicadores';
+    return ruta.startsWith('/tramite/archivo') ? 'expedientes' : 'inicio';
+  }
+  if (cuenta?.puesto === 'organo_control') return ruta.startsWith('/tramite/quejas') ? 'quejas' : 'inicio';
   if (cuenta?.puesto === 'comite') return ruta.startsWith('/tramite/comite/resultados') ? 'resultados' : ruta.startsWith('/tramite/comite') ? 'bandeja' : 'inicio';
   if (cuenta?.puesto === 'unidad_juridica' || cuenta?.puesto === 'area_tecnica') {
     if (ruta.startsWith('/tramite/solicitudes')) return 'dictamen';
@@ -106,7 +145,7 @@ function rolDe(cuenta: CuentaTramite) {
   if (cuenta.puesto === 'unidad_juridica') return 'Dictamina en lo jurídico';
   if (cuenta.puesto === 'area_tecnica') return 'Dictamina en lo técnico';
   if (cuenta.puesto === 'comite') return 'Comité de Admisión y Seguimiento';
-  if (cuenta.puesto === 'administracion_finanzas') return 'Registra la entrega del apoyo';
+  if (cuenta.puesto === 'administracion_finanzas') return 'Formaliza el contrato';
   if (cuenta.puesto === 'seguimiento') return 'Da seguimiento al apoyo';
   if (cuenta.puesto === 'gestion_documental') return 'Archiva los expedientes';
   if (cuenta.puesto === 'uippe') return 'Consulta los indicadores';
@@ -136,9 +175,42 @@ export function GuardaSesion() {
   return <Navigate to={RUTA_PUBLICA} replace />;
 }
 
+function usarPuntos(cuenta: CuentaTramite | null, ruta: string) {
+  const [puntos, setPuntos] = useState<Record<string, boolean>>({});
+  const activo = activoDe(ruta, cuenta);
+  const cuentaId = cuenta?.id;
+  useEffect(() => {
+    const actual = leerCuenta();
+    if (!actual || actual.id !== cuentaId) return undefined;
+    let vigente = true;
+    const revisar = () => {
+      const sesion = leerCuenta();
+      if (!sesion || sesion.id !== cuentaId) return;
+      marcasMenu(sesion, activo).then((marcas) => {
+        if (!vigente) return;
+        setPuntos((previo) => {
+          const claves = Object.keys(marcas);
+          const igual = claves.length === Object.keys(previo).length && claves.every((clave) => previo[clave] === marcas[clave]);
+          return igual ? previo : marcas;
+        });
+      }).catch(() => undefined);
+    };
+    revisar();
+    const reloj = window.setInterval(revisar, 20000);
+    window.addEventListener('focus', revisar);
+    return () => {
+      vigente = false;
+      window.clearInterval(reloj);
+      window.removeEventListener('focus', revisar);
+    };
+  }, [cuentaId, activo]);
+  return puntos;
+}
+
 export function Cascaron({ children, publico = false }: { children: ReactNode; chip?: string; publico?: boolean }) {
   const cuenta = leerCuenta();
   const ruta = useLocation().pathname;
+  const puntos = usarPuntos(publico ? null : cuenta, ruta);
 
   const marca = (
     <header className="topbar">
@@ -166,7 +238,10 @@ export function Cascaron({ children, publico = false }: { children: ReactNode; c
           </div>
           <nav>
             {menuDe(cuenta, ruta).map((item) => (
-              <Link key={item.id} className={item.id === activo ? 'navlink active' : 'navlink'} to={item.to}>{item.nombre}</Link>
+              <Link key={item.id} className={item.id === activo ? 'navlink active' : 'navlink'} to={item.to} aria-current={item.id === activo ? 'page' : undefined}>
+                {item.nombre}
+                {puntos[item.id] ? <span className="nav-punto" aria-label="Hay algo nuevo" /> : null}
+              </Link>
             ))}
             <button
               type="button"

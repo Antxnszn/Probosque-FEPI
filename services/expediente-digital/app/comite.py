@@ -1,18 +1,27 @@
 from datetime import date
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.acuse import PROGRAMAS as NOMBRES_PROGRAMA
+from app.acuse import pdf_de_lineas
 from app.actor import actor, exige
 from app.db import sesion
 from app.geometria import carpeta_solicitud
 from app.modelos import DocumentoSolicitud, ResolucionComite, Solicitud
-from app.solicitudes import carga, puede_ver, serializar
+from app.nombres import uniformar_nombres
+from app.solicitudes import carga, marcar, puede_ver, serializar
 
 router = APIRouter(prefix="/interno/v1/comite", tags=["comite"])
 RESULTADOS = {"aprobada", "lista_espera", "no_aprobada"}
+LISTAS = (
+    ("aprobada", "Aprobada con asignación de recursos"),
+    ("lista_espera", "Aprobada sin asignación de recursos. Lista de espera"),
+    ("no_aprobada", "No aprobada"),
+)
 
 
 def resultados_permitidos(juridico: str, tecnico: str) -> set[str]:
@@ -64,6 +73,39 @@ def detalle(solicitud_id: int, db: Session = Depends(sesion), quien: dict = Depe
             "resultados_permitidos": sorted(resultados_permitidos(fila.dictamen_juridico, fila.dictamen_tecnico))}
 
 
+@router.get("/convocatorias/{convocatoria_id}/lista")
+def lista_pdf(convocatoria_id: int, db: Session = Depends(sesion), quien: dict = Depends(actor)):
+    acceso(quien)
+    filas = [fila for fila in db.scalars(select(Solicitud).where(Solicitud.convocatoria_id == convocatoria_id)).all() if puede_ver(fila, quien)]
+    if not filas:
+        raise HTTPException(status_code=404, detail="Esta convocatoria no tiene solicitudes en el comité")
+    resoluciones = {
+        item.solicitud_id: item
+        for item in db.scalars(select(ResolucionComite).where(ResolucionComite.solicitud_id.in_([fila.id for fila in filas]))).all()
+    }
+    resueltas = [fila for fila in filas if fila.id in resoluciones]
+    programa = NOMBRES_PROGRAMA.get(filas[0].programa, filas[0].programa)
+    lineas: list[tuple[int, str]] = [
+        (18, "PROBOSQUE"),
+        (14, "Resultados del comité"),
+        (12, f"Convocatoria {convocatoria_id}. Programa: {programa}"),
+        (12, ""),
+    ]
+    for clave, titulo in LISTAS:
+        lineas.append((13, titulo))
+        grupo = [fila for fila in resueltas if resoluciones[fila.id].resultado == clave]
+        if clave == "aprobada" and grupo:
+            lineas.append((11, "La firma del contrato es en persona, en los diez días"))
+            lineas.append((11, "hábiles siguientes a la publicación de esta lista."))
+        lineas.append((11, "Sin solicitudes.") if not grupo else (11, ""))
+        for fila in grupo:
+            texto = " ".join(f"{fila.folio or 'Sin folio'}  {fila.nombre_solicitante}  {fila.nombre_predio or 'Sin predio'}  {fila.municipio}".split())
+            lineas.append((11, texto[:90]))
+        lineas.append((12, ""))
+    contenido = pdf_de_lineas(lineas)
+    return Response(content=contenido, media_type="application/pdf", headers={"Content-Disposition": "inline; filename=resultados-comite.pdf"})
+
+
 @router.post("/solicitudes/{solicitud_id}/resolucion", status_code=201)
 def resolver(solicitud_id: int, resultado: str = Form(...), numero_sesion: str = Form(...),
              acuerdo: str = Form(...), fecha_resolucion: date = Form(...), motivo: str = Form(...),
@@ -98,7 +140,11 @@ def resolver(solicitud_id: int, resultado: str = Form(...), numero_sesion: str =
                                      sesion=numero_sesion.strip(), acuerdo=acuerdo.strip(), fecha_resolucion=fecha_resolucion,
                                      motivo=motivo.strip(), observaciones=observaciones.strip(), usuario_id=quien["id"])
         db.add(resolucion)
+        fila.estado = "resuelta"
+        marcar(fila, quien)
         db.flush()
+        db.expire(fila, ["documentos"])
+        uniformar_nombres(fila)
         respuesta = datos_resolucion(resolucion)
         db.commit()
         return respuesta

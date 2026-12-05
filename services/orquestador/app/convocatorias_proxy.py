@@ -51,6 +51,11 @@ def poner_nombres(datos):
         for clave in ("creado_por", "modificado_por", "cuenta_id")
         if fila.get(clave)
     }
+    ids.update(
+        fila["resolucion"]["usuario_id"]
+        for fila in filas
+        if isinstance(fila, dict) and isinstance(fila.get("resolucion"), dict) and fila["resolucion"].get("usuario_id")
+    )
     nombres: dict[int, str] = {}
     if ids:
         db = SessionLocal()
@@ -68,6 +73,9 @@ def poner_nombres(datos):
             fila["creado_por_nombre"] = nombres.get(fila.get("creado_por") or 0, "")
         if "modificado_por" in fila:
             fila["modificado_por_nombre"] = nombres.get(fila.get("modificado_por") or 0, "")
+        resolucion = fila.get("resolucion")
+        if isinstance(resolucion, dict) and resolucion.get("usuario_id"):
+            resolucion["usuario_nombre"] = nombres.get(resolucion["usuario_id"], "")
     return datos
 
 

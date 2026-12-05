@@ -33,6 +33,7 @@
 .pb .navlink { position: relative; z-index: 1; display: flex; align-items: center; gap: 12px; padding: 14px; margin-bottom: 6px; color: white; font-size: 15px; border-radius: 10px; background: transparent; border: 0; width: 100%; text-align: left; }
 .pb .navlink.active { background: linear-gradient(90deg,#46794c,#3b704c); font-weight: 600; }
 .pb .navlink:hover { background: rgba(255,255,255,.12); }
+.pb .nav-punto { margin-left: auto; width: 9px; height: 9px; border-radius: 50%; background: #f6c445; flex: 0 0 9px; }
 .pb main { flex: 1; min-width: 0; padding: 28px 32px 48px; }
 .pb h1 { font-size: 30px; letter-spacing: -.8px; margin: 0 0 4px; font-weight: 700; }
 .pb h2 { font-size: 20px; margin: 0 0 8px; letter-spacing: -.3px; }
@@ -51,6 +52,7 @@
 .pb .card, .pb .bloque { padding: 18px 20px; }
 .pb button.card { width: 100%; text-align: left; }
 .pb .bloque { margin-top: 16px; }
+.pb .aviso-datos p { margin: 0 0 4px; color: var(--text); font-weight: 600; }
 .pb .card p, .pb .nota { color: var(--secondary); margin: 0; font-size: 15px; line-height: 1.45; }
 .pb .aviso-tema { margin-bottom: 12px; }
 .pb .aviso-interno { margin-top: 12px; background: #f3f8f2; border: 1px solid #c5ddc4; border-radius: 10px; padding: 14px 16px; }
@@ -65,6 +67,12 @@
 .pb .num { font-size: 32px; font-weight: 800; color: var(--primary); letter-spacing: -1px; }
 .pb .estado { display: inline-flex; align-items: center; gap: 6px; background: #E6F2E4; color: #0F6938; border-radius: 999px; font-size: 13px; font-weight: 700; padding: 4px 10px; }
 .pb .estado.espera { background: #FEF3C7; color: #92400E; }
+.pb .estado.vacio { background: #eef1f4; color: #5c6778; }
+.pb .compromisos-bloque { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+.pb .compromisos-titulo { margin: 0; font-size: 13px; font-weight: 700; color: #5c6778; }
+.pb .compromisos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.pb .compromiso { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+.pb .compromiso p { margin: 0; color: var(--text); font-weight: 600; }
 .pb table { width: 100%; border-collapse: collapse; }
 .pb th { text-align: left; font-size: 13px; color: var(--secondary); font-weight: 700; padding: 12px; }
 .pb td { padding: 14px 12px; border-top: 1px solid var(--border); vertical-align: middle; }
@@ -76,6 +84,9 @@
 .pb .btn-outline { background: white; color: #135f35; }
 .pb .btn-outline:hover { background: #f0f8f0; }
 .pb .campo { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 800; }
+.pb .monto { display: flex; align-items: center; gap: 4px; border: 1.5px solid #aeb8c6; border-radius: 9px; background: #fafbfe; padding: 0 14px; }
+.pb .monto b { font-size: 16px; color: #243042; }
+.pb .campo .monto input { border: 0; background: transparent; padding: 12px 0; }
 .pb .campo input, .pb .campo select, .pb .campo textarea,
 .pb input.campo, .pb select.campo, .pb textarea.campo { border: 1.5px solid #aeb8c6; border-radius: 9px; background: #fafbfe; padding: 12px 14px; font-weight: 500; width: 100%; }
 .pb .campo input[readonly], .pb .campo textarea[readonly] { background: #e4e8ee; color: #5c6778; border-color: #c5ccd6; cursor: not-allowed; }
@@ -151,6 +162,8 @@
 .pb .persona-encabezado span { font-weight: 800; font-size: 14px; }
 .pb .persona-fila > p { margin: 0; font-weight: 700; font-size: 15px; }
 .pb .persona-fila input { border: 1.5px solid #aeb8c6; border-radius: 8px; background: #fafbfe; width: 100%; height: 44px; padding: 0 12px; font-weight: 500; }
+.pb .persona-fila.bloqueada > p { color: #8b97a6; }
+.pb .persona-fila input:disabled, .pb .field-group input:disabled { background: #eef1f4; color: #8b97a6; border-color: #d5dbe3; cursor: not-allowed; }
 .pb .name-fields label, .pb .field-group > label, .pb .field-label { display: block; font-weight: 700; font-size: 16px; margin: 0 0 8px; }
 .pb .name-fields input, .pb .field-group input, .pb .field-group select {
   border: 1.5px solid #aeb8c6; border-radius: 8px; background: #fafbfe; width: 100%; height: 44px; padding: 0 14px; font-weight: 500;

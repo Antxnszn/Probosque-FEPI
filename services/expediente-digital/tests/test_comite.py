@@ -77,18 +77,26 @@ def test_acceso_y_consulta(entorno):
 
 @pytest.mark.parametrize('resultado', ['aprobada', 'lista_espera', 'no_aprobada'])
 def test_persistencia_evidencia_y_duplicado(entorno, resultado):
-    cliente, _, carpeta = entorno
+    cliente, Session, carpeta = entorno
     respuesta = enviar(cliente, 1, resultado)
     assert respuesta.status_code == 201, respuesta.text
     guardada = respuesta.json()
     assert guardada['resultado'] == resultado and guardada['usuario_id'] == 7
+    with Session() as db:
+        assert db.get(Solicitud, 1).estado == 'resuelta'
     assert cliente.get('/interno/v1/comite/solicitudes/1', headers=headers()).json()['resolucion']['resultado'] == resultado
     assert cliente.get('/interno/v1/comite/solicitudes', headers=headers()).json()[2]['resolucion']['resultado'] == resultado
     archivo = cliente.get(f"/interno/v1/solicitudes/1/archivos/{guardada['documento_id']}", headers=headers())
     assert archivo.status_code == 200 and archivo.content.startswith(b'%PDF-')
     assert cliente.get(f"/interno/v1/solicitudes/1/archivos/{guardada['documento_id']}", headers=headers('area_tecnica')).status_code == 404
-    assert enviar(cliente, 1, resultado).status_code == 409
     assert len(list(carpeta.rglob('*.pdf'))) == 1
+    propio = {'X-Interno': settings.interno_token, 'X-Usuario-Id': '1', 'X-Clase': 'solicitante', 'X-Puesto': 'solicitante'}
+    assert cliente.get(f"/interno/v1/solicitudes/1/archivos/{guardada['documento_id']}", headers=propio).status_code == 200
+    propia = cliente.get('/interno/v1/solicitudes', headers=propio)
+    assert propia.status_code == 200
+    assert propia.json()[0]['estado'] == 'resuelta'
+    assert propia.json()[0]['resolucion']['resultado'] == resultado
+    assert enviar(cliente, 1, resultado).status_code == 409
 
 
 def test_bloqueos_y_pdf(entorno):
@@ -109,6 +117,17 @@ def test_bloqueos_y_pdf(entorno):
         db.commit()
     assert enviar(cliente, 1, 'lista_espera').status_code == 409
     assert enviar(cliente, 1, 'no_aprobada').status_code == 201
+
+
+def test_lista_se_descarga_aunque_falten_resoluciones(entorno):
+    cliente, _, _ = entorno
+    vacia = cliente.get('/interno/v1/comite/convocatorias/1/lista', headers=headers())
+    assert vacia.status_code == 200 and vacia.content.startswith(b'%PDF-')
+    assert enviar(cliente, 1, 'aprobada').status_code == 201
+    pdf = cliente.get('/interno/v1/comite/convocatorias/1/lista', headers=headers())
+    assert pdf.status_code == 200 and pdf.content.startswith(b'%PDF-')
+    assert 'La firma del contrato es en persona'.encode('latin-1') in pdf.content
+    assert cliente.get('/interno/v1/comite/convocatorias/1/lista', headers=headers('area_tecnica')).status_code == 403
 
 
 def test_migracion_aditiva_y_reversible():
