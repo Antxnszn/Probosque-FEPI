@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "test": "node scripts/run-visor-tests.mjs",
+    "test": "node scripts/run-visor-tests.mjs && node scripts/run-convocatorias-tests.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

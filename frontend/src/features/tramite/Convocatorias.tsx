@@ -30,15 +30,16 @@ type Convocatoria = {
   anexos: Anexo[];
   resultado?: { id: number; nombre: string } | null;
 };
-type AnexoNuevo = { nombre: string; archivo: File | null };
+type AnexoNuevo = { nombre: string; tipo: 'material' | 'resultado'; programa: string; archivo: File | null };
 
 function faltantesDe(fila: Convocatoria) {
   const faltan: string[] = [];
   if (!fila.titulo.trim()) faltan.push('el título');
   if (!fila.texto.trim()) faltan.push('el texto');
   if (!fila.vigencia_inicio || !fila.vigencia_fin || fila.vigencia_fin < fila.vigencia_inicio) faltan.push('fechas de recepción válidas');
-  if (fila.programas.length !== 1) faltan.push('un programa');
+  if (fila.programas.length < 1) faltan.push('un programa');
   if (!fila.tiene_pdf) faltan.push('el PDF');
+  if (!fila.documentos.some((nombre) => nombre.trim())) faltan.push('un documento requerido');
   return faltan;
 }
 
@@ -91,7 +92,7 @@ export function PaginaConvocatorias() {
   const cuenta = leerCuenta();
   return (
     <Cascaron>
-      {cuenta?.puesto === 'convocatorias' || cuenta?.puesto === 'super_admin'
+      {cuenta?.puesto === 'convocatorias'
         ? <AdminConvocatorias />
         : <ListaPublica aplicar={cuenta?.clase === 'solicitante'} />}
     </Cascaron>
@@ -195,7 +196,7 @@ export function AdminConvocatorias() {
                 <td><span className="estado">{fila.lectura}</span></td>
                 <td className="acciones">
                   <Link className={secundario} to={`/tramite/convocatorias/${fila.id}`}>Ver</Link>
-                  {fila.estado === 'borrador' ? <Link className={secundario} to={`/tramite/convocatorias/${fila.id}/editar`}>Editar</Link> : null}
+                  <Link className={secundario} to={`/tramite/convocatorias/${fila.id}/editar`}>Editar</Link>
                   {fila.estado === 'borrador' ? <button type="button" className={accion} onClick={() => publicar(fila)}>Publicar</button> : null}
                 </td>
               </tr>
@@ -219,6 +220,7 @@ export function DetalleConvocatoria() {
   }, [id]);
 
   const anexos = fila?.anexos.filter((anexo) => anexo.tipo === 'material') || [];
+  const resultados = fila?.anexos.filter((anexo) => anexo.tipo === 'resultado') || [];
 
   return (
     <Marco>
@@ -243,6 +245,10 @@ export function DetalleConvocatoria() {
             <p className="texto">{textoConvocatoria(fila.texto) || 'Esta convocatoria no tiene texto.'}</p>
           </section>
           <section className="consulta-bloque">
+            <h2>Documentos requeridos</h2>
+            {fila.documentos.length ? <ul>{fila.documentos.map((nombre) => <li key={nombre}>{nombre}</li>)}</ul> : <p className="nota">Sin documentos requeridos.</p>}
+          </section>
+          <section className="consulta-bloque">
             <h2>Documento de la convocatoria</h2>
             {fila.tiene_pdf ? (
               <button type="button" className={accion} onClick={() => abrirArchivo(`/api/tramite/v1/convocatorias/${fila.id}/pdf`).catch((causa) => setError(mensajeDe(causa)))}>Descargar PDF</button>
@@ -255,19 +261,15 @@ export function DetalleConvocatoria() {
             ) : <p className="nota">Esta convocatoria no tiene documento de reglas de negocio.</p>}
           </section>
           <section className="consulta-bloque">
-            <h2>Resultados del comité</h2>
-            {fila.resultado ? (
-              <>
-                <p className="nota">Quien quedó con asignación de recursos firma el contrato en persona, en los diez días hábiles siguientes a la publicación de esta lista.</p>
-                <button type="button" className={accion} onClick={() => abrirArchivo(`/api/tramite/v1/convocatorias/${fila.id}/anexos/${fila.resultado?.id}/archivo`).catch((causa) => setError(mensajeDe(causa)))}>Descargar PDF</button>
-              </>
-            ) : <p className="nota">El comité todavía no envía la lista.</p>}
+            <h2>Resultados publicados</h2>
+            {fila.resultado ? <p className="nota">Quien quedó con asignación de recursos firma el contrato en persona, en los diez días hábiles siguientes a la publicación de esta lista.</p> : null}
+            {resultados.length ? resultados.map((anexo) => <div key={anexo.id} className="anexo-fila"><p>{anexo.nombre} · {anexo.nombre_programa || 'Toda la convocatoria'}</p><button type="button" className={accion} onClick={() => abrirArchivo(`/api/tramite/v1/convocatorias/${fila.id}/anexos/${anexo.id}/archivo`).catch((causa) => setError(mensajeDe(causa)))}>Descargar</button></div>) : <p className="nota">No hay resultados publicados.</p>}
           </section>
           <section className="consulta-bloque">
             <h2>Anexos</h2>
             {anexos.length === 0 ? <p className="nota">Esta convocatoria no tiene anexos.</p> : anexos.map((anexo) => (
               <div key={anexo.id} className="anexo-fila">
-                <p>{anexo.nombre}</p>
+                <p>{anexo.nombre} · {anexo.nombre_programa || 'Toda la convocatoria'}</p>
                 <button type="button" className={secundario} onClick={() => abrirArchivo(`/api/tramite/v1/convocatorias/${fila.id}/anexos/${anexo.id}/archivo`).catch((causa) => setError(mensajeDe(causa)))}>Descargar</button>
               </div>
             ))}
@@ -288,14 +290,16 @@ export function DetalleConvocatoria() {
 export function FormularioConvocatoria() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const faltan = (useLocation().state as { faltan?: string[] } | null)?.faltan || [];
+  const ubicacion = useLocation().state as { faltan?: string[]; error?: string } | null;
+  const faltan = ubicacion?.faltan || [];
   const cuenta = leerCuenta();
   const [fila, setFila] = useState<Convocatoria | null>(null);
   const [programas, setProgramas] = useState<string[]>([]);
+  const [documentos, setDocumentos] = useState('');
   const [anexosNuevos, setAnexosNuevos] = useState<AnexoNuevo[]>([]);
   const [pdfNombre, setPdfNombre] = useState('');
   const [reglasNombre, setReglasNombre] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState(ubicacion?.error || '');
   const pdfRef = useRef<HTMLInputElement>(null);
   const reglasRef = useRef<HTMLInputElement>(null);
 
@@ -304,6 +308,7 @@ export function FormularioConvocatoria() {
     apiTramite<Convocatoria>(`/convocatorias/${id}`).then((cuerpo) => {
       setFila(cuerpo);
       setProgramas(cuerpo.programas.map((programa) => programa.clave));
+      setDocumentos(cuerpo.documentos.join('\n'));
     }).catch((causa) => setError(mensajeDe(causa)));
   }, [id]);
 
@@ -312,7 +317,7 @@ export function FormularioConvocatoria() {
   }
 
   function alternarPrograma(clave: string) {
-    setProgramas((actual) => (actual.length === 1 && actual[0] === clave ? [] : [clave]));
+    setProgramas((actual) => actual.includes(clave) ? actual.filter((item) => item !== clave) : [...actual, clave]);
   }
 
   function datosDe(formulario: HTMLFormElement) {
@@ -324,7 +329,7 @@ export function FormularioConvocatoria() {
       vigencia_fin: String(datos.get('vigencia_fin') || ''),
       tipo: 'individual',
       programas,
-      documentos: [] as string[],
+      documentos: documentos.split('\n').map((nombre) => nombre.trim()).filter(Boolean),
     };
   }
 
@@ -345,7 +350,8 @@ export function FormularioConvocatoria() {
       if (!anexo.nombre.trim() || !anexo.archivo) continue;
       const cuerpo = new FormData();
       cuerpo.append('nombre', anexo.nombre.trim());
-      cuerpo.append('tipo', 'material');
+      cuerpo.append('tipo', anexo.tipo);
+      cuerpo.append('programa', anexo.programa);
       cuerpo.append('archivo', anexo.archivo);
       await apiTramite(`/convocatorias/${convocatoriaId}/anexos`, { method: 'POST', body: cuerpo });
     }
@@ -357,16 +363,22 @@ export function FormularioConvocatoria() {
     const formulario = evento.currentTarget;
     const publicar = (evento.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'publicar';
     const cuerpo = datosDe(formulario);
+    let creada: number | undefined;
     try {
       const guardada = id
         ? await apiTramite<Convocatoria>(`/convocatorias/${id}`, { method: 'PATCH', body: JSON.stringify(cuerpo) })
         : await apiTramite<Convocatoria>('/convocatorias', { method: 'POST', body: JSON.stringify(cuerpo) });
+      if (!id) creada = guardada.id;
       await subirExtras(guardada.id, formulario);
       if (publicar) {
         await apiTramite(`/convocatorias/${guardada.id}/publicar`, { method: 'POST' });
       }
       navigate('/tramite');
     } catch (causa) {
+      if (creada) {
+        navigate(`/tramite/convocatorias/${creada}/editar`, { replace: true, state: { error: mensajeDe(causa) } });
+        return;
+      }
       setError(mensajeDe(causa));
     }
   }
@@ -397,16 +409,6 @@ export function FormularioConvocatoria() {
     return <Marco><p className="text-[#355044]">Cargando la convocatoria.</p></Marco>;
   }
 
-  if (fila && fila.estado !== 'borrador') {
-    return (
-      <Marco>
-        <h1>Convocatoria publicada</h1>
-        <p className="subtitle">Ya está publicada y ya no se edita.</p>
-        <Link className={secundario} to={`/tramite/convocatorias/${fila.id}`}>Ver convocatoria</Link>
-      </Marco>
-    );
-  }
-
   return (
     <Marco>
       <div className="fila">
@@ -423,15 +425,16 @@ export function FormularioConvocatoria() {
         <label className="campo">Inicio de recepción<input name="vigencia_inicio" type="date" required defaultValue={fila?.vigencia_inicio || ''} /></label>
         <label className="campo">Fin de recepción<input name="vigencia_fin" type="date" required defaultValue={fila?.vigencia_fin || ''} /></label>
         </div>
-        <p className="nota" style={{ margin: '12px 0' }}>Cada convocatoria es de un solo programa.</p>
+        <p className="nota" style={{ margin: '12px 0' }}>Selecciona los programas de la convocatoria.</p>
         <div className="checks">
           {PROGRAMAS.map((programa) => (
             <label key={programa.clave}>
-              <input type="radio" name="programa" checked={programas.length === 1 && programas[0] === programa.clave} onChange={() => alternarPrograma(programa.clave)} />
+              <input type="checkbox" name="programa" checked={programas.includes(programa.clave)} onChange={() => alternarPrograma(programa.clave)} />
               {programa.nombre}
             </label>
           ))}
         </div>
+        <label className="campo">Nombres de documentos requeridos, uno por línea<textarea value={documentos} onChange={(evento) => setDocumentos(evento.target.value)} /></label>
         <div className="documentos">
           <section className="documento">
             <h2>Documento de la convocatoria</h2>
@@ -462,14 +465,16 @@ export function FormularioConvocatoria() {
           </section>
           <section className="documento">
           <h2>Anexos</h2>
-          {fila?.anexos.filter((anexo) => anexo.tipo === 'material').map((anexo) => (
+          {fila?.anexos.map((anexo) => (
             <div key={anexo.id} className="anexo-fila">
-              <span>{anexo.nombre}</span>
+              <span>{anexo.nombre} · {anexo.tipo === 'material' ? 'Material' : 'Resultado'} · {anexo.nombre_programa || 'Toda la convocatoria'}</span>
               <button type="button" className={secundario} onClick={() => quitarAnexo(anexo.id)}>Quitar</button>
             </div>
           ))}
           {anexosNuevos.map((anexo, indice) => (
             <div key={indice} className="grupo" style={{ marginTop: 12 }}>
+              <select className={campo} value={anexo.tipo} onChange={(evento) => setAnexosNuevos((actual) => actual.map((item, i) => i === indice ? { ...item, tipo: evento.target.value as AnexoNuevo['tipo'] } : item))}><option value="material">Material</option><option value="resultado">Resultado publicado</option></select>
+              <select className={campo} value={anexo.programa} onChange={(evento) => setAnexosNuevos((actual) => actual.map((item, i) => i === indice ? { ...item, programa: evento.target.value } : item))}><option value="">Toda la convocatoria</option>{PROGRAMAS.filter((programa) => programas.includes(programa.clave)).map((programa) => <option key={programa.clave} value={programa.clave}>{programa.nombre}</option>)}</select>
               <input value={anexo.nombre} placeholder="Nombre del anexo" className={campo} onChange={(evento) => {
                 const copia = [...anexosNuevos];
                 copia[indice] = { ...anexo, nombre: evento.target.value };
@@ -482,14 +487,14 @@ export function FormularioConvocatoria() {
               }} />
             </div>
           ))}
-          <button type="button" className={secundario} onClick={() => setAnexosNuevos([...anexosNuevos, { nombre: '', archivo: null }])}>Agregar anexo</button>
+          <button type="button" className={secundario} onClick={() => setAnexosNuevos([...anexosNuevos, { nombre: '', tipo: 'material', programa: '', archivo: null }])}>Agregar anexo</button>
           </section>
         </div>
         {error ? <p className="aviso">{error}</p> : null}
         <hr className="corte" />
         <div className="acciones">
-          <button className={secundario} type="submit" value="guardar">Guardar borrador</button>
-          <button className={accion} type="submit" value="publicar">Publicar</button>
+          <button className={secundario} type="submit" value="guardar">{fila?.estado === 'publicada' ? 'Guardar cambios' : 'Guardar borrador'}</button>
+          {fila?.estado !== 'publicada' ? <button className={accion} type="submit" value="publicar">Publicar</button> : null}
         </div>
         {fila?.estado === 'borrador' ? <button className={secundario} type="button" onClick={eliminar} style={{ marginTop: 16 }}>Eliminar</button> : null}
         </section>

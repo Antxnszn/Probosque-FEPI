@@ -67,6 +67,7 @@ class Anexo(Base):
     convocatoria_id: Mapped[int] = mapped_column(ForeignKey("convocatoria.id"), nullable=False)
     nombre: Mapped[str] = mapped_column(String(240), nullable=False)
     tipo: Mapped[str] = mapped_column(String(20), nullable=False)
+    origen: Mapped[str] = mapped_column(String(20), nullable=False, default="convocatorias", server_default="convocatorias")
     programa: Mapped[str | None] = mapped_column(String(8))
     ruta: Mapped[str] = mapped_column(String(400), nullable=False)
     convocatoria: Mapped[Convocatoria] = relationship(back_populates="anexos")
