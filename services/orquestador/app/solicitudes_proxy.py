@@ -410,11 +410,13 @@ async def dictamen_tecnico(
 
 @router.post("/solicitudes/{solicitud_id}/comprobante")
 async def comprobante(solicitud_id: int, cuerpo: dict, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"delegacion"})
     return await pedir("POST", f"/interno/v1/solicitudes/{solicitud_id}/comprobante", cuenta, cuerpo)
 
 
 @router.post("/solicitudes/{solicitud_id}/correccion")
 async def correccion(solicitud_id: int, cuerpo: dict, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"delegacion"})
     return await pedir("POST", f"/interno/v1/solicitudes/{solicitud_id}/correccion", cuenta, cuerpo)
 
 

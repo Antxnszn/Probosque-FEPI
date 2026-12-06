@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db import sesion
@@ -68,12 +69,36 @@ def publico(cuenta: Cuenta, token: str | None = None) -> dict:
 
 
 def correo_limpio(valor: str) -> str:
-    return valor.strip().lower()
+    correo = valor.strip().lower()
+    if not correo:
+        raise HTTPException(status_code=422, detail="El correo es obligatorio")
+    return correo
+
+
+def nombre_limpio(valor: str) -> str:
+    nombre = valor.strip()
+    if not nombre:
+        raise HTTPException(status_code=422, detail="El nombre es obligatorio")
+    return nombre
 
 
 def validar_password(password: str) -> None:
     if len(password) < 8:
         raise HTTPException(status_code=422, detail="La contraseña necesita al menos 8 caracteres")
+
+
+def guardar_cuenta(db: Session, cuenta: Cuenta) -> None:
+    db.add(cuenta)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        if cuenta.puesto == "super_admin" and hay_super_admin(db):
+            raise HTTPException(status_code=409, detail="La cuenta de arranque ya existe") from exc
+        if db.scalar(select(Cuenta.id).where(Cuenta.correo == cuenta.correo, Cuenta.clase == cuenta.clase)):
+            raise HTTPException(status_code=409, detail="Ese correo ya tiene cuenta de esta clase") from exc
+        raise
+    db.refresh(cuenta)
 
 
 def validar_puesto(puesto: str, delegacion: str | None) -> str | None:
@@ -110,13 +135,11 @@ def alta_solicitante(cuerpo: AltaSolicitante, db: Session = Depends(sesion)):
         raise HTTPException(status_code=409, detail="Ese correo ya tiene cuenta de solicitante")
     cuenta = Cuenta(
         clase="solicitante",
-        nombre=cuerpo.nombre.strip(),
+        nombre=nombre_limpio(cuerpo.nombre),
         correo=correo,
         password_hash=hash_password(cuerpo.password),
     )
-    db.add(cuenta)
-    db.commit()
-    db.refresh(cuenta)
+    guardar_cuenta(db, cuenta)
     return publico(cuenta, firmar(cuenta))
 
 
@@ -132,13 +155,11 @@ def alta_super_admin(cuerpo: AltaSuperAdmin, db: Session = Depends(sesion)):
     cuenta = Cuenta(
         clase="personal",
         puesto="super_admin",
-        nombre=cuerpo.nombre.strip(),
+        nombre=nombre_limpio(cuerpo.nombre),
         correo=correo,
         password_hash=hash_password(cuerpo.password),
     )
-    db.add(cuenta)
-    db.commit()
-    db.refresh(cuenta)
+    guardar_cuenta(db, cuenta)
     return publico(cuenta, firmar(cuenta))
 
 
@@ -183,13 +204,11 @@ def crear_personal(cuerpo: AltaPersonal, cuenta: Cuenta = Depends(cuenta_actual)
         clase="personal",
         puesto=cuerpo.puesto,
         delegacion=delegacion,
-        nombre=cuerpo.nombre.strip(),
+        nombre=nombre_limpio(cuerpo.nombre),
         correo=correo,
         password_hash=hash_password(cuerpo.password),
     )
-    db.add(nueva)
-    db.commit()
-    db.refresh(nueva)
+    guardar_cuenta(db, nueva)
     return publico(nueva)
 
 
@@ -205,7 +224,7 @@ def cambiar_personal(
     if fila is None or fila.clase != "personal" or fila.puesto == "super_admin":
         raise HTTPException(status_code=404, detail="La cuenta de personal no existe")
     if cuerpo.nombre is not None:
-        fila.nombre = cuerpo.nombre.strip()
+        fila.nombre = nombre_limpio(cuerpo.nombre)
     puesto = cuerpo.puesto or fila.puesto or ""
     delegacion = cuerpo.delegacion if cuerpo.delegacion is not None else fila.delegacion
     if cuerpo.puesto is not None or cuerpo.delegacion is not None:
