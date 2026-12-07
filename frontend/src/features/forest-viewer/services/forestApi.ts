@@ -128,6 +128,9 @@ export async function fetchMunicipalities(): Promise<RegionSummary[]> {
 
   // Fallback to static public json
   const staticRes = await fetch('/data/edomex_municipios_catalog.json');
+  if (!staticRes.ok) {
+    throw new Error(`No se pudo cargar el catálogo municipal (HTTP ${staticRes.status})`);
+  }
   return await staticRes.json();
 }
 
@@ -140,6 +143,9 @@ export async function fetchStateGeoJSON(): Promise<GeoJSON.FeatureCollection> {
   if (data && data.features && data.features.length > 0) return data;
 
   const staticRes = await fetch('/data/edomex_state_simplified.geojson');
+  if (!staticRes.ok) {
+    throw new Error(`No se pudo cargar el perímetro estatal (HTTP ${staticRes.status})`);
+  }
   return await staticRes.json();
 }
 
@@ -148,21 +154,26 @@ export async function fetchMunicipalitiesGeoJSON(): Promise<GeoJSON.FeatureColle
   if (data && data.features && data.features.length > 0) return data;
 
   const staticRes = await fetch('/data/edomex_125_municipios_simplified.geojson');
+  if (!staticRes.ok) {
+    throw new Error(`No se pudo cargar la cartografía municipal (HTTP ${staticRes.status})`);
+  }
   return await staticRes.json();
 }
 
 export async function fetchAnnualStats(
   regionId: string,
   fromYear: number = 2010,
-  toYear: number = 2025
+  toYear: number = 2025,
+  signal?: AbortSignal
 ): Promise<AnnualStatsResponse> {
   try {
-    const res = await fetch(`${API_BASE}/stats/annual?region_id=${regionId}&from=${fromYear}&to=${toYear}`);
+    const res = await fetch(`${API_BASE}/stats/annual?region_id=${regionId}&from=${fromYear}&to=${toYear}`, { signal });
     const contentType = res.headers.get('content-type') || '';
     if (res.ok && contentType.includes('application/json')) {
       return await res.json();
     }
   } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err;
     console.warn('API /stats/annual error', err);
   }
 
@@ -180,15 +191,17 @@ export async function fetchAnnualStats(
 export async function fetchLossStats(
   regionId: string,
   fromYear: number = 2010,
-  toYear: number = 2025
+  toYear: number = 2025,
+  signal?: AbortSignal
 ): Promise<LossStatsResponse> {
   try {
-    const res = await fetch(`${API_BASE}/stats/loss?region_id=${regionId}&from=${fromYear}&to=${toYear}`);
+    const res = await fetch(`${API_BASE}/stats/loss?region_id=${regionId}&from=${fromYear}&to=${toYear}`, { signal });
     const contentType = res.headers.get('content-type') || '';
     if (res.ok && contentType.includes('application/json')) {
       return await res.json();
     }
   } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err;
     console.warn('API /stats/loss error', err);
   }
 
@@ -209,15 +222,19 @@ export async function fetchLossStats(
 export async function fetchTransitionStats(
   regionId: string,
   fromYear: number = 2010,
-  toYear: number = 2025
+  toYear: number = 2025,
+  signal?: AbortSignal
 ): Promise<TransitionStatsResponse> {
   try {
-    const res = await fetch(`${API_BASE}/stats/transitions?region_id=${regionId}&from=${fromYear}&to=${toYear}`);
+    const res = await fetch(`${API_BASE}/stats/transitions?region_id=${regionId}&from=${fromYear}&to=${toYear}`, {
+      signal,
+    });
     const contentType = res.headers.get('content-type') || '';
     if (res.ok && contentType.includes('application/json')) {
       return await res.json();
     }
   } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err;
     console.warn('API /stats/transitions error', err);
   }
 
@@ -234,15 +251,17 @@ export async function fetchTransitionStats(
 
 export async function fetchMunicipalChanges(
   fromYear: number = 2010,
-  toYear: number = 2025
+  toYear: number = 2025,
+  signal?: AbortSignal
 ): Promise<MunicipalChangeMapResponse> {
   try {
-    const res = await fetch(`${API_BASE}/stats/municipal-changes?from=${fromYear}&to=${toYear}`);
+    const res = await fetch(`${API_BASE}/stats/municipal-changes?from=${fromYear}&to=${toYear}`, { signal });
     const contentType = res.headers.get('content-type') || '';
     if (res.ok && contentType.includes('application/json')) {
       return await res.json();
     }
   } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err;
     console.warn('API /stats/municipal-changes error', err);
   }
 
@@ -255,12 +274,18 @@ export async function fetchMunicipalChanges(
   };
 }
 
-export async function fetchLayers(year: number = 2025): Promise<LayerSpec[]> {
-  try {
-    const res = await fetch(`${API_BASE}/layers?year=${year}`);
-    if (res.ok) return await res.json();
-  } catch (err) {
-    console.warn('API /layers error', err);
+export async function fetchLayers(
+  year: number = 2025,
+  options?: { indicator?: string; pairYear?: number; signal?: AbortSignal }
+): Promise<LayerSpec[]> {
+  const params = new URLSearchParams({ year: String(year) });
+  if (options?.indicator) params.set('indicator', options.indicator);
+  if (options?.pairYear !== undefined) params.set('pair_year', String(options.pairYear));
+
+  const res = await fetch(`${API_BASE}/layers?${params.toString()}`, { signal: options?.signal });
+  const contentType = res.headers.get('content-type') || '';
+  if (!res.ok || !contentType.includes('application/json')) {
+    throw new Error(`Layers service unavailable (HTTP ${res.status})`);
   }
-  return [];
+  return (await res.json()) as LayerSpec[];
 }

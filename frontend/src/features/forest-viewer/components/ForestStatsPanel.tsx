@@ -30,6 +30,7 @@ interface ForestStatsPanelProps {
   lossStats: LossStatsResponse | null;
   transitionStats?: TransitionStatsResponse | null;
   legendClasses: LegendClass[];
+  isLoadingStats?: boolean;
   isCompareMode?: boolean;
   compareYearA?: number;
   compareYearB?: number;
@@ -51,6 +52,7 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
   lossStats,
   transitionStats = null,
   legendClasses,
+  isLoadingStats = false,
   isCompareMode = false,
   compareYearA = 2010,
   compareYearB = 2025,
@@ -80,9 +82,9 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
     }
   };
 
-  const regionName = selectedMunicipality?.name || 'Valle de Bravo';
-  const inegiCode = selectedMunicipality?.inegi_code || '15110';
-  const totalAreaHa = selectedMunicipality?.area_ha || 40059.856;
+  const regionName = selectedMunicipality?.name || annualStats?.region_name || 'Territorio seleccionado';
+  const inegiCode = selectedMunicipality?.inegi_code || annualStats?.region_id || '';
+  const totalAreaHa = selectedMunicipality?.area_ha ?? 0;
 
   // Retrieve data for current selected year (or compareYearB when in compare mode)
   const effectiveYear = isCompareMode ? compareYearB : selectedYear;
@@ -122,8 +124,19 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
     .filter((c) => c.area_ha !== undefined && c.area_ha !== null && c.area_ha > 0)
     .sort((a, b) => (b.area_ha || 0) - (a.area_ha || 0));
 
-  const totalAnalyzedHa = activeClasses.reduce((acc, c) => acc + (c.area_ha || 0), 0);
+  const nodataHa =
+    currentSeries?.nodata_area_ha ??
+    (currentSeries?.classes?.find((c) => c.code === 27)?.area_ha ?? 0);
+  const validClassesSumHa = activeClasses
+    .filter((c) => c.code !== 27)
+    .reduce((acc, c) => acc + (c.area_ha || 0), 0);
+  const totalAnalyzedHa =
+    currentSeries?.valid_classified_ha !== null && currentSeries?.valid_classified_ha !== undefined
+      ? currentSeries.valid_classified_ha
+      : validClassesSumHa;
+  const totalRasterWithNodataHa = totalAnalyzedHa + nodataHa;
   const forestApprovedHa = currentSeries?.total_forest_approved_ha ?? 0;
+  const nonForestValidHa = Math.max(0, totalAnalyzedHa - forestApprovedHa);
   const nativeForestHa =
     currentSeries?.native_forest_ha ??
     (currentSeries?.classes || [])
@@ -134,21 +147,19 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
     (currentSeries?.classes || [])
       .filter((c) => c.code === 9)
       .reduce((acc, c) => acc + (c.area_ha || 0), 0);
-  const nodataHa =
-    currentSeries?.nodata_area_ha ??
-    (currentSeries?.classes?.find((c) => c.code === 27)?.area_ha ?? 0);
-  const nodataPct = totalAnalyzedHa > 0 ? (nodataHa / totalAnalyzedHa) * 100 : 0;
+  const nodataPct = totalRasterWithNodataHa > 0 ? (nodataHa / totalRasterWithNodataHa) * 100 : 0;
   const forestCoverPct = totalAnalyzedHa > 0 ? (forestApprovedHa / totalAnalyzedHa) * 100 : 0;
+  const nonForestCoverPct = totalAnalyzedHa > 0 ? (nonForestValidHa / totalAnalyzedHa) * 100 : 0;
 
   // Difference between pixel raster analysis and official INEGI polygon
-  const diffInegiHa = totalAnalyzedHa > 0 ? totalAnalyzedHa - totalAreaHa : 0;
+  const diffInegiHa = totalRasterWithNodataHa > 0 && totalAreaHa > 0 ? totalRasterWithNodataHa - totalAreaHa : 0;
   const concordancePct = totalAreaHa > 0 ? (1 - Math.abs(diffInegiHa) / totalAreaHa) * 100 : 100;
 
   return (
     <div
       className={`
         bg-[#EAE4D3] border-t border-[#6B8B78]/20 transition-all duration-300 shadow-[0_-4px_24px_rgba(27,42,36,0.06)] flex flex-col shrink-0 z-20 font-['Plus_Jakarta_Sans',sans-serif] text-[#1B2A24]
-        ${isExpanded ? 'h-[440px] max-h-[60vh]' : 'h-36 sm:h-32'}
+        ${isExpanded ? 'h-[440px] max-h-[60vh]' : 'min-h-[9rem] max-h-[42vh] sm:h-34'}
       `}
     >
       {/* Header Bar */}
@@ -222,6 +233,7 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
 
           <button
             onClick={handleToggleExpand}
+            aria-label={isExpanded ? 'Contraer estadísticas' : 'Expandir estadísticas'}
             className="px-3 py-1.5 rounded-full bg-[#D9D1B8] hover:bg-[#B9C8B2] text-[#1B2A24] transition-colors flex items-center gap-1.5 text-xs font-semibold shadow-sm"
           >
             <span className="hidden sm:inline">{isExpanded ? 'Contraer' : 'Expandir estadísticas'}</span>
@@ -232,7 +244,15 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
 
       {/* Main Stats Content */}
       <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
-        {isLossMode ? (
+        {isLoadingStats && !hasYearData && !hasLossYearData ? (
+          <div className="rounded-2xl bg-[#F4F1EA] p-4 flex items-center gap-3 text-xs shadow-inner animate-pulse">
+            <div className="w-9 h-9 rounded-xl bg-[#D9D1B8] shrink-0" />
+            <div className="space-y-1.5 flex-1">
+              <div className="h-3.5 w-48 rounded bg-[#D9D1B8]" />
+              <div className="h-3 w-72 rounded bg-[#D9D1B8]/70" />
+            </div>
+          </div>
+        ) : isLossMode ? (
           hasLossYearData && lossStats ? (
             <>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 divide-y sm:divide-y-0 sm:divide-x divide-[#6B8B78]/20">
@@ -249,7 +269,7 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
                     <span className="text-xs text-[#6B8B78]">ha</span>
                   </div>
                   <span className="text-[11px] text-[#6B8B78] block">
-                    Perturbación anual de dosel (no deforestación neta)
+                    Perturbación anual de dosel (no equivale a deforestación neta)
                   </span>
                 </div>
 
@@ -282,7 +302,7 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
                     Hansen GFC v1.13
                   </div>
                   <span className="text-[11px] text-[#6B8B78] block">
-                    UMD / GLAD · Separado de MapBiomas (RN-05)
+                    UMD / GLAD · No equivale a cambio definitivo de uso del suelo (RN-05/06)
                   </span>
                 </div>
               </div>
@@ -412,15 +432,15 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
                 <span className="text-xs text-[#6B8B78] font-medium block">Otros usos del suelo</span>
                 <div className="flex items-baseline gap-1.5 flex-wrap">
                   <span className="font-['Outfit',sans-serif] text-2xl sm:text-3xl font-light text-[#E0643A] tabular-nums">
-                    {(totalAnalyzedHa - forestApprovedHa).toLocaleString('es-MX')}
+                    {nonForestValidHa.toLocaleString('es-MX')}
                   </span>
                   <span className="text-xs text-[#6B8B78]">ha</span>
                   <span className="text-[11px] font-semibold text-[#E0643A] tabular-nums">
-                    {((1 - forestCoverPct / 100) * 100).toFixed(1)}%
+                    {nonForestCoverPct.toFixed(1)}%
                   </span>
                 </div>
                 <span className="text-[11px] text-[#6B8B78] block truncate">
-                  Pastizal cultivado, agua, área urbana y matorrales
+                  Coberturas no forestales válidas (excluye clase 27)
                 </span>
               </div>
 
@@ -497,6 +517,7 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
                     yearFrom={compareYearA}
                     yearTo={compareYearB}
                     onChangeYears={onChangeCompareYears}
+                    onRetry={onRetryStats}
                   />
                 ) : (
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -508,7 +529,7 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
                       <span>Desglose por categoría oficial (mayor a menor superficie)</span>
                     </span>
                     <span className="text-xs text-[#6B8B78]">
-                      {activeClasses.length} categorías presentes en {selectedYear}
+                      {activeClasses.length} categorías presentes en {effectiveYear}
                     </span>
                   </div>
 
@@ -664,7 +685,7 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
                 <Clock className="w-5 h-5" />
               </div>
               <div>
-                <h4 className="font-semibold text-[#1B2A24]">Municipio en cola de ingesta multitemporal</h4>
+                <h4 className="font-semibold text-[#1B2A24]">Territorio en cola de ingesta multitemporal</h4>
                 <p className="text-xs text-[#6B8B78]">
                   {regionName} ({inegiCode}) cuenta con delimitación oficial. Las estadísticas raster se calculan en el lote estatal.
                 </p>

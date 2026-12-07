@@ -72,8 +72,21 @@ export const ForestViewerPage: React.FC = () => {
     const compareActive = rawCompare === '1' || rawCompare === 'true';
     const yrA = parseValidYear(searchParams.get('yearA'), MIN_MVP_YEAR);
     const yrB = parseValidYear(searchParams.get('yearB'), MAX_MVP_YEAR);
-    const finalYearA = yrA.year;
-    const finalYearB = yrB.year === finalYearA ? (finalYearA === MAX_MVP_YEAR ? MIN_MVP_YEAR : MAX_MVP_YEAR) : yrB.year;
+    let finalYearA = yrA.year;
+    let finalYearB = yrB.year;
+    let compareOrderSanitized = false;
+    if (finalYearA === finalYearB) {
+      finalYearA = MIN_MVP_YEAR;
+      finalYearB = MAX_MVP_YEAR;
+      compareOrderSanitized = true;
+    } else if (finalYearA > finalYearB) {
+      const tmp = finalYearA;
+      finalYearA = finalYearB;
+      finalYearB = tmp;
+      compareOrderSanitized = true;
+    }
+    const rawChanges = searchParams.get('changes');
+    const changesActive = (rawChanges === '1' || rawChanges === 'true') && validInd === 'land_cover';
     const statsExpanded = searchParams.get('stats') === 'expanded';
 
     return {
@@ -83,8 +96,15 @@ export const ForestViewerPage: React.FC = () => {
       compare: compareActive,
       yearA: finalYearA,
       yearB: finalYearB,
+      changesActive,
       statsExpanded,
-      wasSanitized: reg.sanitized || yr.sanitized || indSanitized || yrA.sanitized || yrB.sanitized,
+      wasSanitized:
+        reg.sanitized ||
+        yr.sanitized ||
+        indSanitized ||
+        yrA.sanitized ||
+        yrB.sanitized ||
+        compareOrderSanitized,
     };
     // Hydrate once on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -98,7 +118,7 @@ export const ForestViewerPage: React.FC = () => {
   const [isCompareMode, setIsCompareMode] = useState<boolean>(initialHydration.compare);
   const [compareYearA, setCompareYearA] = useState<number>(initialHydration.yearA);
   const [compareYearB, setCompareYearB] = useState<number>(initialHydration.yearB);
-  const [isChangeHighlightActive, setIsChangeHighlightActive] = useState<boolean>(false);
+  const [isChangeHighlightActive, setIsChangeHighlightActive] = useState<boolean>(initialHydration.changesActive);
 
   // Expanded panel & URL notice state
   const [isStatsExpanded, setIsStatsExpanded] = useState<boolean>(initialHydration.statsExpanded);
@@ -116,10 +136,14 @@ export const ForestViewerPage: React.FC = () => {
   const [activeRasterLayer, setActiveRasterLayer] = useState<LayerSpec | null>(null);
   const [compareRasterLayerA, setCompareRasterLayerA] = useState<LayerSpec | null>(null);
   const [compareRasterLayerB, setCompareRasterLayerB] = useState<LayerSpec | null>(null);
+  const [transitionRasterLayer, setTransitionRasterLayer] = useState<LayerSpec | null>(null);
   const [layerError, setLayerError] = useState<string | null>(null);
+  const [compareLayerError, setCompareLayerError] = useState<string | null>(null);
   const [isLoadingData, setIsLoadingData] = useState<boolean>(true);
+  const [isLoadingStats, setIsLoadingStats] = useState<boolean>(true);
   const [statsReloadTick, setStatsReloadTick] = useState<number>(0);
   const [layerReloadTick, setLayerReloadTick] = useState<number>(0);
+  const [resetViewTick, setResetViewTick] = useState<number>(0);
 
   // Load initial metadata and geometries
   useEffect(() => {
@@ -164,86 +188,160 @@ export const ForestViewerPage: React.FC = () => {
       params.set('yearA', compareYearA.toString());
       params.set('yearB', compareYearB.toString());
     }
+    if (isChangeHighlightActive && activeIndicator === 'land_cover') {
+      params.set('changes', '1');
+    }
     if (isStatsExpanded) {
       params.set('stats', 'expanded');
     }
     setSearchParams(params, { replace: true });
-  }, [selectedCode, selectedYear, activeIndicator, isCompareMode, compareYearA, compareYearB, isStatsExpanded, setSearchParams]);
+  }, [
+    selectedCode,
+    selectedYear,
+    activeIndicator,
+    isCompareMode,
+    compareYearA,
+    compareYearB,
+    isChangeHighlightActive,
+    isStatsExpanded,
+    setSearchParams,
+  ]);
 
-  // Load stats when region changes or user retries
+  // Load stats when region changes or user retries (with AbortController to avoid stale flashes)
   useEffect(() => {
+    if (!selectedCode) return;
+    const controller = new AbortController();
     let isMounted = true;
+
     async function loadStats() {
-      if (!selectedCode) return;
+      setIsLoadingStats(true);
       try {
         const [annual, loss] = await Promise.all([
-          fetchAnnualStats(selectedCode, MIN_MVP_YEAR, MAX_MVP_YEAR),
-          fetchLossStats(selectedCode, MIN_MVP_YEAR, MAX_MVP_YEAR),
+          fetchAnnualStats(selectedCode, MIN_MVP_YEAR, MAX_MVP_YEAR, controller.signal),
+          fetchLossStats(selectedCode, MIN_MVP_YEAR, MAX_MVP_YEAR, controller.signal),
         ]);
         if (isMounted) {
           setAnnualStats(annual);
           setLossStats(loss);
         }
       } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
         console.warn('Error loading stats', err);
+      } finally {
+        if (isMounted) setIsLoadingStats(false);
       }
     }
 
     loadStats();
     return () => {
       isMounted = false;
+      controller.abort();
     };
   }, [selectedCode, statsReloadTick]);
 
   // Load transition matrix for selected region and year pair (HU-VIS-12)
   useEffect(() => {
+    const controller = new AbortController();
     let isMounted = true;
     async function loadTransitions() {
       if (!selectedCode || compareYearA >= compareYearB) {
         setTransitionStats(null);
         return;
       }
-      const trans = await fetchTransitionStats(selectedCode, compareYearA, compareYearB);
-      if (isMounted) setTransitionStats(trans);
+      try {
+        const trans = await fetchTransitionStats(selectedCode, compareYearA, compareYearB, controller.signal);
+        if (isMounted) setTransitionStats(trans);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        console.warn('Error loading transitions', err);
+      }
     }
     loadTransitions();
     return () => {
       isMounted = false;
+      controller.abort();
     };
   }, [selectedCode, compareYearA, compareYearB, statsReloadTick]);
 
-  // Prefetch municipal change choropleth for current comparison pair so toggle is instantaneous (HU-VIS-11)
+  // Prefetch municipal change choropleth + pixel-level transition raster layer (HU-VIS-11)
   useEffect(() => {
+    const controller = new AbortController();
     let isMounted = true;
     async function loadMunicipalChanges() {
       const fromYr = Math.min(compareYearA, compareYearB);
       const toYr = Math.max(compareYearA, compareYearB);
-      if (fromYr >= toYr) return;
-      const changes = await fetchMunicipalChanges(fromYr, toYr);
-      if (isMounted) setMunicipalChanges(changes);
+      if (fromYr >= toYr) {
+        setMunicipalChanges(null);
+        setTransitionRasterLayer(null);
+        return;
+      }
+      try {
+        const changes = await fetchMunicipalChanges(fromYr, toYr, controller.signal);
+        if (isMounted) setMunicipalChanges(changes);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+      }
     }
     loadMunicipalChanges();
     return () => {
       isMounted = false;
+      controller.abort();
     };
   }, [compareYearA, compareYearB, statsReloadTick]);
 
-  // Load active raster layer when year or indicator changes or user retries
+  // Load pixel-level MapBiomas transitions raster when change highlight is active (HU-VIS-11)
   useEffect(() => {
+    const fromYr = Math.min(compareYearA, compareYearB);
+    const toYr = Math.max(compareYearA, compareYearB);
+    if (!isChangeHighlightActive || activeIndicator !== 'land_cover' || fromYr >= toYr) {
+      setTransitionRasterLayer(null);
+      return;
+    }
+    const controller = new AbortController();
+    let isMounted = true;
+    async function loadTransitionRaster() {
+      try {
+        const layers = await fetchLayers(toYr, {
+          indicator: 'transitions',
+          pairYear: fromYr,
+          signal: controller.signal,
+        });
+        if (!isMounted) return;
+        const matched = layers.find((l) => l.indicator === 'transitions' || l.indicator === 'transition') || null;
+        setTransitionRasterLayer(matched);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        if (isMounted) setTransitionRasterLayer(null);
+      }
+    }
+    loadTransitionRaster();
+    return () => {
+      isMounted = false;
+      controller.abort();
+    };
+  }, [isChangeHighlightActive, activeIndicator, compareYearA, compareYearB, layerReloadTick]);
+
+  // Load active raster layer when year or indicator changes or user retries (strict RN-05 isolation)
+  useEffect(() => {
+    const controller = new AbortController();
     let isMounted = true;
     async function loadLayer() {
       try {
         setLayerError(null);
-        const layers = await fetchLayers(selectedYear);
+        const layers = await fetchLayers(selectedYear, {
+          indicator: activeIndicator,
+          signal: controller.signal,
+        });
         if (!isMounted) return;
-        if (!layers || layers.length === 0) {
+        const matched = layers.find((l) => l.indicator === activeIndicator) || null;
+        if (!matched) {
           setActiveRasterLayer(null);
-          setLayerError('No se pudo obtener la especificación de capas satelitales.');
+          setLayerError('No se pudo obtener la especificación de la capa satelital solicitada.');
           return;
         }
-        const matched = layers.find((l) => l.indicator === activeIndicator) || layers[0] || null;
         setActiveRasterLayer(matched);
       } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
         if (isMounted) {
           setActiveRasterLayer(null);
           setLayerError('Fallo de conexión al cargar la capa satelital.');
@@ -254,39 +352,66 @@ export const ForestViewerPage: React.FC = () => {
     loadLayer();
     return () => {
       isMounted = false;
+      controller.abort();
     };
   }, [selectedYear, activeIndicator, layerReloadTick]);
 
-  // Load synchronized Year A and Year B raster layers when compare mode is active (HU-VIS-10)
+  // Load synchronized Year A and Year B raster layers when compare mode is active (HU-VIS-10 / HU-VIS-19)
   useEffect(() => {
+    if (!isCompareMode) {
+      setCompareRasterLayerA(null);
+      setCompareRasterLayerB(null);
+      setCompareLayerError(null);
+      return;
+    }
+    const controller = new AbortController();
     let isMounted = true;
     async function loadCompareLayers() {
-      if (!isCompareMode) {
-        setCompareRasterLayerA(null);
-        setCompareRasterLayerB(null);
-        return;
-      }
-      try {
-        const [layersA, layersB] = await Promise.all([
-          fetchLayers(compareYearA),
-          fetchLayers(compareYearB),
-        ]);
-        if (!isMounted) return;
-        const matchedA = layersA.find((l) => l.indicator === activeIndicator) || layersA[0] || null;
-        const matchedB = layersB.find((l) => l.indicator === activeIndicator) || layersB[0] || null;
-        setCompareRasterLayerA(matchedA);
-        setCompareRasterLayerB(matchedB);
-      } catch (err) {
-        if (isMounted) {
-          setCompareRasterLayerA(null);
-          setCompareRasterLayerB(null);
-        }
-        console.warn('Error loading compare layers', err);
+      setCompareLayerError(null);
+      const [resA, resB] = await Promise.allSettled([
+        fetchLayers(compareYearA, { indicator: activeIndicator, signal: controller.signal }),
+        fetchLayers(compareYearB, { indicator: activeIndicator, signal: controller.signal }),
+      ]);
+      if (!isMounted) return;
+
+      const matchedA =
+        resA.status === 'fulfilled'
+          ? resA.value.find((l) => l.indicator === activeIndicator) || null
+          : {
+              id: `${activeIndicator}_${compareYearA}`,
+              indicator: activeIndicator,
+              name: `${activeIndicator} ${compareYearA}`,
+              year: compareYearA,
+              tile_strategy: 'xyz',
+              tile_url_template: null,
+              status: 'unavailable' as const,
+              legend: [],
+            };
+      const matchedB =
+        resB.status === 'fulfilled'
+          ? resB.value.find((l) => l.indicator === activeIndicator) || null
+          : {
+              id: `${activeIndicator}_${compareYearB}`,
+              indicator: activeIndicator,
+              name: `${activeIndicator} ${compareYearB}`,
+              year: compareYearB,
+              tile_strategy: 'xyz',
+              tile_url_template: null,
+              status: 'unavailable' as const,
+              legend: [],
+            };
+
+      setCompareRasterLayerA(matchedA);
+      setCompareRasterLayerB(matchedB);
+
+      if (resA.status === 'rejected' || resB.status === 'rejected') {
+        setCompareLayerError('No fue posible cargar una o ambas capas del modo comparativo.');
       }
     }
     loadCompareLayers();
     return () => {
       isMounted = false;
+      controller.abort();
     };
   }, [isCompareMode, compareYearA, compareYearB, activeIndicator, layerReloadTick]);
 
@@ -309,7 +434,21 @@ export const ForestViewerPage: React.FC = () => {
     setIsSidebarMobileOpen(false);
   }, []);
 
+  const handleResetStateView = useCallback(() => {
+    setSelectedCode('15');
+    setResetViewTick((prev) => prev + 1);
+    setIsSidebarMobileOpen(false);
+  }, []);
+
+  const handleChangeIndicator = useCallback((ind: 'land_cover' | 'tree_cover_loss') => {
+    setActiveIndicator(ind);
+    if (ind === 'tree_cover_loss') {
+      setIsChangeHighlightActive(false);
+    }
+  }, []);
+
   const isHansenReady = lossStats?.data_status === 'ready';
+  const isHansenUnavailable = lossStats?.data_status === 'unavailable';
 
   return (
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-[#F4F1EA] text-[#1B2A24] font-['Plus_Jakarta_Sans',sans-serif]">
@@ -319,7 +458,7 @@ export const ForestViewerPage: React.FC = () => {
         onOpenMetadataModal={() => setIsMetadataModalOpen(true)}
         selectedMuniName={selectedMunicipality?.name || 'Estado de México'}
         selectedMuniCode={selectedMunicipality?.inegi_code || selectedCode}
-        onResetStateView={() => handleSelectMunicipality('15')}
+        onResetStateView={handleResetStateView}
       />
       {isLoadingData && (
         <div className="h-1 w-full bg-[#D9D1B8] overflow-hidden">
@@ -357,8 +496,9 @@ export const ForestViewerPage: React.FC = () => {
           selectedCode={selectedCode}
           onSelectMunicipality={handleSelectMunicipality}
           activeIndicator={activeIndicator}
-          onChangeIndicator={setActiveIndicator}
+          onChangeIndicator={handleChangeIndicator}
           isHansenReady={isHansenReady}
+          isHansenUnavailable={isHansenUnavailable}
           selectedYear={selectedYear}
           onChangeYear={setSelectedYear}
           isCompareMode={isCompareMode}
@@ -391,11 +531,13 @@ export const ForestViewerPage: React.FC = () => {
               activeRasterLayer={activeRasterLayer}
               compareRasterLayerA={compareRasterLayerA}
               compareRasterLayerB={compareRasterLayerB}
-              isChangeHighlightActive={isChangeHighlightActive}
+              transitionRasterLayer={transitionRasterLayer}
+              isChangeHighlightActive={isChangeHighlightActive && activeIndicator === 'land_cover'}
               municipalChanges={municipalChanges}
               legendClasses={metadata?.legend_classes || []}
-              layerError={layerError}
+              layerError={isCompareMode ? compareLayerError : layerError}
               onRetryLayer={() => setLayerReloadTick((prev) => prev + 1)}
+              resetViewTick={resetViewTick}
               isCompareMode={isCompareMode}
               compareYearA={compareYearA}
               compareYearB={compareYearB}
@@ -411,6 +553,7 @@ export const ForestViewerPage: React.FC = () => {
             lossStats={lossStats}
             transitionStats={transitionStats}
             legendClasses={metadata?.legend_classes || []}
+            isLoadingStats={isLoadingStats}
             isCompareMode={isCompareMode}
             compareYearA={compareYearA}
             compareYearB={compareYearB}
@@ -424,7 +567,7 @@ export const ForestViewerPage: React.FC = () => {
             onOpenMetadataModal={() => setIsMetadataModalOpen(true)}
             onChangeYear={setSelectedYear}
             onSelectMunicipality={handleSelectMunicipality}
-            onSwitchToLandCover={() => setActiveIndicator('land_cover')}
+            onSwitchToLandCover={() => handleChangeIndicator('land_cover')}
           />
         </main>
       </div>

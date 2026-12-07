@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { X, Database, BookOpen, Layers, Globe, ShieldCheck, ExternalLink } from 'lucide-react';
 import type { ForestMetadata } from '../types/forest';
 
@@ -9,6 +9,15 @@ interface SourceMetadataModalProps {
 }
 
 export const SourceMetadataModal: React.FC<SourceMetadataModalProps> = ({ isOpen, onClose, metadata }) => {
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const mapbiomas = metadata?.sources?.mapbiomas_mexico;
@@ -20,8 +29,18 @@ export const SourceMetadataModal: React.FC<SourceMetadataModalProps> = ({ isOpen
   const fullRange = mapbiomas ? `${mapbiomas.first_year}–${mapbiomas.last_year}` : '1985–2025';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1B2A24]/60 backdrop-blur-sm animate-fadeIn font-['Plus_Jakarta_Sans',sans-serif]">
-      <div className="relative w-full max-w-3xl max-h-[90vh] bg-[#F4F1EA] border border-[#6B8B78]/25 rounded-[32px] shadow-[0_20px_50px_rgba(27,42,36,0.25)] flex flex-col overflow-hidden text-[#1B2A24]">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1B2A24]/60 backdrop-blur-sm animate-fadeIn font-['Plus_Jakarta_Sans',sans-serif]"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="source-metadata-modal-title"
+        className="relative w-full max-w-3xl max-h-[90vh] bg-[#F4F1EA] border border-[#6B8B78]/25 rounded-[32px] shadow-[0_20px_50px_rgba(27,42,36,0.25)] flex flex-col overflow-hidden text-[#1B2A24]"
+      >
         {/* Modal Header */}
         <div className="p-5 sm:p-6 border-b border-[#6B8B78]/20 flex items-center justify-between bg-[#EAE4D3]">
           <div className="flex items-center gap-3.5">
@@ -29,7 +48,10 @@ export const SourceMetadataModal: React.FC<SourceMetadataModalProps> = ({ isOpen
               <BookOpen className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="font-['Outfit',sans-serif] text-lg font-semibold text-[#1B2A24]">
+              <h2
+                id="source-metadata-modal-title"
+                className="font-['Outfit',sans-serif] text-lg font-semibold text-[#1B2A24]"
+              >
                 Fuentes Científicas, Metodología y Licencias
               </h2>
               <p className="text-xs text-[#6B8B78]">
@@ -109,7 +131,7 @@ export const SourceMetadataModal: React.FC<SourceMetadataModalProps> = ({ isOpen
                 'La agrupación Cobertura Forestal Aprobada suma cuatro categorías oficiales: Bosque templado (88), Selva seca (89), Bosque húmedo tropical (3) y Plantación forestal (9).'}
             </p>
             <p className="text-[#1B2A24] leading-relaxed text-xs bg-[#F4F1EA] p-3 rounded-xl">
-              <strong>Distinción científica obligatoria:</strong> Las clases 88, 89 y 3 constituyen bosque nativo (<code>is_native_forest = true</code>), mientras que la clase 9 corresponde a plantaciones forestales comerciales o inducidas (<code>is_native_forest = false</code>). Asimismo, la clase 27 (<em>No observado</em>) reporta de manera transparente las hectáreas con persistencia de nubes o sombras sin asumirlas como pérdida o ganancia forestal.
+              <strong>Distinción científica obligatoria:</strong> Las clases 88, 89 y 3 corresponden a bosque nativo natural, mientras que la clase 9 corresponde a plantaciones forestales comerciales o inducidas (no nativas) y se desglosa por separado. Asimismo, la clase 27 (<em>No observado</em>) reporta de manera transparente las hectáreas con persistencia de nubes o sombras sin asumirlas como pérdida o ganancia forestal.
             </p>
           </div>
 

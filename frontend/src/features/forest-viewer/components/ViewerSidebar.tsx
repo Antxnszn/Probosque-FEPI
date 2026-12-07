@@ -21,6 +21,7 @@ interface ViewerSidebarProps {
   activeIndicator: 'land_cover' | 'tree_cover_loss';
   onChangeIndicator: (ind: 'land_cover' | 'tree_cover_loss') => void;
   isHansenReady?: boolean;
+  isHansenUnavailable?: boolean;
   selectedYear: number;
   onChangeYear: (year: number) => void;
   isCompareMode: boolean;
@@ -38,6 +39,14 @@ interface ViewerSidebarProps {
   onCloseMobile: () => void;
 }
 
+function normalizeSearchText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
 export const ViewerSidebar: React.FC<ViewerSidebarProps> = ({
   municipalities,
   selectedCode,
@@ -45,6 +54,7 @@ export const ViewerSidebar: React.FC<ViewerSidebarProps> = ({
   activeIndicator,
   onChangeIndicator,
   isHansenReady = false,
+  isHansenUnavailable = false,
   selectedYear,
   onChangeYear,
   isCompareMode,
@@ -63,48 +73,69 @@ export const ViewerSidebar: React.FC<ViewerSidebarProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Filter municipalities by search
+  // Accent-insensitive filter for municipalities (HU-VIS-04)
   const filteredMunicipalities = useMemo(() => {
-    if (!searchQuery.trim()) return municipalities;
-    const q = searchQuery.toLowerCase().trim();
+    const q = normalizeSearchText(searchQuery);
+    if (!q) return municipalities;
     return municipalities.filter(
-      (m) => m.name.toLowerCase().includes(q) || m.inegi_code.includes(q) || m.cve_mun.includes(q)
+      (m) =>
+        normalizeSearchText(m.name).includes(q) ||
+        m.inegi_code.includes(q) ||
+        m.cve_mun.includes(q)
     );
   }, [municipalities, searchQuery]);
 
   const years = metadata?.years_available || Array.from({ length: 16 }, (_, i) => 2010 + i);
 
-  // Compute class deltas between compareYearA and compareYearB (Mockup Pantalla 4 / HU-VIS-10)
+  // Compute class deltas between compareYearA and compareYearB strictly for MapBiomas land_cover (RN-05 / HU-VIS-10)
   const detectedContrasts = useMemo(() => {
-    if (!isCompareMode || annualStats?.data_status !== 'ready') return [];
+    if (!isCompareMode || activeIndicator !== 'land_cover' || annualStats?.data_status !== 'ready') return [];
     const seriesA = annualStats.series.find((s) => s.year === compareYearA);
     const seriesB = annualStats.series.find((s) => s.year === compareYearB);
     if (!seriesA || !seriesB) return [];
 
-    const mapA = new Map<number, number>();
+    const merged = new Map<
+      number,
+      { code: number; name_es: string; hex_color: string; valA: number; valB: number }
+    >();
     for (const c of seriesA.classes) {
-      if (c.area_ha !== null && c.area_ha !== undefined) {
-        mapA.set(c.code, c.area_ha);
-      }
+      if (c.code === 27) continue;
+      merged.set(c.code, {
+        code: c.code,
+        name_es: c.name_es,
+        hex_color: c.hex_color,
+        valA: c.area_ha ?? 0,
+        valB: 0,
+      });
     }
-
-    const deltas = seriesB.classes
-      .filter((c) => c.code !== 27)
-      .map((c) => {
-        const valA = mapA.get(c.code) ?? 0;
-        const valB = c.area_ha ?? 0;
-        return {
+    for (const c of seriesB.classes) {
+      if (c.code === 27) continue;
+      const existing = merged.get(c.code);
+      if (existing) {
+        existing.valB = c.area_ha ?? 0;
+      } else {
+        merged.set(c.code, {
           code: c.code,
           name_es: c.name_es,
           hex_color: c.hex_color,
-          deltaHa: valB - valA,
-        };
-      })
+          valA: 0,
+          valB: c.area_ha ?? 0,
+        });
+      }
+    }
+
+    const deltas = Array.from(merged.values())
+      .map((item) => ({
+        code: item.code,
+        name_es: item.name_es,
+        hex_color: item.hex_color,
+        deltaHa: item.valB - item.valA,
+      }))
       .filter((d) => Math.abs(d.deltaHa) >= 0.5)
       .sort((a, b) => Math.abs(b.deltaHa) - Math.abs(a.deltaHa));
 
     return deltas.slice(0, 4);
-  }, [isCompareMode, annualStats, compareYearA, compareYearB]);
+  }, [isCompareMode, activeIndicator, annualStats, compareYearA, compareYearB]);
 
   return (
     <aside
@@ -204,7 +235,6 @@ export const ViewerSidebar: React.FC<ViewerSidebarProps> = ({
 
             {filteredMunicipalities.map((m) => {
               const isSelected = selectedCode === m.inegi_code;
-              const isValle = m.inegi_code === '15110';
               return (
                 <button
                   key={m.inegi_code}
@@ -212,19 +242,12 @@ export const ViewerSidebar: React.FC<ViewerSidebarProps> = ({
                   className={`w-full text-left px-3 py-2.5 rounded-xl text-xs flex items-center justify-between transition-colors ${
                     isSelected
                       ? 'bg-[#355044] text-[#F4F1EA] font-semibold shadow-sm'
-                      : isValle
-                      ? 'bg-[#B9C8B2]/50 text-[#1B2A24] hover:bg-[#B9C8B2]/70 font-medium'
                       : 'text-[#1B2A24] hover:bg-[#D9D1B8]'
                   }`}
                 >
                   <div className="truncate pr-2">
                     <div className="flex items-center gap-1.5">
                       <span className="block truncate font-medium">{m.name}</span>
-                      {isValle && (
-                        <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${isSelected ? 'bg-[#D9D1B8] text-[#1B2A24]' : 'bg-[#355044] text-white'}`}>
-                          Verificado
-                        </span>
-                      )}
                     </div>
                     <span className={`text-[10px] tabular-nums ${isSelected ? 'text-[#B9C8B2]' : 'text-[#6B8B78]'}`}>
                       Clave {m.inegi_code} · {m.area_ha.toLocaleString('es-MX')} ha
@@ -292,7 +315,11 @@ export const ViewerSidebar: React.FC<ViewerSidebarProps> = ({
                       : 'bg-[#F9DFD5] text-[#E0643A]'
                   }`}
                 >
-                  {isHansenReady ? 'Hansen v1.13' : 'Hansen v1.13 · Cola ETL'}
+                  {isHansenReady
+                    ? 'Hansen v1.13'
+                    : isHansenUnavailable
+                    ? 'No disponible'
+                    : 'Hansen v1.13 · Pendiente'}
                 </span>
               </div>
               <p className={`text-xs leading-relaxed ${activeIndicator === 'tree_cover_loss' ? 'text-white/90' : 'text-[#6B8B78]'}`}>
@@ -303,14 +330,14 @@ export const ViewerSidebar: React.FC<ViewerSidebarProps> = ({
         </section>
 
         {/* 3. Selector Temporal (2010–2025) */}
-        <section className="space-y-3">
+        <section className={`space-y-3 ${isCompareMode ? 'opacity-70' : ''}`}>
           <div className="flex items-center justify-between">
             <label className="text-xs font-semibold text-[#1B2A24] flex items-center gap-2">
               <Calendar className="w-3.5 h-3.5 text-[#355044]" />
               <span>Año histórico (2010–2025)</span>
             </label>
             <span className="font-['Outfit',sans-serif] text-xs font-semibold text-white bg-[#E0643A] px-2.5 py-0.5 rounded-full tabular-nums">
-              {selectedYear}
+              {isCompareMode ? `${compareYearA} vs ${compareYearB}` : selectedYear}
             </span>
           </div>
 
@@ -319,9 +346,10 @@ export const ViewerSidebar: React.FC<ViewerSidebarProps> = ({
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
+                disabled={isCompareMode}
                 onClick={() => onChangeYear(2010)}
-                className={`py-2 px-3 rounded-full text-xs font-semibold transition-all text-center ${
-                  selectedYear === 2010
+                className={`py-2 px-3 rounded-full text-xs font-semibold transition-all text-center disabled:cursor-not-allowed ${
+                  !isCompareMode && selectedYear === 2010
                     ? 'bg-[#355044] text-white shadow-sm'
                     : 'bg-[#D9D1B8] text-[#1B2A24] hover:bg-[#B9C8B2]'
                 }`}
@@ -330,9 +358,10 @@ export const ViewerSidebar: React.FC<ViewerSidebarProps> = ({
               </button>
               <button
                 type="button"
+                disabled={isCompareMode}
                 onClick={() => onChangeYear(2025)}
-                className={`py-2 px-3 rounded-full text-xs font-semibold transition-all text-center ${
-                  selectedYear === 2025
+                className={`py-2 px-3 rounded-full text-xs font-semibold transition-all text-center disabled:cursor-not-allowed ${
+                  !isCompareMode && selectedYear === 2025
                     ? 'bg-[#355044] text-white shadow-sm'
                     : 'bg-[#D9D1B8] text-[#1B2A24] hover:bg-[#B9C8B2]'
                 }`}
@@ -344,13 +373,14 @@ export const ViewerSidebar: React.FC<ViewerSidebarProps> = ({
             {/* 4x4 Interactive Year Matrix (2010–2025) */}
             <div className="grid grid-cols-4 gap-1.5 rounded-2xl bg-[#D9D1B8]/50 p-2 border border-[#6B8B78]/15">
               {years.map((y) => {
-                const isActive = selectedYear === y;
+                const isActive = !isCompareMode && selectedYear === y;
                 return (
                   <button
                     key={y}
                     type="button"
+                    disabled={isCompareMode}
                     onClick={() => onChangeYear(y)}
-                    className={`py-1.5 rounded-xl text-xs font-semibold tabular-nums transition-all ${
+                    className={`py-1.5 rounded-xl text-xs font-semibold tabular-nums transition-all disabled:cursor-not-allowed ${
                       isActive
                         ? 'bg-[#355044] text-[#F4F1EA] shadow-sm'
                         : 'text-[#1B2A24] hover:bg-[#D9D1B8]'
@@ -362,7 +392,9 @@ export const ViewerSidebar: React.FC<ViewerSidebarProps> = ({
               })}
             </div>
             <p className="text-[11px] text-[#6B8B78] leading-snug">
-              Cortes anuales oficiales validados (30 m). Periodo exclusivo 2010 a 2025.
+              {isCompareMode
+                ? 'Modo Comparativo activo: selecciona Año A y Año B en el bloque inferior o desactiva el comparador.'
+                : 'Cortes anuales oficiales validados (30 m). Periodo exclusivo 2010 a 2025.'}
             </p>
           </div>
         </section>
@@ -387,12 +419,12 @@ export const ViewerSidebar: React.FC<ViewerSidebarProps> = ({
             </button>
           </div>
 
-          {onToggleChangeHighlight && (
+          {onToggleChangeHighlight && activeIndicator === 'land_cover' && (
             <div className="flex items-center justify-between pt-2 border-t border-[#6B8B78]/15">
               <div className="pr-2">
                 <span className="text-xs font-medium text-[#1B2A24] block">Resaltar zonas de cambio</span>
                 <span className="text-[10px] text-[#6B8B78]">
-                   Clasifica cambio neto municipal ({Math.min(compareYearA, compareYearB)}→{Math.max(compareYearA, compareYearB)})
+                  Transiciones MapBiomas ({Math.min(compareYearA, compareYearB)}→{Math.max(compareYearA, compareYearB)})
                 </span>
               </div>
               <button
@@ -441,6 +473,23 @@ export const ViewerSidebar: React.FC<ViewerSidebarProps> = ({
                   </select>
                 </div>
               </div>
+              {compareYearA >= compareYearB && (
+                <div className="rounded-xl bg-[#F9DFD5]/80 border border-[#E0643A]/30 px-2.5 py-2 text-[11px] text-[#1B2A24] flex items-center justify-between gap-2">
+                  <span>El Año A debe ser anterior al Año B.</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextA = compareYearA === compareYearB ? 2010 : Math.min(compareYearA, compareYearB);
+                      const nextB = compareYearA === compareYearB ? 2025 : Math.max(compareYearA, compareYearB);
+                      onChangeCompareYearA(nextA);
+                      onChangeCompareYearB(nextB);
+                    }}
+                    className="text-[#E0643A] font-semibold hover:underline shrink-0"
+                  >
+                    Corregir
+                  </button>
+                </div>
+              )}
               <p className="text-[11px] text-[#6B8B78] leading-relaxed">
                 Desliza la manija central sobre el mapa para contrastar la cobertura de {compareYearA} y {compareYearB} a idéntica escala.
               </p>

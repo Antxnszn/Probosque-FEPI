@@ -66,6 +66,7 @@ export const ViewerHeader: React.FC<ViewerHeaderProps> = ({
 
         <button
           onClick={onOpenMetadataModal}
+          aria-label="Metodología y Fuentes"
           className="flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#D9D1B8] hover:bg-[#B9C8B2] text-xs font-medium text-[#1B2A24] shadow-[4px_6px_12px_rgba(27,42,36,0.06),-2px_-2px_6px_rgba(255,255,255,0.7),inset_1px_1px_3px_rgba(255,255,255,0.6)] transition-all"
         >
           <BookOpen className="w-3.5 h-3.5 text-[#355044]" />

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, AlertCircle, Clock, ArrowLeftRight } from 'lucide-react';
+import { ArrowRight, AlertCircle, AlertTriangle, Clock, ArrowLeftRight, RefreshCw } from 'lucide-react';
 import type { TransitionStatsResponse, AnnualStatsSeries } from '../types/forest';
 
 interface ForestTransitionMatrixProps {
@@ -8,7 +8,10 @@ interface ForestTransitionMatrixProps {
   yearFrom: number;
   yearTo: number;
   onChangeYears?: (from: number, to: number) => void;
+  onRetry?: () => void;
 }
+
+const MVP_YEARS = Array.from({ length: 16 }, (_, i) => 2010 + i);
 
 export const ForestTransitionMatrix: React.FC<ForestTransitionMatrixProps> = ({
   transitionStats,
@@ -16,6 +19,7 @@ export const ForestTransitionMatrix: React.FC<ForestTransitionMatrixProps> = ({
   yearFrom,
   yearTo,
   onChangeYears,
+  onRetry,
 }) => {
   const [showPersistence, setShowPersistence] = useState<boolean>(false);
 
@@ -28,37 +32,87 @@ export const ForestTransitionMatrix: React.FC<ForestTransitionMatrixProps> = ({
 
   // Class-level net balance summary derived from ingested annual series when pixel cross-tab is pending
   const classNetBalances = useMemo(() => {
-    if (isInvalidOrder || annualStatsSeries.length === 0) return [];
+    if (isInvalidOrder || annualStatsSeries.length === 0) return { balances: [], nodataMax: 0 };
     const sFrom = annualStatsSeries.find((s) => s.year === yearFrom);
     const sTo = annualStatsSeries.find((s) => s.year === yearTo);
-    if (!sFrom || !sTo) return [];
+    if (!sFrom || !sTo) return { balances: [], nodataMax: 0 };
 
-    const fromMap = new Map<number, number>();
     let nodataMax = Math.max(sFrom.nodata_area_ha ?? 0, sTo.nodata_area_ha ?? 0);
+    const merged = new Map<
+      number,
+      { code: number; name_es: string; hex_color: string; areaFrom: number; areaTo: number }
+    >();
+
     for (const c of sFrom.classes) {
-      if (c.code === 27) nodataMax = Math.max(nodataMax, c.area_ha ?? 0);
-      else if (c.area_ha !== null && c.area_ha !== undefined) fromMap.set(c.code, c.area_ha);
+      if (c.code === 27) {
+        nodataMax = Math.max(nodataMax, c.area_ha ?? 0);
+        continue;
+      }
+      merged.set(c.code, {
+        code: c.code,
+        name_es: c.name_es,
+        hex_color: c.hex_color,
+        areaFrom: c.area_ha ?? 0,
+        areaTo: 0,
+      });
     }
 
-    const balances = sTo.classes
-      .filter((c) => c.code !== 27)
-      .map((c) => {
-        const aFrom = fromMap.get(c.code) ?? 0;
-        const aTo = c.area_ha ?? 0;
-        return {
+    for (const c of sTo.classes) {
+      if (c.code === 27) {
+        nodataMax = Math.max(nodataMax, c.area_ha ?? 0);
+        continue;
+      }
+      const existing = merged.get(c.code);
+      if (existing) {
+        existing.areaTo = c.area_ha ?? 0;
+      } else {
+        merged.set(c.code, {
           code: c.code,
           name_es: c.name_es,
           hex_color: c.hex_color,
-          areaFrom: aFrom,
-          areaTo: aTo,
-          delta: aTo - aFrom,
-        };
-      })
+          areaFrom: 0,
+          areaTo: c.area_ha ?? 0,
+        });
+      }
+    }
+
+    const balances = Array.from(merged.values())
+      .map((item) => ({ ...item, delta: item.areaTo - item.areaFrom }))
       .filter((b) => b.areaFrom > 0 || b.areaTo > 0)
       .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
 
     return { balances, nodataMax };
   }, [annualStatsSeries, yearFrom, yearTo, isInvalidOrder]);
+
+  const yearSelectors = onChangeYears ? (
+    <div className="flex items-center gap-1.5 text-xs">
+      <select
+        aria-label="Año origen para transiciones"
+        value={yearFrom}
+        onChange={(e) => onChangeYears(Number(e.target.value), yearTo)}
+        className="bg-[#EAE4D3] border border-[#6B8B78]/25 rounded-lg px-2 py-1 text-xs font-semibold text-[#1B2A24]"
+      >
+        {MVP_YEARS.map((y) => (
+          <option key={y} value={y}>
+            {y}
+          </option>
+        ))}
+      </select>
+      <ArrowRight className="w-3.5 h-3.5 text-[#6B8B78]" />
+      <select
+        aria-label="Año destino para transiciones"
+        value={yearTo}
+        onChange={(e) => onChangeYears(yearFrom, Number(e.target.value))}
+        className="bg-[#EAE4D3] border border-[#6B8B78]/25 rounded-lg px-2 py-1 text-xs font-semibold text-[#1B2A24]"
+      >
+        {MVP_YEARS.map((y) => (
+          <option key={y} value={y}>
+            {y}
+          </option>
+        ))}
+      </select>
+    </div>
+  ) : null;
 
   if (isInvalidOrder) {
     return (
@@ -75,11 +129,44 @@ export const ForestTransitionMatrix: React.FC<ForestTransitionMatrixProps> = ({
         {onChangeYears && (
           <button
             type="button"
-            onClick={() => onChangeYears(Math.min(yearFrom, yearTo === yearFrom ? 2010 : yearTo), Math.max(yearFrom, yearTo === yearFrom ? 2025 : yearTo))}
+            onClick={() =>
+              onChangeYears(
+                yearFrom === yearTo ? 2010 : Math.min(yearFrom, yearTo),
+                yearFrom === yearTo ? 2025 : Math.max(yearFrom, yearTo)
+              )
+            }
             className="px-4 py-2 rounded-full bg-[#355044] text-white font-semibold flex items-center gap-1.5 shrink-0"
           >
             <ArrowLeftRight className="w-3.5 h-3.5" />
             <span>Corregir orden de años</span>
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  if (transitionStats?.data_status === 'unavailable') {
+    return (
+      <div className="rounded-2xl bg-[#F9DFD5]/80 border border-[#E0643A]/30 p-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+        <div className="flex items-center gap-3">
+          <AlertTriangle className="w-5 h-5 text-[#E0643A] shrink-0" />
+          <div>
+            <h4 className="font-semibold text-[#1B2A24]">
+              Servicio de matriz de transiciones no disponible temporalmente
+            </h4>
+            <p className="text-[#6B8B78]">
+              No fue posible consultar la matriz de cambios ({yearFrom} → {yearTo}) por una falla temporal del servidor o de conexión.
+            </p>
+          </div>
+        </div>
+        {onRetry && (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="px-4 py-2 rounded-full bg-[#E0643A] hover:bg-[#c9532b] text-white font-semibold flex items-center gap-1.5 shrink-0"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Reintentar consulta</span>
           </button>
         )}
       </div>
@@ -105,15 +192,18 @@ export const ForestTransitionMatrix: React.FC<ForestTransitionMatrixProps> = ({
             </span>
           </div>
 
-          <label className="inline-flex items-center gap-2 text-xs text-[#355044] font-medium cursor-pointer">
-            <input
-              type="checkbox"
-              checked={showPersistence}
-              onChange={(e) => setShowPersistence(e.target.checked)}
-              className="rounded accent-[#355044]"
-            />
-            <span>Incluir permanencia sin cambio ({unchangedHa.toLocaleString('es-MX', { maximumFractionDigits: 0 })} ha)</span>
-          </label>
+          <div className="flex items-center gap-3 flex-wrap">
+            {yearSelectors}
+            <label className="inline-flex items-center gap-2 text-xs text-[#355044] font-medium cursor-pointer">
+              <input
+                type="checkbox"
+                checked={showPersistence}
+                onChange={(e) => setShowPersistence(e.target.checked)}
+                className="rounded accent-[#355044]"
+              />
+              <span>Incluir permanencia ({unchangedHa.toLocaleString('es-MX', { maximumFractionDigits: 0 })} ha)</span>
+            </label>
+          </div>
         </div>
 
         <div className="grid grid-cols-3 gap-2.5 rounded-xl bg-[#EAE4D3] p-2.5 text-xs">
@@ -178,20 +268,27 @@ export const ForestTransitionMatrix: React.FC<ForestTransitionMatrixProps> = ({
   }
 
   // Honest pending_ingest state for pixel cross-tabulation + transparent net balance table from annual series
-  const hasBalances = !Array.isArray(classNetBalances) && classNetBalances.balances.length > 0;
+  const hasBalances = classNetBalances.balances.length > 0;
 
   return (
     <div className="rounded-2xl bg-[#F4F1EA] p-4 space-y-3 shadow-inner animate-fadeIn">
-      <div className="flex items-start gap-2.5 rounded-xl bg-[#EAE4D3] p-3 text-xs">
-        <Clock className="w-4 h-4 text-[#E0643A] shrink-0 mt-0.5" />
-        <div>
-          <span className="font-semibold text-[#1B2A24] block">
-            Matriz píxel a píxel ({yearFrom} → {yearTo}) pendiente de ingesta cruzada
-          </span>
-          <span className="text-[#6B8B78]">
-            La tabulación cruzada píxel a píxel aún no ha sido ingerida para este par de años. A continuación se presenta el balance neto verificado por clase oficial entre {yearFrom} y {yearTo} excluyendo áreas sin observación (clase 27).
-          </span>
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 rounded-xl bg-[#EAE4D3] p-3 text-xs">
+        <div className="flex items-start gap-2.5">
+          <Clock className="w-4 h-4 text-[#E0643A] shrink-0 mt-0.5" />
+          <div>
+            <span className="font-semibold text-[#1B2A24] block">
+              Matriz píxel a píxel ({yearFrom} → {yearTo}) pendiente de ingesta cruzada
+            </span>
+            <span className="text-[#6B8B78]">
+              La tabulación cruzada píxel a píxel aún no está disponible para este par de años. Se muestra el balance neto verificado por clase oficial excluyendo áreas sin observación (clase 27:{' '}
+              <strong className="text-[#355044]">
+                {classNetBalances.nodataMax.toLocaleString('es-MX', { maximumFractionDigits: 1 })} ha
+              </strong>
+              ).
+            </span>
+          </div>
         </div>
+        {yearSelectors}
       </div>
 
       {hasBalances && (
