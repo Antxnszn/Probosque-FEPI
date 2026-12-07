@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -8,6 +8,14 @@ from app.db import Base
 
 class Cuenta(Base):
     __tablename__ = "cuenta"
+    __table_args__ = (
+        Index("ix_cuenta_correo_clase", "correo", "clase", unique=True),
+        Index(
+            "uq_cuenta_arranque", "puesto", unique=True,
+            postgresql_where=text("clase = 'personal' AND puesto = 'super_admin'"),
+            sqlite_where=text("clase = 'personal' AND puesto = 'super_admin'"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     clase: Mapped[str] = mapped_column(String(20), nullable=False)

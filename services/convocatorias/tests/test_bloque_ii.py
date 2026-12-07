@@ -1,0 +1,149 @@
+from datetime import date
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.config import settings
+from app.db import Base, sesion
+from app.main import app
+
+
+@pytest.fixture
+def entorno(tmp_path, monkeypatch):
+    engine = create_engine('sqlite://', connect_args={'check_same_thread': False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    Session = sessionmaker(bind=engine)
+
+    def prueba():
+        with Session() as db:
+            yield db
+
+    app.dependency_overrides[sesion] = prueba
+    monkeypatch.setattr(settings, 'archivos_dir', str(tmp_path))
+    with TestClient(app) as cliente:
+        yield cliente
+    app.dependency_overrides.clear()
+    engine.dispose()
+
+
+def cabeceras(puesto='', clase='personal'):
+    return {'X-Interno': settings.interno_token, 'X-Usuario-Id': '1', 'X-Clase': clase, 'X-Puesto': puesto}
+
+
+def entrada(**cambios):
+    return {'titulo': 'Convocatoria', 'texto': 'Texto', 'vigencia_inicio': '2026-01-01',
+            'vigencia_fin': '2026-01-31', 'programas': ['CC', 'PSA'], 'documentos': ['Identificación'], **cambios}
+
+
+def crear(cliente, **cambios):
+    respuesta = cliente.post('/interno/v1/convocatorias', headers=cabeceras('convocatorias'), json=entrada(**cambios))
+    assert respuesta.status_code == 200, respuesta.text
+    return respuesta.json()['id']
+
+
+def pdf(cliente, ident):
+    return cliente.post(f'/interno/v1/convocatorias/{ident}/pdf', headers=cabeceras('convocatorias'),
+                        files={'pdf': ('convocatoria.pdf', b'%PDF-1.4\n%%EOF', 'application/pdf')})
+
+
+def publicar(cliente, ident, puesto='convocatorias'):
+    return cliente.post(f'/interno/v1/convocatorias/{ident}/publicar', headers=cabeceras(puesto))
+
+
+def anexo(cliente, ident, tipo='material', programa='', nombre='Archivo', puesto='convocatorias'):
+    return cliente.post(f'/interno/v1/convocatorias/{ident}/anexos', headers=cabeceras(puesto),
+                       data={'nombre': nombre, 'tipo': tipo, 'programa': programa},
+                       files={'archivo': ('archivo.pdf', b'%PDF-1.4\n%%EOF', 'application/pdf')})
+
+
+def test_hu04_c1_y_hu05_c1_borradores_solo_convocatorias(entorno):
+    ident = crear(entorno)
+    for puesto in ('', 'super_admin', 'delegacion', 'comite'):
+        assert entorno.get('/interno/v1/convocatorias', headers=cabeceras(puesto)).json() == []
+        assert entorno.get(f'/interno/v1/convocatorias/{ident}', headers=cabeceras(puesto)).status_code == 404
+    assert entorno.get(f'/interno/v1/convocatorias/{ident}', headers=cabeceras('convocatorias')).json()['estado'] == 'borrador'
+
+
+def test_hu04_c2_c4_y_hu06_c1_consulta_completa(entorno):
+    ident = crear(entorno)
+    assert pdf(entorno, ident).status_code == 200
+    assert anexo(entorno, ident).status_code == 200
+    assert publicar(entorno, ident).status_code == 200
+    fila = entorno.get(f'/interno/v1/convocatorias/{ident}', headers=cabeceras('', '')).json()
+    assert fila['titulo'] == 'Convocatoria' and fila['texto'] == 'Texto'
+    assert {p['clave'] for p in fila['programas']} == {'CC', 'PSA'}
+    assert fila['documentos'] == ['Identificación'] and fila['tiene_pdf']
+    assert fila['anexos'][0]['nombre'] == 'Archivo'
+    assert entorno.get(f'/interno/v1/convocatorias/{ident}/pdf', headers=cabeceras('', '')).status_code == 200
+    assert entorno.get('/interno/v1/convocatorias', headers=cabeceras('', '')).json()[0]['id'] == ident
+
+
+def test_hu05_c2_c3_c4_c5_c6_borrador(entorno):
+    h = cabeceras('convocatorias')
+    assert entorno.post('/interno/v1/convocatorias', headers=h, json=entrada(vigencia_fin='2025-12-31')).status_code == 422
+    assert entorno.post('/interno/v1/convocatorias', headers=h, json=entrada(programas=['inexistente'])).status_code == 422
+    assert entorno.post('/interno/v1/convocatorias', headers=h, json=entrada(titulo=' ')).status_code == 422
+    ident = crear(entorno, documentos=['Identificación', 'Constancia'])
+    ruta = f'/interno/v1/convocatorias/{ident}'
+    assert entorno.get(ruta, headers=h).json()['documentos'] == ['Identificación', 'Constancia']
+    assert entorno.patch(ruta, headers=h, json={'titulo': 'Corregida', 'documentos': ['Registro']}).json()['documentos'] == ['Registro']
+    for puesto in ('super_admin', 'delegacion', 'comite'):
+        assert entorno.post('/interno/v1/convocatorias', headers=cabeceras(puesto), json=entrada()).status_code == 403
+        assert entorno.patch(ruta, headers=cabeceras(puesto), json={'titulo': 'No'}).status_code == 403
+        assert entorno.delete(ruta, headers=cabeceras(puesto)).status_code == 403
+    assert entorno.delete(ruta, headers=h).status_code == 200
+    assert entorno.get(ruta, headers=h).status_code == 404
+
+
+@pytest.mark.parametrize('faltante', ['texto', 'programas', 'pdf', 'documentos'])
+def test_hu06_c2_no_publica_si_falta_requisito(entorno, faltante):
+    cambios = {'texto': '', 'programas': [], 'documentos': []}
+    ident = crear(entorno, **({faltante: cambios[faltante]} if faltante != 'pdf' else {}))
+    if faltante != 'pdf':
+        assert pdf(entorno, ident).status_code == 200
+    assert publicar(entorno, ident).status_code == 422
+    assert entorno.get(f'/interno/v1/convocatorias/{ident}', headers=cabeceras('convocatorias')).json()['estado'] == 'borrador'
+
+
+def test_hu06_c3_c4_editar_publicada_y_permisos(entorno):
+    ident = crear(entorno)
+    assert entorno.post(f'/interno/v1/convocatorias/{ident}/pdf', headers=cabeceras('convocatorias'),
+                        files={'pdf': ('falso.pdf', b'no es pdf', 'application/pdf')}).status_code == 422
+    assert pdf(entorno, ident).status_code == 200
+    assert publicar(entorno, ident, 'delegacion').status_code == 403
+    assert publicar(entorno, ident).status_code == 200
+    ruta = f'/interno/v1/convocatorias/{ident}'
+    assert entorno.patch(ruta, headers=cabeceras('convocatorias'), json={'texto': 'Texto nuevo', 'documentos': ['Nuevo']}).status_code == 200
+    vista = entorno.get(ruta, headers=cabeceras('', '')).json()
+    assert vista['texto'] == 'Texto nuevo' and vista['documentos'] == ['Nuevo']
+    assert entorno.patch(ruta, headers=cabeceras('convocatorias'), json={'documentos': []}).status_code == 422
+    assert entorno.delete(ruta, headers=cabeceras('convocatorias')).status_code == 409
+
+
+def test_hu07_c1_a_c5_anexos_y_flujo_comite(entorno):
+    ident = crear(entorno)
+    assert pdf(entorno, ident).status_code == 200
+    assert publicar(entorno, ident).status_code == 200  # sin anexos
+    assert anexo(entorno, ident, programa='MFS').status_code == 422
+    assert anexo(entorno, ident, tipo='resultado', programa='CC', nombre='Resultado CC').status_code == 200
+    assert anexo(entorno, ident, tipo='resultado', nombre='Resultados del comité').status_code == 200
+    assert anexo(entorno, ident, nombre='Material general').status_code == 200
+    assert anexo(entorno, ident, puesto='delegacion').status_code == 403
+    comite = entorno.post(f'/interno/v1/convocatorias/{ident}/resultado', headers=cabeceras('comite'),
+                          files={'archivo': ('lista.pdf', b'%PDF-1.4\n%%EOF', 'application/pdf')})
+    assert comite.status_code == 200
+    assert entorno.post(f'/interno/v1/convocatorias/{ident}/resultado', headers=cabeceras('comite'),
+                        files={'archivo': ('lista.pdf', b'%PDF-1.4\n%%EOF', 'application/pdf')}).status_code == 200
+    fila = entorno.get(f'/interno/v1/convocatorias/{ident}', headers=cabeceras('', '')).json()
+    assert {(a['nombre'], a['tipo'], a['programa']) for a in fila['anexos']} == {
+        ('Resultado CC', 'resultado', 'CC'), ('Material general', 'material', None), ('Resultados del comité', 'resultado', None)}
+    assert sum(a['nombre'] == 'Resultados del comité' for a in fila['anexos']) == 2
+    assert fila['resultado']['nombre'] == 'Resultados del comité'
+    ident_anexo = next(a['id'] for a in fila['anexos'] if a['nombre'] == 'Resultado CC')
+    ruta = f'/interno/v1/convocatorias/{ident}/anexos/{ident_anexo}'
+    assert entorno.delete(ruta, headers=cabeceras('delegacion')).status_code == 403
+    assert entorno.delete(ruta, headers=cabeceras('convocatorias')).status_code == 200
+    assert entorno.get(ruta + '/archivo', headers=cabeceras('', '')).status_code == 404

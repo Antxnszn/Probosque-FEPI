@@ -13,6 +13,12 @@ const CLAVE = 'fepi_tramite_token';
 const CLAVE_CUENTA = 'fepi_tramite_cuenta';
 export const RUTA_PUBLICA = '/tramite/convocatorias';
 
+export function pesosDe(valor: string) {
+  const numero = Number(valor.replace(/[$,\s]/g, ''));
+  if (!valor.trim() || Number.isNaN(numero)) return valor;
+  return new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(numero);
+}
+
 const SESION_MUERTA = new Set(['La sesión expiró', 'Sesión inválida', 'La cuenta ya no existe', 'Falta la sesión']);
 
 function expiracionDe(token: string) {

@@ -111,6 +111,8 @@ def cuenta_opcional(
     cuenta = db.get(Cuenta, datos["id"])
     if cuenta is None:
         raise HTTPException(status_code=401, detail="La cuenta ya no existe")
+    if not cuenta.activo:
+        raise HTTPException(status_code=403, detail="Esta cuenta está desactivada")
     return cuenta
 
 

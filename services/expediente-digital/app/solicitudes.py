@@ -1,16 +1,20 @@
+import json
+import re
 from datetime import date, datetime
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session, selectinload
 
 from app.actor import actor, exige
+from app.acuse import asignar_prefolio, completar_acuse, escribir_acuse, escribir_acuse_recepcion, texto_fecha
+from app.nombres import titulo_de, uniformar_nombres
 from app.db import sesion
 from app.geometria import a_wkt, anillo, carpeta_solicitud, escribir_shapefile, leer_shapefile, superficie_ha, vertices_de
-from app.modelos import DELEGACIONES, DocumentoSolicitud, PersonaSolicitud, Refrendo, Solicitud
+from app.modelos import DELEGACIONES, ContratoExpediente, DocumentoSolicitud, PersonaSolicitud, Refrendo, Solicitud
 
 router = APIRouter(prefix="/interno/v1", tags=["solicitudes"])
 
@@ -19,6 +23,7 @@ IDENTIFICACIONES = {"ine", "pasaporte", "otra"}
 PAPELES = {
     "titular",
     "segunda",
+    "denominacion",
     "apoderado",
     "presidencia",
     "secretaria",
@@ -31,8 +36,8 @@ PAPELES = {
 CARTA = {"otorgante", "representante", "testigo_1", "testigo_2"}
 OBLIGADOS = {
     "persona_fisica": {"titular", "segunda"},
-    "persona_juridica": {"titular", "apoderado", "segunda"},
-    "nucleo_agrario": {"titular", "presidencia", "secretaria", "tesoreria", "segunda"},
+    "persona_juridica": {"titular", "segunda"},
+    "nucleo_agrario": {"titular", "secretaria", "tesoreria", "segunda"},
 }
 CONSULTA = {"convocatorias", "coordinacion_delegaciones", "super_admin"}
 ETIQUETAS = {"", "propietario", "poseedor", "nucleo_agrario", "sociedad", "otro"}
@@ -48,6 +53,7 @@ GRUPOS = {
 }
 ANIOS_REFRENDO = {2023, 2024, 2025}
 CAMPOS_PERSONA = (
+    "cargo",
     "primer_apellido",
     "segundo_apellido",
     "fecha_nacimiento",
@@ -78,6 +84,7 @@ CAMPOS_PERSONA = (
 class PersonaEntrada(BaseModel):
     papel: str
     nombre: str
+    cargo: str = ""
     tipo_identificacion: str = ""
     sin_domicilio: bool = False
     primer_apellido: str = ""
@@ -126,7 +133,9 @@ class SolicitudEntrada(BaseModel):
     nombre_predio: str = ""
     localidad: str = ""
     programa_manejo: bool = False
+    tiene_certificado: bool = False
     tipo_certificado: str = ""
+    datos_tecnicos: dict[str, str] = Field(default_factory=dict)
     refrendos: list[RefrendoEntrada] = []
 
 
@@ -138,24 +147,32 @@ class EnvioEntrada(BaseModel):
     documentos: list[str] = []
 
 
+class MarcaDocumento(BaseModel):
+    archivo_id: int
+    correcto: bool
+    nota: str = ""
+
+
 class ComprobanteEntrada(BaseModel):
-    folio: str
+    folio: str = ""
     quien_recibio: str
     fecha_recepcion: date
     observaciones: str = ""
     lugar_visita: str
     fecha_visita: date
+    documentos: list[MarcaDocumento] = []
 
 
 class CorreccionEntrada(BaseModel):
-    correccion: str
+    correccion: str = ""
     fecha_limite: date
+    documentos: list[MarcaDocumento] = []
 
 
 def carga(db: Session, solicitud_id: int) -> Solicitud | None:
     return db.scalar(
         select(Solicitud)
-        .options(selectinload(Solicitud.personas), selectinload(Solicitud.documentos), selectinload(Solicitud.refrendos))
+        .options(selectinload(Solicitud.personas), selectinload(Solicitud.documentos), selectinload(Solicitud.refrendos), selectinload(Solicitud.resolucion), selectinload(Solicitud.contrato).selectinload(ContratoExpediente.compromisos), selectinload(Solicitud.entregas), selectinload(Solicitud.quejas))
         .where(Solicitud.id == solicitud_id)
     )
 
@@ -175,12 +192,30 @@ def serializar(fila: Solicitud) -> dict:
         "nombre_predio": fila.nombre_predio,
         "localidad": fila.localidad,
         "programa_manejo": fila.programa_manejo,
+        "tiene_certificado": fila.tiene_certificado,
         "tipo_certificado": fila.tipo_certificado,
+        "datos_tecnicos": fila.datos_tecnicos or {},
+        "dictamen_juridico": fila.dictamen_juridico,
+        "dictamen_tecnico": fila.dictamen_tecnico,
+        "resolucion": _resolucion(fila),
+        "contrato": _contrato(fila),
+        "entregas": _entregas(fila),
+        "verificacion": _verificacion(fila),
+        "informe": _informe(fila),
+        "pide_clabe": pide_clabe(fila),
+        "anexos": _anexos(fila),
+        "cierre": _cierre(fila),
+        "quejas": _quejas(fila),
+        "revision_delegacion": fila.revision_delegacion or [],
+        "revision_juridica": fila.revision_juridica or [],
         "municipio": fila.municipio,
         "delegacion": fila.delegacion,
         "refrendos": [{"anio": item.anio, "folio": item.folio} for item in fila.refrendos],
         "estado": fila.estado,
         "folio": fila.folio,
+        "prefolio": fila.prefolio,
+        "entregado_en": fila.entregado_en.isoformat() if fila.entregado_en else None,
+        "momento": texto_fecha(fila.entregado_en or fila.modificado_en or fila.creado_en),
         "quien_recibio": fila.quien_recibio,
         "fecha_recepcion": fila.fecha_recepcion.isoformat() if fila.fecha_recepcion else None,
         "observaciones": fila.observaciones,
@@ -211,9 +246,10 @@ def serializar(fila: Solicitud) -> dict:
                 "id": archivo.id,
                 "clase": archivo.clase,
                 "nombre": archivo.nombre,
+                "titulo": archivo.titulo or titulo_de(archivo, {persona.id: persona for persona in fila.personas}),
                 "persona_id": archivo.persona_id,
             }
-            for archivo in fila.documentos
+            for archivo in fila.documentos if archivo.clase not in {"acuerdo_comite", "contrato", "evidencia_compromiso", "comprobante_entrega", *CLASES_VERIFICACION, *CLASES_INFORME, *CLASES_CIERRE, *CLASES_ANEXO}
         ],
     }
 
@@ -223,8 +259,20 @@ def puede_ver(fila: Solicitud, quien: dict) -> bool:
         return fila.cuenta_id == quien["id"]
     if quien["puesto"] == "delegacion":
         return fila.delegacion == quien["delegacion"] and fila.estado in {"enviada", "subsanacion", "recibida"}
+    if quien["puesto"] == "unidad_juridica":
+        return fila.estado in {"recibida", "dictaminada_juridico"}
+    if quien["puesto"] == "area_tecnica":
+        return fila.estado in {"dictaminada_juridico", "dictaminada_tecnico"}
+    if quien["puesto"] == "comite" and quien["clase"] == "personal":
+        return fila.estado in {"recibida", "dictaminada_juridico", "dictaminada_tecnico", "resuelta", "formalizada", "seguimiento", "cerrada", "archivada"}
+    if quien["puesto"] == "administracion_finanzas":
+        if fila.estado == "formalizada":
+            return True
+        return fila.estado == "resuelta" and fila.resolucion is not None and fila.resolucion.resultado == "aprobada"
+    if quien["puesto"] == "seguimiento":
+        return fila.estado in {"formalizada", "seguimiento", "cerrada", "archivada"}
     if quien["puesto"] in CONSULTA:
-        return True if quien["puesto"] == "super_admin" else fila.estado in {"enviada", "subsanacion", "recibida"}
+        return True if quien["puesto"] == "super_admin" else fila.estado in {"enviada", "subsanacion", "recibida", "dictaminada_juridico", "dictaminada_tecnico", "resuelta", "formalizada"}
     return False
 
 
@@ -240,16 +288,203 @@ def exigir_borrador(fila: Solicitud, quien: dict) -> None:
         raise HTTPException(status_code=409, detail="Esta solicitud ya no se puede modificar")
 
 
+def _contrato(fila: Solicitud) -> dict | None:
+    contrato = fila.contrato
+    if contrato is None:
+        return None
+    return {
+        "formalizado": contrato.formalizado,
+        "documento_id": contrato.documento_id,
+        "clabe": contrato.clabe or "",
+        "compromisos": [
+            {"id": item.id, "texto": item.texto, "marcado": item.marcado, "documento_id": item.documento_id}
+            for item in sorted(contrato.compromisos, key=lambda item: item.orden)
+        ],
+    }
+
+
+VERIFICACION = {
+    "PS": (("fo_pb_510", "verificacion_510", "Verificación FO-PB-510"), ("fo_pb_511", "acta_511", "Acta FO-PB-511")),
+    "RHF": (("fo_pb_510", "verificacion_510", "Verificación FO-PB-510"), ("fo_pb_511", "acta_511", "Acta FO-PB-511")),
+    "CC": (("minuta", "minuta_verificacion", "Minuta de verificación"),),
+    "PSA": (("minuta", "minuta_verificacion", "Minuta de verificación"),),
+    "MFS": (("bitacora", "bitacora_auditoria", "Bitácora o plan de auditoría"),),
+}
+CLASES_VERIFICACION = {clase for piezas in VERIFICACION.values() for _, clase, _ in piezas}
+INFORME = {
+    "CC": (("fo_pb_509_a", "informe_509", "FO-PB-509-A"),),
+    "PSA": (
+        ("facturas", "informe_facturas", "Facturas"),
+        ("listas_raya", "informe_listas", "Listas de raya"),
+        ("fotografias", "informe_fotografias", "Fotografías del avance"),
+    ),
+    "RHF": (("informe", "informe_final", "Informe final"),),
+    "PS": (("informe", "informe_final", "Informe final"),),
+    "MFS": (("informe", "informe_final", "Informe final"),),
+}
+CLASES_INFORME = {clase for piezas in INFORME.values() for _, clase, _ in piezas}
+CIERRE_ARCHIVOS = (
+    ("pagos", "expediente_pagos", "Expediente de pagos"),
+    ("predio", "expediente_predio", "Expediente del predio"),
+    ("administrativo", "expediente_administrativo", "Expediente administrativo"),
+)
+CLASES_CIERRE = {clase for _, clase, _ in CIERRE_ARCHIVOS}
+METAS = {
+    "CC": ("metas", "metas_520_b", "FO-PB-520-B. Propuesta de actividades que permitan mantener o incrementar los almacenes de carbono"),
+    "PSA": ("metas", "metas_520_a", "FO-PB-520 A"),
+    "PS": ("metas", "metas_compromisos", "Compromisos"),
+    "MFS": ("metas", "contrato_asesor", "Contrato con el asesor o la certificadora"),
+}
+NUCLEO_ARCHIVOS = (
+    ("cuenta", "cuenta_mancomunada", "Cuenta mancomunada"),
+    ("anexo", "anexo_tecnico", "Anexo técnico"),
+)
+CLASES_ANEXO = {clase for _, clase, _ in (*METAS.values(), *NUCLEO_ARCHIVOS)}
+CAMPOS_DINERO_PS = (
+    "superficie_total", "comercial", "maderable", "navideno", "agave", "celulosico",
+    "dendroenergeticos", "follaje", "biocombustible", "agroforestal", "otros",
+    "mantenimiento_2023", "mantenimiento_2024", "mantenimiento_2025",
+)
+
+
+def _medida(valor) -> float:
+    texto = str(valor or "").strip().replace(",", "")
+    if not texto:
+        return 0
+    try:
+        return float(texto)
+    except ValueError:
+        return 0
+
+
+def es_navidad(fila: Solicitud) -> bool:
+    if fila.programa != "PS":
+        return False
+    datos = fila.datos_tecnicos or {}
+    navidad = _medida(datos.get("superficie_navidad")) > 0 or bool(str(datos.get("anio_establecimiento") or "").strip())
+    return navidad and all(_medida(datos.get(clave)) <= 0 for clave in CAMPOS_DINERO_PS)
+
+
+def pide_clabe(fila: Solicitud) -> bool:
+    return fila.programa != "PSA" and not es_navidad(fila)
+
+
+def piezas_anexo(fila: Solicitud) -> tuple[tuple[str, str, str], ...]:
+    piezas = []
+    if fila.programa in METAS:
+        piezas.append(METAS[fila.programa])
+    if fila.tipo == "nucleo_agrario":
+        piezas.extend(NUCLEO_ARCHIVOS)
+    return tuple(piezas)
+
+
+def _anexos(fila: Solicitud) -> list[dict]:
+    por_clase = {documento.clase: documento for documento in fila.documentos if documento.clase in CLASES_ANEXO}
+    return [
+        {"clave": clave, "titulo": titulo, "documento_id": por_clase[clase].id if clase in por_clase else None}
+        for clave, clase, titulo in piezas_anexo(fila)
+    ]
+
+
+def _verificacion(fila: Solicitud) -> list[dict]:
+    piezas = VERIFICACION.get(fila.programa, ())
+    por_clase = {documento.clase: documento for documento in fila.documentos if documento.clase in CLASES_VERIFICACION}
+    return [
+        {"clave": clave, "titulo": titulo, "documento_id": por_clase[clase].id if clase in por_clase else None}
+        for clave, clase, titulo in piezas
+    ]
+
+
+def _informe(fila: Solicitud) -> dict:
+    piezas = INFORME.get(fila.programa, ())
+    por_clase = {documento.clase: documento for documento in fila.documentos if documento.clase in CLASES_INFORME}
+    return {
+        "marca": fila.informe_marca or "",
+        "correccion": fila.informe_correccion or "",
+        "archivos": [
+            {"clave": clave, "titulo": titulo, "documento_id": por_clase[clase].id if clase in por_clase else None}
+            for clave, clase, titulo in piezas
+        ],
+    }
+
+
+def texto_cierre(fila: Solicitud) -> str:
+    if fila.cierre_tipo == "cierre":
+        return "El apoyo quedó en cierre."
+    if fila.cierre_tipo == "terminacion":
+        return "El apoyo quedó en terminación."
+    if fila.cierre_tipo == "reintegro" and fila.programa == "PSA":
+        return "Se requiere el reintegro. El reintegro se registra hacia la cuenta del fideicomiso, sin conectarse a él. El sistema no lo cobra en un banco."
+    if fila.cierre_tipo == "reintegro":
+        return "Se requiere el reintegro. El sistema no lo cobra en un banco."
+    return ""
+
+
+def _cierre(fila: Solicitud) -> dict:
+    por_clase = {documento.clase: documento for documento in fila.documentos if documento.clase in CLASES_CIERRE}
+    return {
+        "tipo": fila.cierre_tipo or "",
+        "texto": texto_cierre(fila),
+        "archivos": [
+            {"clave": clave, "titulo": titulo, "documento_id": por_clase[clase].id if clase in por_clase else None}
+            for clave, clase, titulo in CIERRE_ARCHIVOS
+        ],
+    }
+
+
+def _quejas(fila: Solicitud) -> list[dict]:
+    return [
+        {"id": queja.id, "texto": queja.texto, "respuesta": queja.respuesta or ""}
+        for queja in sorted(fila.quejas, key=lambda item: item.id)
+    ]
+
+
+def _entregas(fila: Solicitud) -> list[dict]:
+    return [
+        {
+            "id": item.id,
+            "fecha": item.fecha.isoformat(),
+            "tipo": item.tipo,
+            "monto": item.monto,
+            "documento_id": item.documento_id,
+            "confirmada": item.confirmada,
+        }
+        for item in sorted(fila.entregas, key=lambda item: (item.fecha, item.id))
+    ]
+
+
+def _resolucion(fila: Solicitud) -> dict | None:
+    acuerdo = fila.resolucion
+    if acuerdo is None:
+        return None
+    return {
+        "resultado": acuerdo.resultado,
+        "sesion": acuerdo.sesion,
+        "acuerdo": acuerdo.acuerdo,
+        "fecha_resolucion": acuerdo.fecha_resolucion.isoformat(),
+        "motivo": acuerdo.motivo,
+        "observaciones": acuerdo.observaciones,
+        "documento_id": acuerdo.documento_id,
+        "usuario_id": acuerdo.usuario_id,
+        "creado_en": acuerdo.creado_en.isoformat() if acuerdo.creado_en else None,
+    }
+
+
 def marcar(fila: Solicitud, quien: dict) -> None:
     fila.modificado_en = datetime.utcnow()
     fila.modificado_por = quien["id"] or None
 
 
-def _marcar_enviada(fila: Solicitud, quien: dict) -> None:
+def _marcar_enviada(db: Session, fila: Solicitud, quien: dict) -> None:
     fila.correccion = ""
     fila.fecha_limite_subsanacion = None
     fila.estado = "enviada"
     marcar(fila, quien)
+    asignar_prefolio(fila, fila.modificado_en or datetime.utcnow())
+    escribir_acuse(db, fila)
+    db.flush()
+    db.expire(fila, ["documentos"])
+    uniformar_nombres(fila)
 
 
 def exigir_enviada(fila: Solicitud, quien: dict) -> None:
@@ -259,6 +494,91 @@ def exigir_enviada(fila: Solicitud, quien: dict) -> None:
             status_code=409,
             detail="Solo se recibe o se pide corrección si la solicitud está enviada y es de esa delegación",
         )
+
+
+def preparar_fila(db: Session, fila: Solicitud) -> bool:
+    cambio = completar_acuse(db, fila)
+    if fila.folio and fila.fecha_recepcion and fila.estado not in {"borrador", "enviada", "subsanacion"}:
+        if cambio:
+            db.flush()
+            db.expire(fila, ["documentos"])
+        if not any(documento.clase == "acuse_recepcion" for documento in fila.documentos):
+            escribir_acuse_recepcion(db, fila)
+            cambio = True
+    if cambio:
+        db.flush()
+        db.expire(fila, ["documentos"])
+    if uniformar_nombres(fila):
+        cambio = True
+    return cambio
+
+
+def _revision(fila: Solicitud, marcas: list[MarcaDocumento], mensaje_incorrecto: str = "") -> list[dict]:
+    predios = [marca for marca in marcas if marca.archivo_id == 0]
+    documentos = [marca for marca in marcas if marca.archivo_id != 0]
+    if len(predios) != 1:
+        raise HTTPException(status_code=422, detail="Falta marcar el predio")
+    predio = predios[0]
+    nota_predio = predio.nota.strip()
+    if not predio.correcto and not nota_predio:
+        raise HTTPException(status_code=422, detail="Escribe qué tiene mal el predio")
+    if mensaje_incorrecto and not predio.correcto:
+        raise HTTPException(status_code=422, detail=mensaje_incorrecto)
+    guardadas = [
+        {
+            "archivo_id": 0,
+            "correcto": predio.correcto,
+            "nota": nota_predio,
+            "titulo": "Predio",
+        }
+    ]
+    if not fila.documentos:
+        if documentos:
+            raise HTTPException(status_code=422, detail="Falta marcar cada documento")
+        return guardadas
+    ids = {documento.id for documento in fila.documentos}
+    if {marca.archivo_id for marca in documentos} != ids:
+        raise HTTPException(status_code=422, detail="Falta marcar cada documento")
+    personas = {persona.id: persona for persona in fila.personas}
+    for marca in documentos:
+        nota = marca.nota.strip()
+        if not marca.correcto and not nota:
+            raise HTTPException(status_code=422, detail="Escribe qué tiene mal el documento")
+        if mensaje_incorrecto and not marca.correcto:
+            raise HTTPException(status_code=422, detail=mensaje_incorrecto)
+        documento = next(item for item in fila.documentos if item.id == marca.archivo_id)
+        guardadas.append(
+            {
+                "archivo_id": marca.archivo_id,
+                "correcto": marca.correcto,
+                "nota": nota,
+                "titulo": documento.titulo or titulo_de(documento, personas),
+            }
+        )
+    return guardadas
+
+
+def _texto_correccion(general: str, marcas: list[dict]) -> str:
+    lineas = [general.strip()] if general.strip() else []
+    lineas.extend(f"{marca['titulo']}: {marca['nota']}" for marca in marcas if not marca["correcto"])
+    return "\n".join(lineas).strip()
+
+
+def siguiente_folio(db: Session, fila: Solicitud) -> str:
+    programa = (fila.programa or "PROG").upper()
+    encontrado = re.search(r"(20\d{2})", fila.prefolio or "")
+    anio = encontrado.group(1) if encontrado else "2026"
+    prefijo = f"{programa}-{anio}-"
+    usados = db.scalars(select(Solicitud.folio).where(Solicitud.folio.like(f"{prefijo}%"))).all()
+    mayor = 0
+    for folio in usados:
+        coincidencia = re.fullmatch(rf"{re.escape(prefijo)}(\d+)", folio or "")
+        if coincidencia:
+            mayor = max(mayor, int(coincidencia.group(1)))
+    numero = mayor + 1
+    while db.scalar(select(Solicitud.id).where(Solicitud.folio == f"{prefijo}{numero:04d}")) is not None:
+        numero += 1
+    return f"{prefijo}{numero:04d}"
 
 
 def guardar_pdf(solicitud_id: int, archivo: UploadFile) -> tuple[str, str]:
@@ -279,10 +599,14 @@ def guardar_pdf(solicitud_id: int, archivo: UploadFile) -> tuple[str, str]:
 def listar(db: Session = Depends(sesion), quien: dict = Depends(actor)):
     filas = db.scalars(
         select(Solicitud)
-        .options(selectinload(Solicitud.personas), selectinload(Solicitud.documentos), selectinload(Solicitud.refrendos))
+        .options(selectinload(Solicitud.personas), selectinload(Solicitud.documentos), selectinload(Solicitud.refrendos), selectinload(Solicitud.resolucion), selectinload(Solicitud.contrato).selectinload(ContratoExpediente.compromisos), selectinload(Solicitud.entregas), selectinload(Solicitud.quejas))
         .order_by(Solicitud.id.desc())
     ).all()
-    return [serializar(fila) for fila in filas if puede_ver(fila, quien)]
+    visibles = [fila for fila in filas if puede_ver(fila, quien)]
+    if any(preparar_fila(db, fila) for fila in visibles):
+        db.commit()
+        visibles = [carga(db, fila.id) for fila in visibles]
+    return [serializar(fila) for fila in visibles if fila]
 
 
 @router.post("/solicitudes")
@@ -313,6 +637,15 @@ def crear(cuerpo: SolicitudEntrada, db: Session = Depends(sesion), quien: dict =
     return serializar(carga(db, fila.id))
 
 
+def _grupos_validos(valor: str, exigir: bool) -> bool:
+    partes = [parte for parte in valor.split(",") if parte]
+    if not partes:
+        return not exigir
+    if "ninguno" in partes and len(partes) > 1:
+        return False
+    return all(parte in GRUPOS for parte in partes)
+
+
 def _nombre_titular(personas: list[PersonaEntrada]) -> str:
     titular = next((persona for persona in personas if persona.papel == "titular" and persona.nombre.strip()), None)
     if titular is None:
@@ -323,11 +656,58 @@ def _nombre_titular(personas: list[PersonaEntrada]) -> str:
 def _validar_catalogos(cuerpo: SolicitudEntrada) -> None:
     if cuerpo.etiqueta not in ETIQUETAS:
         raise HTTPException(status_code=422, detail="La etiqueta del formato no existe")
-    if cuerpo.grupo not in GRUPOS:
+    if not _grupos_validos(cuerpo.grupo, exigir=False):
         raise HTTPException(status_code=422, detail="El grupo de quien solicita no existe")
     for refrendo in cuerpo.refrendos:
         if refrendo.anio not in ANIOS_REFRENDO:
             raise HTTPException(status_code=422, detail="El refrendo solo puede ser de 2023, 2024 o 2025")
+
+
+CLAVES_TECNICAS = {
+    "superficie_estatal", "anio_convenio", "superficie_conafor", "observaciones",
+    "superficie_total", "modalidad_uno", "modalidad_dos", "bosques_agua",
+    "preservacion_2023", "preservacion_2024", "preservacion_2025",
+    "comercial", "maderable", "navideno", "agave", "celulosico", "dendroenergeticos",
+    "follaje", "biocombustible", "agroforestal", "otros",
+    "mantenimiento_2023", "mantenimiento_2024", "mantenimiento_2025",
+    "anio_establecimiento", "superficie_navidad", "otro_programa", "otro_programa_donde",
+    "reforestacion",
+    "etf_maderable", "etf_no_maderable", "recursos_no_maderable",
+    "etf_pmf", "recursos_pmf", "etf_uma", "recursos_uma", "etf_dtu",
+    "etf_informe", "recursos_informe",
+    "prestador_nombre", "registro_libro", "registro_tipo", "registro_volumen",
+    "registro_numero", "registro_anio", "prestador_domicilio", "prestador_telefono", "prestador_correo",
+    "fsc_grupal", "fsc_cadena", "fsc_mantenimiento_grupal", "fsc_mantenimiento_cadena", "fsc_ecosistemicos",
+}
+MARCAS_TECNICAS = {
+    "etf_maderable", "etf_no_maderable", "etf_pmf", "etf_uma", "etf_dtu", "etf_informe",
+    "fsc_grupal", "fsc_cadena", "fsc_mantenimiento_grupal", "fsc_mantenimiento_cadena", "fsc_ecosistemicos",
+    "otro_programa",
+}
+DEPENDE_DE = {
+    "recursos_no_maderable": "etf_no_maderable",
+    "recursos_pmf": "etf_pmf",
+    "recursos_uma": "etf_uma",
+    "recursos_informe": "etf_informe",
+    "otro_programa_donde": "otro_programa",
+}
+
+
+def _datos_tecnicos(datos: dict) -> dict[str, str]:
+    limpio: dict[str, str] = {}
+    for clave in CLAVES_TECNICAS:
+        valor = datos.get(clave, "")
+        if not isinstance(valor, str):
+            continue
+        valor = " ".join(valor.split())[:400]
+        if clave in MARCAS_TECNICAS:
+            valor = "si" if valor == "si" else ""
+        if valor:
+            limpio[clave] = valor
+    for texto, marca in DEPENDE_DE.items():
+        if limpio.get(marca) != "si":
+            limpio.pop(texto, None)
+    return limpio
 
 
 def _copiar_solicitud(fila: Solicitud, cuerpo: SolicitudEntrada) -> None:
@@ -339,7 +719,9 @@ def _copiar_solicitud(fila: Solicitud, cuerpo: SolicitudEntrada) -> None:
     fila.nombre_predio = cuerpo.nombre_predio.strip()
     fila.localidad = cuerpo.localidad.strip()
     fila.programa_manejo = cuerpo.programa_manejo
-    fila.tipo_certificado = cuerpo.tipo_certificado.strip()
+    fila.tiene_certificado = cuerpo.tiene_certificado
+    fila.tipo_certificado = cuerpo.tipo_certificado.strip() if cuerpo.tiene_certificado else ""
+    fila.datos_tecnicos = _datos_tecnicos(cuerpo.datos_tecnicos)
 
 
 def _copiar_persona(destino: PersonaSolicitud, origen: PersonaEntrada) -> None:
@@ -397,7 +779,14 @@ def _guardar_personas(db: Session, fila: Solicitud, personas: list[PersonaEntrad
 
 @router.get("/solicitudes/{solicitud_id}")
 def detalle(solicitud_id: int, db: Session = Depends(sesion), quien: dict = Depends(actor)):
-    return serializar(exigir_vista(carga(db, solicitud_id), quien))
+    fila = exigir_vista(carga(db, solicitud_id), quien)
+    if preparar_fila(db, fila):
+        db.commit()
+        fila = exigir_vista(carga(db, solicitud_id), quien)
+    datos = serializar(fila)
+    if not fila.folio:
+        datos["folio_propuesto"] = siguiente_folio(db, fila)
+    return datos
 
 
 @router.patch("/solicitudes/{solicitud_id}")
@@ -449,6 +838,15 @@ def subir(
         "acta_predio",
         "carta_poder",
         "tenencia",
+        "fo_pb_502",
+        "registro_plantacion",
+        "proyecto_tecnico",
+        "constancia_plantacion",
+        "oficio_autorizacion",
+        "autorizacion_centro",
+        "carta_abastecimiento",
+        "croquis_industria",
+        "certificado_fsc",
         "pedido",
     }:
         raise HTTPException(status_code=422, detail="Ese documento no forma parte de la solicitud")
@@ -470,13 +868,19 @@ def subir(
     return serializar(carga(db, fila.id))
 
 
+def _baja_cierre(fila: Solicitud, archivo: DocumentoSolicitud, quien: dict) -> bool:
+    return bool(fila.cierre_tipo) and archivo.clase in CLASES_CIERRE and quien["puesto"] in {"gestion_documental", "uippe"}
+
+
 @router.get("/solicitudes/{solicitud_id}/archivos/{archivo_id}")
 def bajar(solicitud_id: int, archivo_id: int, db: Session = Depends(sesion), quien: dict = Depends(actor)):
-    fila = exigir_vista(carga(db, solicitud_id), quien)
+    fila = carga(db, solicitud_id)
+    if fila is None:
+        raise HTTPException(status_code=404, detail="La solicitud no existe")
     archivo = next((item for item in fila.documentos if item.id == archivo_id), None)
-    if archivo is None:
+    if archivo is None or not (puede_ver(fila, quien) or _baja_cierre(fila, archivo, quien)):
         raise HTTPException(status_code=404, detail="El archivo no está")
-    return FileResponse(carpeta_solicitud(fila.id) / archivo.ruta, filename="documento.pdf")
+    return FileResponse(carpeta_solicitud(fila.id) / archivo.ruta, filename=archivo.nombre or "documento.pdf")
 
 
 @router.get("/solicitudes/{solicitud_id}/shapefile")
@@ -573,10 +977,93 @@ def _tiene(fila: Solicitud, clase: str, persona_id: int | None = None, nombre: s
             continue
         if persona_id is not None and archivo.persona_id != persona_id:
             continue
-        if nombre and archivo.nombre != nombre:
+        if nombre and archivo.nombre != nombre and (archivo.titulo or "") != nombre:
             continue
         return True
     return False
+
+
+@router.post("/solicitudes/{solicitud_id}/dictamen-juridico")
+def dictamen_juridico(
+    solicitud_id: int,
+    procede: str = Form(...),
+    documentos: str = Form("[]"),
+    archivo: UploadFile = File(...),
+    db: Session = Depends(sesion),
+    quien: dict = Depends(actor),
+):
+    exige(quien, {"unidad_juridica"})
+    fila = exigir_vista(carga(db, solicitud_id), quien)
+    if fila.estado != "recibida":
+        raise HTTPException(status_code=409, detail="Solo se dictamina una solicitud ya recibida")
+    marca = procede.strip().lower()
+    if marca not in {"procedente", "no_procedente"}:
+        raise HTTPException(status_code=422, detail="La marca es procedente o no procedente")
+    try:
+        crudas = json.loads(documentos or "[]")
+        marcas = [MarcaDocumento(**item) for item in crudas]
+    except (TypeError, ValueError, json.JSONDecodeError) as exc:
+        raise HTTPException(status_code=422, detail="La revisión de documentos no se pudo leer") from exc
+    fila.revision_juridica = _revision(
+        fila,
+        marcas,
+        "Un dictamen procedente no lleva apartados marcados con tache" if marca == "procedente" else "",
+    )
+    ruta, original = guardar_pdf(fila.id, archivo)
+    db.add(
+        DocumentoSolicitud(
+            solicitud_id=fila.id,
+            clase="fo_pb_505",
+            nombre=(original or "FO-PB-505.pdf").strip(),
+            titulo="FO-PB-505",
+            subido_por=quien["id"],
+            ruta=ruta,
+        )
+    )
+    fila.dictamen_juridico = marca
+    fila.estado = "dictaminada_juridico"
+    marcar(fila, quien)
+    db.flush()
+    db.expire(fila, ["documentos"])
+    uniformar_nombres(fila)
+    db.commit()
+    return serializar(carga(db, fila.id))
+
+
+@router.post("/solicitudes/{solicitud_id}/dictamen-tecnico")
+def dictamen_tecnico(
+    solicitud_id: int,
+    marca: str = Form(...),
+    archivo: UploadFile = File(...),
+    db: Session = Depends(sesion),
+    quien: dict = Depends(actor),
+):
+    exige(quien, {"area_tecnica"})
+    fila = exigir_vista(carga(db, solicitud_id), quien)
+    if fila.estado != "dictaminada_juridico" or fila.dictamen_juridico != "procedente":
+        raise HTTPException(status_code=409, detail="Solo se dictamina en lo técnico una solicitud con dictamen jurídico procedente")
+    valor = marca.strip().lower()
+    if valor not in {"factible", "no_factible"}:
+        raise HTTPException(status_code=422, detail="La marca es factible o no factible")
+    ruta, original = guardar_pdf(fila.id, archivo)
+    db.add(
+        DocumentoSolicitud(
+            solicitud_id=fila.id,
+            clase="dictamen_tecnico",
+            nombre=(original or "dictamen-tecnico.pdf").strip(),
+            titulo="Dictamen técnico",
+            subido_por=quien["id"],
+            ruta=ruta,
+        )
+    )
+    fila.dictamen_tecnico = valor
+    fila.estado = "dictaminada_tecnico"
+    marcar(fila, quien)
+    db.flush()
+    db.expire(fila, ["documentos"])
+    uniformar_nombres(fila)
+    db.commit()
+    return serializar(carga(db, fila.id))
 
 
 @router.post("/solicitudes/{solicitud_id}/comprobante")
@@ -588,11 +1075,16 @@ def guardar_comprobante(
 ):
     fila = exigir_vista(carga(db, solicitud_id), quien)
     exigir_enviada(fila, quien)
-    folio = cuerpo.folio.strip()
     quien_recibio = cuerpo.quien_recibio.strip()
     lugar = cuerpo.lugar_visita.strip()
-    if not folio or not quien_recibio or not lugar:
-        raise HTTPException(status_code=422, detail="Faltan el folio, quien recibió o el lugar de la revisión")
+    if not quien_recibio or not lugar:
+        raise HTTPException(status_code=422, detail="Faltan quien recibió o el lugar de la revisión")
+    folio = siguiente_folio(db, fila)
+    fila.revision_delegacion = _revision(
+        fila,
+        cuerpo.documentos,
+        "Hay apartados marcados con tache. Esos se envían con Pedir corrección",
+    )
     fila.folio = folio
     fila.quien_recibio = quien_recibio
     fila.fecha_recepcion = cuerpo.fecha_recepcion
@@ -601,6 +1093,10 @@ def guardar_comprobante(
     fila.fecha_visita = cuerpo.fecha_visita
     fila.estado = "recibida"
     marcar(fila, quien)
+    escribir_acuse_recepcion(db, fila)
+    db.flush()
+    db.expire(fila, ["documentos"])
+    uniformar_nombres(fila)
     db.commit()
     return serializar(carga(db, fila.id))
 
@@ -614,9 +1110,11 @@ def pedir_correccion(
 ):
     fila = exigir_vista(carga(db, solicitud_id), quien)
     exigir_enviada(fila, quien)
-    texto = cuerpo.correccion.strip()
+    marcas = _revision(fila, cuerpo.documentos)
+    texto = _texto_correccion(cuerpo.correccion, marcas)
     if not texto:
-        raise HTTPException(status_code=422, detail="Escribe qué se debe corregir")
+        raise HTTPException(status_code=422, detail="Escribe la corrección general o qué tiene mal el documento")
+    fila.revision_delegacion = marcas
     fila.correccion = texto
     fila.fecha_limite_subsanacion = cuerpo.fecha_limite
     fila.estado = "subsanacion"
@@ -639,7 +1137,7 @@ def enviar(
     if faltan:
         raise HTTPException(status_code=422, detail="Faltan personas de la solicitud")
     if fila.tipo == "nucleo_agrario":
-        oficiales = {papeles[papel].nombre.strip().lower() for papel in ("presidencia", "secretaria", "tesoreria")}
+        oficiales = {papeles[papel].nombre.strip().lower() for papel in ("titular", "secretaria", "tesoreria") if papel in papeles}
         if papeles["segunda"].nombre.strip().lower() not in oficiales:
             raise HTTPException(
                 status_code=422,
@@ -651,17 +1149,13 @@ def enviar(
     if not fila.documentacion_en_probosque:
         if carta == CARTA and not _tiene(fila, "carta_poder"):
             raise HTTPException(status_code=422, detail="Falta el PDF de la carta poder")
-        for papel, persona in papeles.items():
-            if fila.tipo != "persona_fisica" and papel == "titular":
-                continue
-            if not persona.tipo_identificacion:
-                raise HTTPException(status_code=422, detail=f"Falta el tipo de identificación de {persona.nombre}")
-            if not _tiene(fila, "identificacion", persona.id):
-                raise HTTPException(status_code=422, detail=f"Falta la identificación de {persona.nombre}")
-            if not _tiene(fila, "curp", persona.id):
-                raise HTTPException(status_code=422, detail=f"Falta la CURP de {persona.nombre}")
-            if persona.sin_domicilio and not _tiene(fila, "comprobante", persona.id):
-                raise HTTPException(status_code=422, detail=f"Falta el comprobante de domicilio de {persona.nombre}")
+        titular = papeles.get("titular")
+        if titular is None or not _tiene(fila, "identificacion", titular.id):
+            raise HTTPException(status_code=422, detail="Falta la identificación oficial")
+        if not _tiene(fila, "curp", titular.id):
+            raise HTTPException(status_code=422, detail="Falta la CURP")
+        if not _tiene(fila, "fo_pb_502"):
+            raise HTTPException(status_code=422, detail="Falta el FO-PB-502")
         if fila.tipo == "persona_juridica" and not _tiene(fila, "acta_constitutiva"):
             raise HTTPException(status_code=422, detail="Falta el acta constitutiva o los estatutos")
         if fila.tipo == "nucleo_agrario" and not (_tiene(fila, "acta_eleccion") and _tiene(fila, "acta_predio")):
@@ -674,19 +1168,19 @@ def enviar(
         raise HTTPException(status_code=422, detail="Falta el nombre del predio")
     if fila.etiqueta not in ETIQUETAS or not fila.etiqueta:
         raise HTTPException(status_code=422, detail="Falta la etiqueta del formato")
-    if fila.grupo not in GRUPOS or not fila.grupo:
+    if not _grupos_validos(fila.grupo, exigir=True):
         raise HTTPException(status_code=422, detail="Falta el grupo de quien solicita")
     if not fila.declaratoria_sin_litigio:
         raise HTTPException(status_code=422, detail="Falta la declaratoria de que no hay litigio ni condicionante")
     if not fila.aviso_privacidad:
         raise HTTPException(status_code=422, detail="Falta aceptar el aviso de privacidad")
     if fila.documentacion_en_probosque:
-        _marcar_enviada(fila, quien)
+        _marcar_enviada(db, fila, quien)
         db.commit()
         return serializar(carga(db, fila.id))
     for nombre in cuerpo.documentos:
         if not _tiene(fila, "pedido", nombre=nombre):
             raise HTTPException(status_code=422, detail=f"Falta el documento {nombre}")
-    _marcar_enviada(fila, quien)
+    _marcar_enviada(db, fila, quien)
     db.commit()
     return serializar(carga(db, fila.id))

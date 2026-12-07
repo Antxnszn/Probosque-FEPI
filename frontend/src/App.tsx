@@ -36,10 +36,14 @@ import { ForestViewerPage } from './features/forest-viewer/pages/ForestViewerPag
 import { ProbosqueWorkspace } from './features/home/ProbosqueWorkspace';
 import { GestionEstructuraPage } from './features/gestion/GestionEstructuraPage';
 import { GuardaSesion } from './features/tramite/Cascaron';
-import { BandejaDelegacion, EntradaRecepcion, PuertaCuentas, SolicitantesDelegacion } from './features/tramite/PuertaCuentas';
+import { BandejaDelegacion, EntradaRecepcion, PuertaCuentas } from './features/tramite/PuertaCuentas';
 import { DetalleConvocatoria, FormularioConvocatoria, PaginaConvocatorias } from './features/tramite/Convocatorias';
 import { FormularioSolicitud } from './features/tramite/Solicitudes';
 import { AvisosSolicitante, ExpedienteSolicitante, NuevaCuenta, QuejaSolicitante, ResultadosConvocatoria } from './features/tramite/Pantallas';
+import { BandejaComite, ExpedienteComite, ResultadosComite } from './features/tramite/Comite';
+import { BandejaFinanzas, BandejaSeguimiento, ContratoFinanzas, ExpedienteSeguimiento } from './features/tramite/Formalizacion';
+import { BandejaEntregasFiduciaria, BandejaEntregasFinanzas, EntregaFiduciaria, EntregaFinanzas } from './features/tramite/Entregas';
+import { BandejaArchivo, BandejaQuejas, Indicadores } from './features/tramite/Cierre';
 
 export function App() {
   useEffect(() => {
@@ -56,13 +60,27 @@ export function App() {
           <Route path="/visor" element={<ForestViewerPage />} />
           <Route path="/gestion" element={<GestionEstructuraPage />} />
           <Route path="/tramite" element={<PuertaCuentas />} />
+          <Route path="/tramite/comite" element={<BandejaComite />} />
+          <Route path="/tramite/comite/resultados" element={<ResultadosComite />} />
+          <Route path="/tramite/comite/:id" element={<ExpedienteComite />} />
+          <Route path="/tramite/finanzas" element={<BandejaFinanzas />} />
+          <Route path="/tramite/finanzas/entregas" element={<BandejaEntregasFinanzas />} />
+          <Route path="/tramite/finanzas/entregas/:id" element={<EntregaFinanzas />} />
+          <Route path="/tramite/finanzas/:id" element={<ContratoFinanzas />} />
+          <Route path="/tramite/fiduciaria" element={<BandejaEntregasFiduciaria />} />
+          <Route path="/tramite/fiduciaria/:id" element={<EntregaFiduciaria />} />
+          <Route path="/tramite/seguimiento" element={<BandejaSeguimiento />} />
+          <Route path="/tramite/seguimiento/:id" element={<ExpedienteSeguimiento />} />
           <Route path="/tramite/bandeja" element={<BandejaDelegacion />} />
           <Route path="/tramite/recepcion" element={<EntradaRecepcion />} />
-          <Route path="/tramite/solicitantes" element={<SolicitantesDelegacion />} />
+          <Route path="/tramite/solicitantes" element={<Navigate to="/tramite/bandeja" replace />} />
           <Route path="/tramite/convocatorias" element={<PaginaConvocatorias />} />
           <Route path="/tramite/expediente" element={<ExpedienteSolicitante />} />
           <Route path="/tramite/avisos" element={<AvisosSolicitante />} />
           <Route path="/tramite/queja" element={<QuejaSolicitante />} />
+          <Route path="/tramite/quejas" element={<BandejaQuejas />} />
+          <Route path="/tramite/archivo" element={<BandejaArchivo />} />
+          <Route path="/tramite/indicadores" element={<Indicadores />} />
           <Route path="/tramite/resultados" element={<ResultadosConvocatoria />} />
           <Route path="/tramite/cuentas/nueva" element={<NuevaCuenta />} />
           <Route path="/tramite/convocatorias/nueva" element={<FormularioConvocatoria />} />

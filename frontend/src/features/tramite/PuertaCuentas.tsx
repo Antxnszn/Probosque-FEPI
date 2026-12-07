@@ -10,7 +10,7 @@ import {
 } from './cliente';
 import { ListaPublica } from './Convocatorias';
 import { TablaConvocatoriasAuditoria, TablaSolicitudes, type Solicitud } from './Solicitudes';
-import { Cascaron, accion, campo, secundario } from './Cascaron';
+import { Cascaron, accion, secundario } from './Cascaron';
 
 const celda = 'w-full min-w-40 rounded-lg border border-[#D3D9E1] bg-white px-3 py-2 text-sm text-[#111827]';
 const POR_PAGINA = 5;
@@ -26,11 +26,6 @@ type Personal = {
 
 function mensajeDe(error: unknown) {
   return error instanceof Error ? error.message : 'No se pudo completar la operación';
-}
-
-function nombrePuesto(puesto: string | null) {
-  if (puesto === 'super_admin') return 'Super admin';
-  return PUESTOS.find((fila) => fila.id === puesto)?.nombre || puesto || 'Personal';
 }
 
 export function PuertaCuentas() {
@@ -59,6 +54,7 @@ export function PuertaCuentas() {
         ) : vista === 'puerta' ? (
           <>
             <h1>Elige cómo entras</h1>
+            <p className="subtitle">Entras como quien solicita el apoyo o como personal de PROBOSQUE.</p>
             <div className="rejilla">
               <button type="button" className="card" onClick={() => { setVista('solicitante'); setAlta(true); setError(''); }}>
                 <h2>Soy solicitante</h2>
@@ -161,59 +157,90 @@ function Formulario({
 }
 
 function Sesion({ cuenta }: { cuenta: CuentaTramite }) {
-  if (cuenta.puesto === 'super_admin') return <PanelSuper cuenta={cuenta} />;
+  if (cuenta.puesto === 'super_admin') return <PanelSuper />;
   if (cuenta.puesto === 'convocatorias') return <InicioConvocatorias />;
-  if (cuenta.clase === 'solicitante') return <InicioSolicitante cuenta={cuenta} />;
-  if (cuenta.puesto === 'delegacion') return <InicioDelegacion cuenta={cuenta} />;
+  if (cuenta.clase === 'solicitante') return <InicioSolicitante />;
+  if (cuenta.puesto === 'delegacion') return <InicioDelegacion />;
+  if (cuenta.puesto === 'unidad_juridica') return <InicioJuridico />;
+  if (cuenta.puesto === 'area_tecnica') return <InicioTecnico />;
+  if (cuenta.puesto === 'comite') return <><h1>Comité de Admisión y Seguimiento</h1><p className="subtitle">En esta pantalla se consultan los expedientes y se registran las resoluciones del comité.</p><div className="rejilla"><Link className="card" to="/tramite/comite"><h2>Bandeja</h2><p>Solicitudes con folio y su resolución.</p></Link><Link className="card" to="/tramite/comite/resultados"><h2>Resultados</h2><p>Las tres listas y el PDF de la convocatoria.</p></Link></div></>;
+  if (cuenta.puesto === 'administracion_finanzas') return <><h1>Formalización</h1><p className="subtitle">En esta pantalla se guarda el contrato ya firmado y el aviso de una entrega ya realizada.</p><div className="rejilla"><Link className="card" to="/tramite/finanzas"><h2>Contratos</h2><p>La versión firmada y los compromisos en renglones.</p></Link><Link className="card" to="/tramite/finanzas/entregas"><h2>Entregas</h2><p>Fecha, concepto, monto y comprobante. El sistema no paga.</p></Link></div></>;
+  if (cuenta.puesto === 'fiduciaria') return <><h1>FIPASAHEM</h1><p className="subtitle">En esta pantalla se guarda el aviso del cheque nominativo de una entrega ya realizada.</p><div className="rejilla"><Link className="card" to="/tramite/fiduciaria"><h2>Entregas</h2><p>Cheque nominativo. Sin enlace al fideicomiso ni a un banco.</p></Link></div></>;
+  if (cuenta.puesto === 'seguimiento') return <><h1>Seguimiento</h1><p className="subtitle">En esta pantalla están los contratos ya formalizados. Cada expediente muestra los compromisos, la verificación, el informe y el cierre del apoyo.</p><div className="rejilla"><Link className="card" to="/tramite/seguimiento"><h2>Expedientes</h2><p>Los compromisos, la verificación, el informe y el cierre.</p></Link></div></>;
+  if (cuenta.puesto === 'gestion_documental') return <><h1>Gestión documental</h1><p className="subtitle">En esta pantalla se consultan las solicitudes cerradas y sus tres expedientes.</p><div className="rejilla"><Link className="card" to="/tramite/archivo"><h2>Expedientes</h2><p>Pagos, predio y administrativo. Solo si la solicitud ya tiene cierre.</p></Link></div></>;
+  if (cuenta.puesto === 'uippe') return <><h1>UIPPE</h1><p className="subtitle">En esta pantalla se consultan los expedientes del cierre y los conteos del ejercicio.</p><div className="rejilla"><Link className="card" to="/tramite/archivo"><h2>Expedientes</h2><p>Las tres descargas de cada solicitud cerrada.</p></Link><Link className="card" to="/tramite/indicadores"><h2>Indicadores</h2><p>Beneficiario, lista de espera y fuera del programa.</p></Link></div></>;
+  if (cuenta.puesto === 'organo_control') return <><h1>Órgano Interno de Control</h1><p className="subtitle">En esta pantalla se leen las quejas del apoyo y se guarda la respuesta.</p><div className="rejilla"><Link className="card" to="/tramite/quejas"><h2>Quejas</h2><p>Nombre, programa, predio y texto. La respuesta queda en el aviso de quien la presentó.</p></Link></div></>;
   if (cuenta.puesto === 'coordinacion_delegaciones') {
     return (
       <div className="space-y-6">
-        <h1>Hola, {cuenta.nombre}</h1>
-        <TablaSolicitudes encabezado="Solicitudes enviadas" texto="Consulta de todas las delegaciones. No se editan desde aquí." />
+        <h1>Solicitudes</h1>
+        <p className="subtitle">Ves lo enviado en todas las delegaciones. Desde aquí no se recibe ni se corrige.</p>
+        <TablaSolicitudes encabezado="Solicitudes enviadas" texto="Abre una para consultar lo que se llenó." />
       </div>
     );
   }
   return (
     <div className="space-y-8">
       <div className="space-y-4">
-        <h1>Hola, {cuenta.nombre}</h1>
-        <p className="text-[#355044]">
-          Tu puesto es {nombrePuesto(cuenta.puesto)}{cuenta.delegacion ? `, ${cuenta.delegacion}` : ''}. En solicitudes todavía no tienes bandeja.
-        </p>
+        <h1>Inicio</h1>
+        <p className="subtitle">Tu puesto todavía no tiene una bandeja. Puedes consultar las convocatorias publicadas.</p>
       </div>
       <ListaPublica />
     </div>
   );
 }
 
-function PanelSuper({ cuenta }: { cuenta: CuentaTramite }) {
+function PanelSuper() {
   const [ver, setVer] = useState<'cuentas' | 'solicitudes' | 'convocatorias'>('cuentas');
   return (
     <>
       <div className="fila">
-        <div><p className="subtitle">Doce puestos</p><h1>Cuentas</h1></div>
+        <div><h1>Cuentas</h1><p className="subtitle">Creas y cambias las cuentas del personal. Desde aquí no se tramita una solicitud.</p></div>
         <div className="acciones">
           <button type="button" className={ver === 'solicitudes' ? accion : secundario} onClick={() => setVer('solicitudes')}>Solicitudes</button>
           <button type="button" className={ver === 'convocatorias' ? accion : secundario} onClick={() => setVer('convocatorias')}>Convocatorias</button>
           <Link className={accion} to="/tramite/cuentas/nueva">Nueva cuenta</Link>
         </div>
       </div>
-      {ver === 'cuentas' ? <AdminCuentas cuenta={cuenta} /> : null}
+      {ver === 'cuentas' ? <AdminCuentas /> : null}
       {ver === 'solicitudes' ? <TablaSolicitudes encabezado="Solicitudes" texto="Incluye borradores. Desde aquí no se aprueba, no se publica y no se recibe." /> : null}
       {ver === 'convocatorias' ? <TablaConvocatoriasAuditoria /> : null}
     </>
   );
 }
 
-function InicioDelegacion({ cuenta }: { cuenta: CuentaTramite }) {
+function InicioJuridico() {
+  return (
+    <>
+      <h1>Dictamen jurídico</h1>
+      <p className="subtitle">En esta pantalla se entra a las solicitudes ya recibidas para registrar el dictamen jurídico.</p>
+      <section className="rejilla">
+        <Link className="card" to="/tramite/bandeja"><strong>Bandeja</strong><span>Solicitudes recibidas, con folio, listas para el dictamen.</span></Link>
+      </section>
+    </>
+  );
+}
+
+function InicioTecnico() {
+  return (
+    <>
+      <h1>Dictamen técnico</h1>
+      <p className="subtitle">En esta pantalla se entra a las solicitudes con dictamen jurídico para registrar el dictamen técnico.</p>
+      <section className="rejilla">
+        <Link className="card" to="/tramite/bandeja"><strong>Bandeja</strong><span>Solicitudes con dictamen jurídico. El técnico se guarda con un PDF y la marca factible o no factible.</span></Link>
+      </section>
+    </>
+  );
+}
+
+function InicioDelegacion() {
   return (
     <>
       <h1>Recepción</h1>
-      <p className="nota">Solicitudes de {cuenta.delegacion || 'tu delegación'}.</p>
+      <p className="subtitle">Entras a la bandeja o abres una solicitud.</p>
       <section className="rejilla">
-        <Link className="card" to="/tramite/bandeja"><strong>Bandeja</strong><span>Solicitudes enviadas a esta delegación.</span></Link>
+        <Link className="card" to="/tramite/bandeja"><strong>Bandeja</strong><span>Solicitudes enviadas a esta delegación, con el nombre de quien las envió.</span></Link>
         <Link className="card" to="/tramite/recepcion"><strong>Recepción</strong><span>Lo que se llenó, el mapa del predio y el shapefile.</span></Link>
-        <Link className="card" to="/tramite/solicitantes"><strong>Solicitantes</strong><span>Quienes enviaron una solicitud.</span></Link>
       </section>
     </>
   );
@@ -221,9 +248,13 @@ function InicioDelegacion({ cuenta }: { cuenta: CuentaTramite }) {
 
 export function BandejaDelegacion() {
   const cuenta = leerCuenta();
+  const juridica = cuenta?.puesto === 'unidad_juridica';
+  const tecnica = cuenta?.puesto === 'area_tecnica';
   return (
     <Cascaron>
-      <TablaSolicitudes encabezado={`Solicitudes de ${cuenta?.delegacion || 'tu delegación'}`} texto="Abre una para ver el predio, el mapa y el shapefile." />
+      <h1>Bandeja</h1>
+      <p className="subtitle">{juridica ? 'En esta pantalla se consultan las solicitudes ya recibidas.' : tecnica ? 'En esta pantalla se consultan las solicitudes con dictamen jurídico.' : `Solicitudes enviadas a ${cuenta?.delegacion || 'tu delegación'}. Abre una para ver el predio, el mapa y el shapefile.`}</p>
+      <TablaSolicitudes encabezado="" texto="" />
     </Cascaron>
   );
 }
@@ -245,51 +276,17 @@ export function EntradaRecepcion() {
   return (
     <Cascaron>
       <h1>Recepción</h1>
+      <p className="subtitle">Abres la solicitud enviada para ver lo que se llenó y recibirla.</p>
       <p className="nota">{vacio ? 'Todavía no hay una solicitud enviada a esta delegación.' : 'Cargando…'}</p>
     </Cascaron>
   );
 }
 
-export function SolicitantesDelegacion() {
-  const [filas, setFilas] = useState<Solicitud[]>([]);
-
-  useEffect(() => {
-    apiTramite<Solicitud[]>('/solicitudes').then(setFilas).catch(() => setFilas([]));
-  }, []);
-
-  return (
-    <Cascaron>
-      <h1>Solicitantes</h1>
-      {filas.length === 0 ? <p className="nota">Todavía no hay solicitudes enviadas.</p> : (
-        <section className="tabla">
-          <table>
-            <thead>
-              <tr><th>Titular</th><th>Predio</th><th>Municipio</th><th>Programa</th><th></th></tr>
-            </thead>
-            <tbody>
-              {filas.map((fila) => (
-                <tr key={fila.id}>
-                  <td>{fila.personas.find((persona) => persona.rol === 'titular')?.nombre || '—'}</td>
-                  <td>{fila.nombre_predio || '—'}</td>
-                  <td>{fila.municipio || '—'}</td>
-                  <td>{PROGRAMAS.find((programa) => programa.clave === fila.programa)?.nombre || fila.programa}</td>
-                  <td><Link to={`/tramite/solicitudes/${fila.id}`}>Ver</Link></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-      )}
-    </Cascaron>
-  );
-}
-
-function AdminCuentas({ cuenta }: { cuenta: CuentaTramite }) {
+function AdminCuentas() {
   const [filas, setFilas] = useState<Personal[]>([]);
   const [delegaciones, setDelegaciones] = useState<string[]>([]);
   const [pagina, setPagina] = useState(0);
   const [error, setError] = useState('');
-  const [aviso, setAviso] = useState('');
 
   async function cargar() {
     const lista = await apiTramite<Personal[]>('/cuentas');
@@ -320,7 +317,6 @@ function AdminCuentas({ cuenta }: { cuenta: CuentaTramite }) {
   return (
     <>
       {error ? <p className="aviso">{error}</p> : null}
-      {aviso ? <p className="nota">{aviso}</p> : null}
       {filas.length === 0 ? (
         <p className="nota">Todavía no hay cuentas de personal.</p>
       ) : (
@@ -387,12 +383,15 @@ function AdminCuentas({ cuenta }: { cuenta: CuentaTramite }) {
   );
 }
 
-function InicioSolicitante({ cuenta }: { cuenta: CuentaTramite }) {
-  const [filas, setFilas] = useState<{ id: number; programa: string; nombre_predio?: string; municipio: string; delegacion: string; estado: string }[]>([]);
+function InicioSolicitante() {
+  const [filas, setFilas] = useState<{ id: number; programa: string; nombre_predio?: string; municipio: string; delegacion: string; estado: string; dictamen_juridico?: string; resolucion?: { resultado: string } | null; contrato?: { formalizado: boolean } | null; entregas?: { id: number }[] }[]>([]);
   const [avisos, setAvisos] = useState(0);
 
   useEffect(() => {
-    apiTramite<typeof filas>('/solicitudes').then((lista) => setFilas(lista)).catch(() => setFilas([]));
+    apiTramite<typeof filas>('/solicitudes').then((lista) => {
+      setFilas(lista);
+      setAvisos(lista.filter((fila) => fila.estado === 'recibida' || fila.estado === 'subsanacion' || fila.dictamen_juridico === 'procedente' || fila.dictamen_juridico === 'no_procedente' || fila.resolucion || fila.contrato?.formalizado || (fila.entregas || []).length > 0).length);
+    }).catch(() => setFilas([]));
   }, []);
 
   const primera = filas[0];
@@ -400,16 +399,17 @@ function InicioSolicitante({ cuenta }: { cuenta: CuentaTramite }) {
     <>
       <div className="fila">
         <div>
-          <p className="subtitle">{cuenta.nombre}{primera ? ` · ${PROGRAMAS[primera.programa] || primera.programa}` : ''}</p>
           <h1>Tu trámite</h1>
+          <p className="subtitle">Ves tu predio y pasas a las convocatorias o a tu expediente.</p>
         </div>
         <Link className="btn btn-primary" to="/tramite/expediente">Ver expediente</Link>
       </div>
       <div className="rejilla">
         <article className="card">
           {primera ? <span className="estado">{etiquetaEstado(primera.estado)}</span> : null}
-          <h2>{primera?.nombre_predio || 'Sin predio'}</h2>
-          <p>{primera ? `${primera.municipio}, delegación ${primera.delegacion}.` : 'Todavía no abres una solicitud.'}</p>
+          <h2>{primera?.nombre_predio || (primera?.estado === 'borrador' ? 'Borrador' : 'Sin predio')}</h2>
+          <p>{primera ? `${PROGRAMAS[primera.programa] || primera.programa}. ${primera.municipio || 'Sin municipio'}.` : 'Todavía no abres una solicitud.'}</p>
+          {primera ? <Link className="btn btn-outline" to={`/tramite/solicitudes/${primera.id}`} style={{ marginTop: 12 }}>{primera.estado === 'borrador' ? 'Continuar' : 'Abrir'}</Link> : null}
         </article>
         <article className="card">
           <span className="num">{avisos}</span>
@@ -428,27 +428,21 @@ function InicioSolicitante({ cuenta }: { cuenta: CuentaTramite }) {
 
 function InicioConvocatorias() {
   const [abiertas, setAbiertas] = useState(0);
-  const [listas, setListas] = useState(0);
 
   useEffect(() => {
-    apiTramite<{ lectura: string; anexos: { tipo: string }[] }[]>('/convocatorias').then((lista) => {
+    apiTramite<{ lectura: string }[]>('/convocatorias').then((lista) => {
       setAbiertas(lista.filter((fila) => fila.lectura === 'Recepción abierta').length);
-      setListas(lista.filter((fila) => fila.anexos.some((anexo) => anexo.tipo === 'resultado') || fila.lectura === 'Lista publicada').length);
-    }).catch(() => {
-      setAbiertas(0);
-      setListas(0);
-    });
+    }).catch(() => setAbiertas(0));
   }, []);
 
   return (
     <>
       <div className="fila">
-        <div><p className="subtitle">Ejercicio 2026</p><h1>Convocatorias</h1></div>
+        <div><h1>Convocatorias</h1><p className="subtitle">En esta pantalla se ve cuántas convocatorias están recibiendo solicitudes.</p></div>
         <Link className="btn btn-primary" to="/tramite/convocatorias/nueva">Crear convocatoria</Link>
       </div>
       <div className="rejilla">
         <article className="card"><span className="num">{abiertas}</span><h2>En recepción</h2><p>La fecha de operación manda, no el día del servidor.</p></article>
-        <article className="card"><span className="num">{listas}</span><h2>Con lista</h2><p>La lista de personas beneficiarias se anexa como resultado.</p></article>
         <article className="card"><h2>Si queda recurso</h2><p>Puedes abrir una segunda convocatoria. La primera sigue consultable.</p></article>
       </div>
     </>
@@ -458,5 +452,11 @@ function InicioConvocatorias() {
 function etiquetaEstado(estado: string) {
   if (estado === 'enviada') return 'Enviada';
   if (estado === 'borrador') return 'Borrador';
+  if (estado === 'recibida') return 'Recibida';
+  if (estado === 'subsanacion') return 'En corrección';
+  if (estado === 'dictaminada_juridico') return 'Dictamen jurídico';
+  if (estado === 'dictaminada_tecnico') return 'Dictamen técnico';
+  if (estado === 'resuelta') return 'Resolución del comité';
+  if (estado === 'formalizada') return 'Contrato formalizado';
   return estado;
 }

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.actor import actor, exige
 from app.archivos import borrar_carpeta, guardar, ruta_absoluta
 from app.db import sesion
-from app.modelos import PROGRAMAS, TIPOS_ANEXO, Anexo, Convocatoria, ConvocatoriaPrograma, DocumentoPedido
+from app.modelos import PROGRAMAS, Anexo, Convocatoria, ConvocatoriaPrograma, DocumentoPedido
 
 router = APIRouter(prefix="/interno/v1", tags=["convocatorias"])
 
@@ -57,6 +57,7 @@ def serializar(fila: Convocatoria) -> dict:
         "tipo": fila.tipo,
         "estado": fila.estado,
         "tiene_pdf": bool(fila.ruta_pdf),
+        "tiene_reglas": bool(fila.ruta_reglas),
         "programas": [
             {"clave": item.programa, "nombre": PROGRAMAS.get(item.programa, item.programa)}
             for item in fila.programas
@@ -76,7 +77,15 @@ def serializar(fila: Convocatoria) -> dict:
             }
             for anexo in fila.anexos
         ],
+        "resultado": _resultado(fila),
     }
+
+
+def _resultado(fila: Convocatoria) -> dict | None:
+    anexo = next((item for item in reversed(list(fila.anexos)) if item.tipo == "resultado" and item.origen == "comite"), None)
+    if anexo is None:
+        return None
+    return {"id": anexo.id, "nombre": anexo.nombre}
 
 
 def administra(quien: dict) -> bool:
@@ -84,7 +93,7 @@ def administra(quien: dict) -> bool:
 
 
 def visible(fila: Convocatoria, quien: dict) -> bool:
-    if administra(quien) or quien.get("puesto") == "super_admin":
+    if administra(quien):
         return True
     return fila.estado == "publicada"
 
@@ -103,11 +112,9 @@ def validar_fechas(inicio: date, fin: date) -> None:
 
 def validar_tipo(tipo: str, programas: list[str], publicar: bool) -> None:
     if tipo != "individual":
-        raise HTTPException(status_code=422, detail="La convocatoria es de un solo programa")
-    if len(programas) > 1:
-        raise HTTPException(status_code=422, detail="La convocatoria lleva un solo programa")
-    if publicar and len(programas) != 1:
-        raise HTTPException(status_code=422, detail="Elige un programa antes de publicar")
+        raise HTTPException(status_code=422, detail="El tipo de convocatoria no es válido")
+    if publicar and not programas:
+        raise HTTPException(status_code=422, detail="Elige al menos un programa antes de publicar")
 
 
 def validar_programas(claves: list[str]) -> list[str]:
@@ -149,6 +156,11 @@ def exigir_visible(fila: Convocatoria | None, quien: dict) -> Convocatoria:
     if fila is None or not visible(fila, quien):
         raise HTTPException(status_code=404, detail="La convocatoria no existe")
     return fila
+
+
+def exigir_borrador(fila: Convocatoria) -> None:
+    if fila.estado != "borrador":
+        raise HTTPException(status_code=409, detail="Una convocatoria publicada ya no se edita")
 
 
 @router.get("/programas")
@@ -226,6 +238,11 @@ def cambiar(
     validar_tipo(fila.tipo, [item.programa for item in fila.programas], publicar=False)
     if cuerpo.documentos is not None:
         reemplazar_documentos(db, fila, cuerpo.documentos)
+    if fila.estado == "publicada":
+        if not fila.texto.strip() or not (cuerpo.programas if cuerpo.programas is not None else fila.programas):
+            raise HTTPException(status_code=422, detail="La convocatoria publicada necesita texto y al menos un programa")
+        if not (any(nombre.strip() for nombre in cuerpo.documentos) if cuerpo.documentos is not None else fila.documentos):
+            raise HTTPException(status_code=422, detail="La convocatoria publicada necesita un documento requerido")
     marcar(fila, quien)
     db.commit()
     return serializar(carga(db, fila.id))
@@ -235,12 +252,18 @@ def cambiar(
 def publicar(convocatoria_id: int, db: Session = Depends(sesion), quien: dict = Depends(actor)):
     exige(quien, {"convocatorias"})
     fila = exigir_visible(carga(db, convocatoria_id), quien)
+    exigir_borrador(fila)
+    if not fila.titulo.strip():
+        raise HTTPException(status_code=422, detail="Falta el título de la convocatoria")
+    validar_fechas(fila.vigencia_inicio, fila.vigencia_fin)
     fila.tipo = "individual"
     validar_tipo(fila.tipo, [item.programa for item in fila.programas], publicar=True)
     if not fila.ruta_pdf:
         raise HTTPException(status_code=422, detail="Falta el PDF de la convocatoria")
     if not fila.texto.strip():
         raise HTTPException(status_code=422, detail="Falta el texto de la convocatoria")
+    if not fila.documentos:
+        raise HTTPException(status_code=422, detail="Falta al menos un documento requerido")
     fila.estado = "publicada"
     marcar(fila, quien)
     db.commit()
@@ -268,10 +291,37 @@ def subir_pdf(
 ):
     exige(quien, {"convocatorias"})
     fila = exigir_visible(carga(db, convocatoria_id), quien)
+    firma = pdf.file.read(5)
+    pdf.file.seek(0)
+    if Path(pdf.filename or "").suffix.lower() != ".pdf" or firma != b"%PDF-":
+        raise HTTPException(status_code=422, detail="La convocatoria necesita un PDF válido")
     fila.ruta_pdf = guardar(fila.id, pdf, "convocatoria")
     marcar(fila, quien)
     db.commit()
     return serializar(carga(db, fila.id))
+
+
+@router.post("/convocatorias/{convocatoria_id}/reglas")
+def subir_reglas(
+    convocatoria_id: int,
+    reglas: UploadFile = File(...),
+    db: Session = Depends(sesion),
+    quien: dict = Depends(actor),
+):
+    exige(quien, {"convocatorias"})
+    fila = exigir_visible(carga(db, convocatoria_id), quien)
+    fila.ruta_reglas = guardar(fila.id, reglas, "reglas")
+    marcar(fila, quien)
+    db.commit()
+    return serializar(carga(db, fila.id))
+
+
+@router.get("/convocatorias/{convocatoria_id}/reglas")
+def bajar_reglas(convocatoria_id: int, db: Session = Depends(sesion), quien: dict = Depends(actor)):
+    fila = exigir_visible(carga(db, convocatoria_id), quien)
+    if not fila.ruta_reglas:
+        raise HTTPException(status_code=404, detail="Esta convocatoria no tiene el documento de reglas de negocio")
+    return FileResponse(ruta_absoluta(fila.id, fila.ruta_reglas), filename=f"reglas-de-negocio{Path(fila.ruta_reglas).suffix}")
 
 
 @router.get("/convocatorias/{convocatoria_id}/pdf")
@@ -280,6 +330,39 @@ def bajar_pdf(convocatoria_id: int, db: Session = Depends(sesion), quien: dict =
     if not fila.ruta_pdf:
         raise HTTPException(status_code=404, detail="Esta convocatoria no tiene PDF")
     return FileResponse(ruta_absoluta(fila.id, fila.ruta_pdf), filename="convocatoria.pdf")
+
+
+@router.post("/convocatorias/{convocatoria_id}/resultado")
+def publicar_resultado(
+    convocatoria_id: int,
+    archivo: UploadFile = File(...),
+    db: Session = Depends(sesion),
+    quien: dict = Depends(actor),
+):
+    exige(quien, {"comite"})
+    fila = carga(db, convocatoria_id)
+    if fila is None:
+        raise HTTPException(status_code=404, detail="La convocatoria no existe")
+    if fila.estado != "publicada":
+        raise HTTPException(status_code=409, detail="La convocatoria todavía no está publicada")
+    if not (archivo.filename or "").lower().endswith(".pdf"):
+        raise HTTPException(status_code=422, detail="La lista tiene que ser un PDF")
+    previos = []
+    for anexo in list(fila.anexos):
+        if anexo.tipo != "resultado" or anexo.origen != "comite":
+            continue
+        try:
+            previos.append(ruta_absoluta(fila.id, anexo.ruta))
+        except HTTPException:
+            pass
+        db.delete(anexo)
+    db.flush()
+    db.add(Anexo(convocatoria_id=fila.id, nombre="Resultados del comité", tipo="resultado", origen="comite", ruta=guardar(fila.id, archivo, "resultado")))
+    marcar(fila, quien)
+    db.commit()
+    for ruta in previos:
+        ruta.unlink(missing_ok=True)
+    return serializar(carga(db, fila.id))
 
 
 @router.post("/convocatorias/{convocatoria_id}/anexos")
@@ -297,8 +380,8 @@ def subir_anexo(
     limpio = nombre.strip()
     if not limpio:
         raise HTTPException(status_code=422, detail="El anexo necesita un nombre")
-    if tipo not in TIPOS_ANEXO:
-        raise HTTPException(status_code=422, detail="El anexo es material de la convocatoria o un resultado publicado")
+    if tipo not in {"material", "resultado"}:
+        raise HTTPException(status_code=422, detail="El anexo debe ser material o resultado")
     clave = programa.strip() or None
     if clave is not None and clave not in {item.programa for item in fila.programas}:
         raise HTTPException(status_code=422, detail="El anexo tiene que ser de un programa de esta convocatoria")

@@ -17,7 +17,6 @@ def test_fecha_operacion():
     assert respuesta.json()["origen"] in {"reloj", "configuracion"}
 
 
-def test_negocio_pendiente():
+def test_alta_personal_exige_sesion():
     respuesta = client.post("/api/tramite/v1/cuentas")
-    assert respuesta.status_code == 501
-    assert respuesta.json()["codigo"] == "PENDIENTE"
+    assert respuesta.status_code == 401
