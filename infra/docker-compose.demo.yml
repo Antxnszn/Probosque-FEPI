@@ -1,0 +1,222 @@
+name: probosque-demo-aislado
+
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: demo
+      POSTGRES_PASSWORD: demo_local_solo_pruebas
+      POSTGRES_DB: demo
+    volumes:
+      - demo_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U demo -d demo"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  db-init:
+    image: postgres:16-alpine
+    environment:
+      PGHOST: db
+      PGUSER: demo
+      PGDATABASE: demo
+      PGPASSWORD: demo_local_solo_pruebas
+      FEPI_DB_PASSWORD: demo_local_solo_pruebas
+    volumes:
+      - ./postgres/init-fepi.sh:/init-fepi.sh:ro
+    entrypoint: ["/bin/sh", "/init-fepi.sh"]
+    depends_on:
+      db:
+        condition: service_healthy
+  redis:
+    image: redis:7-alpine
+  orquestador:
+    image: probosque-orquestador:latest
+    build: ../services/orquestador
+    environment:
+      SYNC_DATABASE_URL: postgresql+psycopg://fepi_orquestador:demo_local_solo_pruebas@db:5432/fepi_orquestador
+      DATABASE_URL: postgresql+asyncpg://fepi_orquestador:demo_local_solo_pruebas@db:5432/fepi_orquestador
+      CONVOCATORIAS_URL: http://convocatorias:8011
+      EXPEDIENTE_DIGITAL_URL: http://expediente-digital:8012
+      DICTAMINACION_URL: http://dictaminacion:8013
+      FORMALIZACION_SEGUIMIENTO_URL: http://formalizacion-seguimiento:8014
+      METRICAS_CIERRE_URL: http://metricas-cierre:8015
+      VISOR_URL: http://backend:8000
+      REDIS_URL: redis://redis:6379/0
+      INTERNO_TOKEN: demo_local_token
+      SECRETO: demo_local_secreto
+      UV_PROJECT_ENVIRONMENT: /app/.venv
+      PYTHONPATH: /workspace/services/orquestador
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ..:/workspace:ro
+    working_dir: /workspace/services/orquestador
+    command: ["sh", "-c", "uv run --no-sync alembic upgrade head && uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port 8010"]
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_started
+  convocatorias:
+    image: probosque-convocatorias:latest
+    build: ../services/convocatorias
+    environment:
+      SYNC_DATABASE_URL: postgresql+psycopg://fepi_convocatorias:demo_local_solo_pruebas@db:5432/fepi_convocatorias
+      DATABASE_URL: postgresql+asyncpg://fepi_convocatorias:demo_local_solo_pruebas@db:5432/fepi_convocatorias
+      INTERNO_TOKEN: demo_local_token
+      ARCHIVOS_DIR: /datos
+      UV_PROJECT_ENVIRONMENT: /app/.venv
+      PYTHONPATH: /workspace/services/convocatorias
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ..:/workspace:ro
+      - demo_convocatorias:/datos
+    working_dir: /workspace/services/convocatorias
+    command: ["sh", "-c", "uv run --no-sync alembic upgrade head && uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port 8011"]
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+  expediente-digital:
+    image: probosque-expediente-digital:latest
+    build: ../services/expediente-digital
+    environment:
+      SYNC_DATABASE_URL: postgresql+psycopg://fepi_expediente_digital:demo_local_solo_pruebas@db:5432/fepi_expediente_digital
+      DATABASE_URL: postgresql+asyncpg://fepi_expediente_digital:demo_local_solo_pruebas@db:5432/fepi_expediente_digital
+      INTERNO_TOKEN: demo_local_token
+      ARCHIVOS_DIR: /datos
+      UV_PROJECT_ENVIRONMENT: /app/.venv
+      PYTHONPATH: /workspace/services/expediente-digital
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ..:/workspace:ro
+      - demo_expedientes:/datos
+    working_dir: /workspace/services/expediente-digital
+    command: ["sh", "-c", "uv run --no-sync alembic upgrade head && uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port 8012"]
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+  dictaminacion:
+    image: probosque-dictaminacion:latest
+    build: ../services/dictaminacion
+    environment:
+      SYNC_DATABASE_URL: postgresql+psycopg://fepi_dictaminacion:demo_local_solo_pruebas@db:5432/fepi_dictaminacion
+      DATABASE_URL: postgresql+asyncpg://fepi_dictaminacion:demo_local_solo_pruebas@db:5432/fepi_dictaminacion
+      INTERNO_TOKEN: demo_local_token
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+  formalizacion-seguimiento:
+    image: probosque-formalizacion-seguimiento:latest
+    build: ../services/formalizacion-seguimiento
+    environment:
+      SYNC_DATABASE_URL: postgresql+psycopg://fepi_formalizacion_seguimiento:demo_local_solo_pruebas@db:5432/fepi_formalizacion_seguimiento
+      DATABASE_URL: postgresql+asyncpg://fepi_formalizacion_seguimiento:demo_local_solo_pruebas@db:5432/fepi_formalizacion_seguimiento
+      INTERNO_TOKEN: demo_local_token
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+  metricas-cierre:
+    image: probosque-metricas-cierre:latest
+    build: ../services/metricas-cierre
+    environment:
+      SYNC_DATABASE_URL: postgresql+psycopg://fepi_metricas_cierre:demo_local_solo_pruebas@db:5432/fepi_metricas_cierre
+      DATABASE_URL: postgresql+asyncpg://fepi_metricas_cierre:demo_local_solo_pruebas@db:5432/fepi_metricas_cierre
+      INTERNO_TOKEN: demo_local_token
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+  backend:
+    image: probosque-backend:latest
+    build: ../modules/probosque/backend
+    environment:
+      DATABASE_URL: postgresql+asyncpg://demo:demo_local_solo_pruebas@db:5432/demo
+      SYNC_DATABASE_URL: postgresql+psycopg2://demo:demo_local_solo_pruebas@db:5432/demo
+      REDIS_URL: redis://redis:6379/0
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ROOT_USER: demo_minio
+      MINIO_ROOT_PASSWORD: demo_local_solo_pruebas
+      UV_PROJECT_ENVIRONMENT: /app/.venv
+      PYTHONPATH: /workspace/modules/probosque/backend
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ..:/workspace:ro
+    working_dir: /workspace/modules/probosque/backend
+    command: ["sh", "-c", "uv run --no-sync alembic upgrade head && uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+    depends_on:
+      db:
+        condition: service_healthy
+  minio:
+    image: alpine/minio:latest-release
+    user: "0:0"
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: demo_minio
+      MINIO_ROOT_PASSWORD: demo_local_solo_pruebas
+    volumes:
+      - demo_minio:/data
+    healthcheck:
+      test: ["CMD-SHELL", "/usr/bin/wget -q -O - http://127.0.0.1:9000/minio/health/live || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+  minio-init:
+    image: pgsty/mc:latest
+    entrypoint: ["/bin/sh", "-c", "mc alias set local http://minio:9000 demo_minio demo_local_solo_pruebas && mc mb --ignore-existing local/probosque-evidence"]
+    depends_on:
+      minio:
+        condition: service_healthy
+  frontend:
+    image: probosque-frontend:latest
+    build:
+      context: ../frontend
+      target: dev
+    environment:
+      VITE_ORQUESTADOR_URL: http://orquestador:8010
+      VITE_BACKEND_URL: http://backend:8000
+    volumes:
+      - ../frontend:/app:ro
+      - demo_frontend_node_modules:/app/node_modules
+    working_dir: /app
+    command: ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
+    ports:
+      - "127.0.0.1:18080:5173"
+    depends_on:
+      - orquestador
+  seed:
+    image: probosque-orquestador:latest
+    profiles: ["herramientas"]
+    environment:
+      FEPI_DEMO_AISLADA: "probosque-demo-aislado"
+      FEPI_DEMO_REPORTES: /reportes
+      UV_PROJECT_ENVIRONMENT: /app/.venv
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ..:/workspace:ro
+      - demo_reportes:/reportes
+    working_dir: /workspace/services/orquestador
+    command: ["uv", "run", "--no-sync", "python", "/workspace/infra/seed_demo.py"]
+    depends_on:
+      - orquestador
+      - convocatorias
+      - expediente-digital
+  e2e:
+    image: mcr.microsoft.com/playwright:v1.55.1-noble
+    profiles: ["herramientas"]
+    network_mode: service:frontend
+    environment:
+      FEPI_DEMO_AISLADA: "probosque-demo-aislado"
+    volumes:
+      - ..:/workspace:ro
+    working_dir: /tmp
+    command: ["sh", "-c", "npm install --no-save --prefix /tmp/e2e playwright@1.55.1 && NODE_PATH=/tmp/e2e/node_modules node /workspace/infra/e2e_demo.cjs"]
+    depends_on:
+      - frontend
+      - orquestador
+
+volumes:
+  demo_db:
+  demo_convocatorias:
+  demo_expedientes:
+  demo_minio:
+  demo_reportes:
+  demo_frontend_node_modules:
