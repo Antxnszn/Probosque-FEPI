@@ -953,7 +953,7 @@
           "Forest Viewer"
         ],
         "summary": "List Regions",
-        "description": "Lists official regions (125 municipalities or state) with INEGI codes, names, areas, and bboxes.",
+        "description": "Lists official regions ('municipality', 'state', or 'all') with INEGI codes, names, areas, and bboxes.",
         "operationId": "list_regions_api_v1_forest_regions_get",
         "parameters": [
           {
@@ -1135,7 +1135,7 @@
           "Forest Viewer"
         ],
         "summary": "Get Layers",
-        "description": "Returns available raster/vector map layers and their tile strategy for validated MVP years (2010-2025).",
+        "description": "Returns available raster/vector map layers and their tile strategy for validated MVP years (2010-2025).\nSupports indicator='land_cover', 'tree_cover_loss', and 'transitions' (with pair_year < year).",
         "operationId": "get_layers_api_v1_forest_layers_get",
         "parameters": [
           {
@@ -1171,6 +1171,24 @@
               ],
               "title": "Year"
             }
+          },
+          {
+            "name": "pair_year",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 2025,
+                  "minimum": 2010
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pair Year"
+            }
           }
         ],
         "responses": {
@@ -1185,6 +1203,74 @@
                   },
                   "title": "Response Get Layers Api V1 Forest Layers Get"
                 }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/forest/tiles/tree-cover-loss/{year}/{z}/{x}/{y}.png": {
+      "get": {
+        "tags": [
+          "Forest Viewer"
+        ],
+        "summary": "Get Hansen Loss Tile",
+        "description": "Serves permanent self-hosted 256x256 RGBA PNG XYZ tiles for UMD Hansen GFC v1.13\ngross tree cover loss (canopy cover >= 30%) up to the requested year (2010-2025).",
+        "operationId": "get_hansen_loss_tile_api_v1_forest_tiles_tree_cover_loss__year___z___x___y__png_get",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Year"
+            }
+          },
+          {
+            "name": "z",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Z"
+            }
+          },
+          {
+            "name": "x",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "X"
+            }
+          },
+          {
+            "name": "y",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Y"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           },

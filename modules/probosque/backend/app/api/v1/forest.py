@@ -1,5 +1,7 @@
+import asyncio
+import logging
 from typing import List, Optional
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query, Response, status
 
 from app.schemas.forest import (
     ForestMetadataResponse,
@@ -13,22 +15,31 @@ from app.schemas.forest import (
 )
 from app.services.forest_service import (
     forest_service,
+    ForestRegionNotFoundError,
     ForestServiceUnavailableError,
     MVP_MIN_YEAR,
     MVP_MAX_YEAR,
 )
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/forest", tags=["Forest Viewer"])
 
 
 def _raise_service_unavailable(exc: Exception) -> None:
+    logger.warning("Forest viewer service unavailable: %s", exc)
     raise HTTPException(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         detail={
             "data_status": "unavailable",
             "message": "El servicio de datos territoriales no se encuentra disponible temporalmente.",
-            "reason": str(exc),
         },
+    )
+
+
+def _raise_region_not_found(exc: Exception) -> None:
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail=str(exc),
     )
 
 
@@ -43,9 +54,9 @@ async def get_forest_metadata():
 @router.get("/regions", response_model=List[RegionSummary])
 async def list_regions(type: Optional[str] = Query("municipality")):
     """
-    Lists official regions (125 municipalities or state) with INEGI codes, names, areas, and bboxes.
+    Lists official regions ('municipality', 'state', or 'all') with INEGI codes, names, areas, and bboxes.
     """
-    return forest_service.get_municipalities()
+    return forest_service.get_regions(region_type=type)
 
 
 @router.get("/regions/{region_id}", response_model=RegionDetail)
@@ -67,7 +78,7 @@ async def get_state_geojson(simplified: bool = Query(True)):
     """
     Returns official GeoJSON geometry of Estado de México perimeter.
     """
-    return forest_service.get_state_geojson(simplified=simplified)
+    return await asyncio.to_thread(forest_service.get_state_geojson, simplified)
 
 
 @router.get("/geojson/municipalities")
@@ -75,21 +86,54 @@ async def get_municipalities_geojson(simplified: bool = Query(True)):
     """
     Returns official GeoJSON FeatureCollection of all 125 municipalities.
     """
-    return forest_service.get_municipalities_geojson(simplified=simplified)
+    return await asyncio.to_thread(forest_service.get_municipalities_geojson, simplified)
 
 
 @router.get("/layers", response_model=List[LayerSpec])
 async def get_layers(
     indicator: Optional[str] = Query(None),
     year: Optional[int] = Query(None, ge=MVP_MIN_YEAR, le=MVP_MAX_YEAR),
+    pair_year: Optional[int] = Query(None, ge=MVP_MIN_YEAR, le=MVP_MAX_YEAR),
 ):
     """
     Returns available raster/vector map layers and their tile strategy for validated MVP years (2010-2025).
+    Supports indicator='land_cover', 'tree_cover_loss', and 'transitions' (with pair_year < year).
     """
     try:
-        return await forest_service.get_layers_async(indicator=indicator, year=year)
+        return await forest_service.get_layers_async(indicator=indicator, year=year, pair_year=pair_year)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
     except ForestServiceUnavailableError as exc:
         _raise_service_unavailable(exc)
+
+
+@router.get("/tiles/tree-cover-loss/{year}/{z}/{x}/{y}.png")
+async def get_hansen_loss_tile(
+    year: int,
+    z: int,
+    x: int,
+    y: int,
+):
+    """
+    Serves permanent self-hosted 256x256 RGBA PNG XYZ tiles for UMD Hansen GFC v1.13
+    gross tree cover loss (canopy cover >= 30%) up to the requested year (2010-2025).
+    """
+    if year < MVP_MIN_YEAR or year > MVP_MAX_YEAR:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"year must be between {MVP_MIN_YEAR} and {MVP_MAX_YEAR}.",
+        )
+    png_bytes = await forest_service.render_hansen_tile_async(year=year, z=z, x=x, y=y)
+    if png_bytes is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Hansen GFC v1.13 raster product has not been ingested yet.",
+        )
+    return Response(
+        content=png_bytes,
+        media_type="image/png",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
 
 
 @router.get("/stats/annual", response_model=AnnualStatsResponse)
@@ -108,6 +152,8 @@ async def get_annual_stats(
         )
     try:
         return await forest_service.get_annual_stats_async(region_id, from_year, to_year)
+    except ForestRegionNotFoundError as exc:
+        _raise_region_not_found(exc)
     except ForestServiceUnavailableError as exc:
         _raise_service_unavailable(exc)
 
@@ -128,6 +174,8 @@ async def get_loss_stats(
         )
     try:
         return await forest_service.get_loss_stats_async(region_id, from_year, to_year)
+    except ForestRegionNotFoundError as exc:
+        _raise_region_not_found(exc)
     except ForestServiceUnavailableError as exc:
         _raise_service_unavailable(exc)
 
@@ -148,6 +196,8 @@ async def get_transition_stats(
         )
     try:
         return await forest_service.get_transition_stats_async(region_id, from_year, to_year)
+    except ForestRegionNotFoundError as exc:
+        _raise_region_not_found(exc)
     except ForestServiceUnavailableError as exc:
         _raise_service_unavailable(exc)
 
