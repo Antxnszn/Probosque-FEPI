@@ -1,7 +1,8 @@
 """
 Probosque Multitemporal Forest Viewer — 126 x 16 Completeness Audit CLI (US-23 / RN-01 / RN-02 / RN-10)
 Verifies database completeness across Estado de México ('15') + 125 municipalities ('15001'..'15125')
-and all 16 official MVP annual cuts (2010..2025) = 2,016 expected region-year slices.
+and all 16 official MVP annual cuts (2010..2025) = 2,016 expected region-year slices,
+as well as transition matrices, Hansen GFC v1.13 loss coverage, and raster_products integrity.
 """
 
 import json
@@ -16,7 +17,13 @@ BASE_DIR = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(BASE_DIR / "backend"))
 
 from app.database import SyncSessionLocal
-from app.models.forest import GeoRegion, RasterProduct, RegionYearStat
+from app.models.forest import (
+    GeoRegion,
+    RasterProduct,
+    RegionLossStat,
+    RegionTransitionStat,
+    RegionYearStat,
+)
 
 EXPECTED_REGIONS: Set[str] = {"15"} | {f"15{i:03d}" for i in range(1, 126)}
 EXPECTED_YEARS: List[int] = list(range(2010, 2026))
@@ -64,6 +71,28 @@ def run_completeness_audit(session: Session) -> Dict[str, Any]:
         .count()
     )
 
+    raster_duplicate_groups = (
+        session.query(
+            RasterProduct.source_id,
+            RasterProduct.indicator,
+            RasterProduct.year,
+            RasterProduct.pair_year,
+            RasterProduct.region_scope,
+            RasterProduct.processing_version,
+            func.count(RasterProduct.id),
+        )
+        .group_by(
+            RasterProduct.source_id,
+            RasterProduct.indicator,
+            RasterProduct.year,
+            RasterProduct.pair_year,
+            RasterProduct.region_scope,
+            RasterProduct.processing_version,
+        )
+        .having(func.count(RasterProduct.id) > 1)
+        .count()
+    )
+
     raster_years = sorted(
         {
             r[0]
@@ -78,12 +107,53 @@ def run_completeness_audit(session: Session) -> Dict[str, Any]:
         }
     )
 
+    hansen_raster_years = sorted(
+        {
+            r[0]
+            for r in session.query(RasterProduct.year)
+            .filter(
+                RasterProduct.indicator == "tree_cover_loss",
+                RasterProduct.year >= 2010,
+                RasterProduct.year <= 2025,
+                RasterProduct.status == "ready",
+            )
+            .all()
+        }
+    )
+
+    transition_regions_2010_2025 = (
+        session.query(RegionTransitionStat.region_id)
+        .filter(
+            RegionTransitionStat.region_id.in_(EXPECTED_REGIONS),
+            RegionTransitionStat.year_from == 2010,
+            RegionTransitionStat.year_to == 2025,
+        )
+        .distinct()
+        .count()
+    )
+
+    hansen_loss_slices = (
+        session.query(RegionLossStat.region_id, RegionLossStat.year)
+        .filter(
+            RegionLossStat.region_id.in_(EXPECTED_REGIONS),
+            RegionLossStat.year >= 2010,
+            RegionLossStat.year <= 2025,
+            RegionLossStat.canopy_threshold_pct == 30,
+        )
+        .distinct()
+        .count()
+    )
+
     ingested_count = len(present_slices)
     completeness_pct = round((ingested_count / EXPECTED_SLICES_COUNT) * 100.0, 2)
     is_complete = (
         len(missing_geo_regions) == 0
         and ingested_count == EXPECTED_SLICES_COUNT
         and duplicate_groups == 0
+        and raster_duplicate_groups == 0
+        and transition_regions_2010_2025 == len(EXPECTED_REGIONS)
+        and hansen_loss_slices == EXPECTED_SLICES_COUNT
+        and len(hansen_raster_years) == len(EXPECTED_YEARS)
     )
 
     return {
@@ -97,7 +167,11 @@ def run_completeness_audit(session: Session) -> Dict[str, Any]:
         "regions_with_missing_years_count": len(missing_slices),
         "missing_region_years_sample": missing_slices[:10],
         "duplicate_key_violations": duplicate_groups,
+        "raster_duplicate_violations": raster_duplicate_groups,
         "ready_land_cover_raster_years": raster_years,
+        "ready_hansen_loss_raster_years": hansen_raster_years,
+        "transition_regions_2010_2025": transition_regions_2010_2025,
+        "hansen_loss_slices": hansen_loss_slices,
     }
 
 
@@ -106,7 +180,7 @@ def main() -> int:
     try:
         report = run_completeness_audit(session)
         print(json.dumps(report, indent=2, ensure_ascii=False))
-        return 0 if report["duplicate_key_violations"] == 0 else 1
+        return 0 if report["status"] == "COMPLETE" else 1
     finally:
         session.close()
 
