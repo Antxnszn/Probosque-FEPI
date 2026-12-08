@@ -496,6 +496,11 @@ function estadoBandeja(fila: Solicitud, puesto?: string | null) {
   return puesto === 'area_tecnica' ? textoTecnico(fila) : etiquetaEstado(fila.estado);
 }
 
+function filtrosBandeja(puesto?: string | null) {
+  if (puesto === 'delegacion' || puesto === 'unidad_juridica') return ['En espera', 'Aprobado', 'No aprobado'];
+  return [];
+}
+
 function nombreSolicitante(fila: Solicitud) {
   const titular = fila.personas.find((persona) => persona.papel === 'titular' && persona.nombre.trim())
     || fila.personas.find((persona) => persona.papel === 'denominacion' && persona.nombre.trim());
@@ -506,17 +511,20 @@ function nombreSolicitante(fila: Solicitud) {
 export function TablaSolicitudes({ encabezado, texto }: { encabezado: string; texto: string }) {
   const [filas, setFilas] = useState<Solicitud[]>([]);
   const [pagina, setPagina] = useState(0);
+  const [filtro, setFiltro] = useState('Todas');
   const [error, setError] = useState('');
   const cuenta = leerCuenta();
   const auditoria = cuenta?.puesto === 'super_admin';
   const dictamen = esDictamen(cuenta?.puesto);
+  const filtros = filtrosBandeja(cuenta?.puesto);
+  const activas = filtro === 'Todas' ? filas : filas.filter((fila) => estadoBandeja(fila, cuenta?.puesto) === filtro);
 
   useEffect(() => {
     apiTramite<Solicitud[]>('/solicitudes').then(setFilas).catch((causa) => setError(mensajeDe(causa)));
   }, []);
 
-  const inicio = Math.min(pagina, Math.max(0, Math.ceil(filas.length / POR_PAGINA) - 1)) * POR_PAGINA;
-  const visibles = filas.slice(inicio, inicio + POR_PAGINA);
+  const inicio = Math.min(pagina, Math.max(0, Math.ceil(activas.length / POR_PAGINA) - 1)) * POR_PAGINA;
+  const visibles = activas.slice(inicio, inicio + POR_PAGINA);
 
   return (
     <section className="space-y-4">
@@ -527,8 +535,21 @@ export function TablaSolicitudes({ encabezado, texto }: { encabezado: string; te
         </div>
       ) : null}
       {error ? <p className="text-[#E0643A]">{error}</p> : null}
+      {filas.length > 0 && filtros.length > 0 ? (
+        <div className="acciones" role="group" aria-label="Filtrar por estado">
+          {['Todas', ...filtros].map((nombre) => {
+            const cantidad = nombre === 'Todas' ? filas.length : filas.filter((fila) => estadoBandeja(fila, cuenta?.puesto) === nombre).length;
+            return (
+              <button key={nombre} type="button" className={filtro === nombre ? accion : secundario} onClick={() => { setFiltro(nombre); setPagina(0); }}>
+                {nombre} ({cantidad})
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
       {filas.length === 0 ? <p className="text-[#355044]">Todavía no hay solicitudes en esta bandeja.</p> : null}
-      {filas.length > 0 ? (
+      {filas.length > 0 && activas.length === 0 ? <p className="text-[#355044]">No hay solicitudes en este estado.</p> : null}
+      {activas.length > 0 ? (
         <div className="tabla">
           <table>
             <thead>
@@ -568,7 +589,7 @@ export function TablaSolicitudes({ encabezado, texto }: { encabezado: string; te
               ))}
             </tbody>
           </table>
-          <Paginador pagina={pagina} total={filas.length} onPagina={setPagina} />
+          <Paginador pagina={pagina} total={activas.length} onPagina={setPagina} />
         </div>
       ) : null}
     </section>
