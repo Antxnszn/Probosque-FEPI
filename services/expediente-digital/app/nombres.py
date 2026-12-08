@@ -6,6 +6,7 @@ import unicodedata
 from app.modelos import DocumentoSolicitud, PersonaSolicitud, Solicitud
 
 TITULOS = {
+    "fo_pb_501_preliminar": "FO-PB-501 preliminar",
     "identificacion": "Identificación oficial",
     "curp": "CURP",
     "comprobante": "Comprobante de domicilio",

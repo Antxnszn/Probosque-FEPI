@@ -1,5 +1,6 @@
 import json
 import re
+import os
 from datetime import date, datetime
 from uuid import uuid4
 
@@ -12,6 +13,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.actor import actor, exige
 from app.acuse import asignar_prefolio, completar_acuse, escribir_acuse, escribir_acuse_recepcion, texto_fecha
 from app.nombres import titulo_de, uniformar_nombres
+from app.formato_501 import extraer_datos, renderizar_501
 from app.db import sesion
 from app.geometria import a_wkt, anillo, carpeta_solicitud, escribir_shapefile, leer_shapefile, superficie_ha, vertices_de
 from app.modelos import DELEGACIONES, ContratoExpediente, DocumentoSolicitud, PersonaSolicitud, Refrendo, Solicitud
@@ -241,6 +243,7 @@ def serializar(fila: Solicitud) -> dict:
             }
             for persona in fila.personas
         ],
+        "fo_pb_501_preliminar": next(({"id": archivo.id, "nombre": archivo.nombre} for archivo in fila.documentos if archivo.clase == "fo_pb_501_preliminar"), None),
         "archivos": [
             {
                 "id": archivo.id,
@@ -249,7 +252,7 @@ def serializar(fila: Solicitud) -> dict:
                 "titulo": archivo.titulo or titulo_de(archivo, {persona.id: persona for persona in fila.personas}),
                 "persona_id": archivo.persona_id,
             }
-            for archivo in fila.documentos if archivo.clase not in {"acuerdo_comite", "contrato", "evidencia_compromiso", "comprobante_entrega", *CLASES_VERIFICACION, *CLASES_INFORME, *CLASES_CIERRE, *CLASES_ANEXO}
+            for archivo in fila.documentos if archivo.clase not in {"fo_pb_501_preliminar", "acuerdo_comite", "contrato", "evidencia_compromiso", "comprobante_entrega", *CLASES_VERIFICACION, *CLASES_INFORME, *CLASES_CIERRE, *CLASES_ANEXO}
         ],
     }
 
@@ -536,7 +539,7 @@ def _revision(fila: Solicitud, marcas: list[MarcaDocumento], mensaje_incorrecto:
         if documentos:
             raise HTTPException(status_code=422, detail="Falta marcar cada documento")
         return guardadas
-    ids = {documento.id for documento in fila.documentos}
+    ids = {documento.id for documento in fila.documentos if documento.clase != "fo_pb_501_preliminar"}
     if {marca.archivo_id for marca in documentos} != ids:
         raise HTTPException(status_code=422, detail="Falta marcar cada documento")
     personas = {persona.id: persona for persona in fila.personas}
@@ -881,6 +884,28 @@ def bajar(solicitud_id: int, archivo_id: int, db: Session = Depends(sesion), qui
     if archivo is None or not (puede_ver(fila, quien) or _baja_cierre(fila, archivo, quien)):
         raise HTTPException(status_code=404, detail="El archivo no está")
     return FileResponse(carpeta_solicitud(fila.id) / archivo.ruta, filename=archivo.nombre or "documento.pdf")
+
+
+@router.post("/solicitudes/{solicitud_id}/fo-pb-501-preliminar")
+def generar_501_preliminar(solicitud_id: int, db: Session = Depends(sesion), quien: dict = Depends(actor)):
+    # El bloqueo serializa regeneraciones simultáneas para una solicitud.
+    db.execute(select(Solicitud.id).where(Solicitud.id == solicitud_id).with_for_update()).first()
+    fila = exigir_vista(carga(db, solicitud_id), quien)
+    contenido = renderizar_501(extraer_datos(fila))
+    documento = next((item for item in fila.documentos if item.clase == "fo_pb_501_preliminar"), None)
+    carpeta = carpeta_solicitud(fila.id)
+    if documento is None:
+        documento = DocumentoSolicitud(solicitud_id=fila.id, clase="fo_pb_501_preliminar", titulo="FO-PB-501 preliminar", nombre="FO-PB-501-preliminar.pdf", ruta=f"{uuid4().hex}.pdf", subido_por=quien["id"] or None)
+        db.add(documento)
+    temporal = carpeta / f"{uuid4().hex}.tmp"
+    try:
+        temporal.write_bytes(contenido)
+        os.replace(temporal, carpeta / documento.ruta)
+        db.commit()
+    finally:
+        temporal.unlink(missing_ok=True)
+    db.refresh(documento)
+    return {"id": documento.id, "nombre": documento.nombre}
 
 
 @router.get("/solicitudes/{solicitud_id}/shapefile")

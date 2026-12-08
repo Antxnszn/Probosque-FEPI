@@ -312,6 +312,11 @@ async def cambiar(solicitud_id: int, cuerpo: dict, cuenta: Cuenta = Depends(cuen
     return await pedir("PATCH", f"/interno/v1/solicitudes/{solicitud_id}", cuenta, cuerpo)
 
 
+@router.post("/solicitudes/{solicitud_id}/fo-pb-501-preliminar")
+async def generar_501_preliminar(solicitud_id: int, cuenta: Cuenta = Depends(cuenta_actual)):
+    return await pedir("POST", f"/interno/v1/solicitudes/{solicitud_id}/fo-pb-501-preliminar", cuenta)
+
+
 @router.post("/solicitudes/{solicitud_id}/archivos")
 async def subir(
     solicitud_id: int,

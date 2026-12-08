@@ -4,6 +4,7 @@ import { PROGRAMAS, abrirArchivo, apiTramite, leerCuenta } from './cliente';
 import { DetalleCorreccion } from './Pantallas';
 import { Marco } from './Convocatorias';
 import { MapaPoligono } from './MapaPoligono';
+import { Formato501 } from './Formato501';
 import { accion, secundario } from './Cascaron';
 const POR_PAGINA = 5;
 
@@ -241,6 +242,7 @@ type RevisionGuardada = { archivo_id: number; correcto: boolean; nota: string; t
 const PREDIO_ID = 0;
 export type Solicitud = {
   id: number;
+  fo_pb_501_preliminar?: { id: number; nombre: string } | null;
   cuenta_id: number;
   cuenta_nombre?: string;
   convocatoria_id: number;
@@ -842,6 +844,11 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
       }
       if (enviar) {
         actual = await apiTramite<Solicitud>(`/solicitudes/${actual.id}/enviar`, { method: 'POST' });
+        try {
+          await apiTramite(`/solicitudes/${actual.id}/fo-pb-501-preliminar`, { method: 'POST' });
+        } catch {
+          sessionStorage.setItem('fepi_solicitud_aviso', 'La solicitud se envió. El PDF preliminar puede generarse desde el expediente.');
+        }
       } else if (!sessionStorage.getItem('fepi_solicitud_aviso')) {
         sessionStorage.setItem('fepi_solicitud_aviso', 'El borrador quedó guardado. Está en Expediente.');
       }
@@ -1529,6 +1536,7 @@ export function Lectura({ solicitud, convocatoria, marcas, onMarca, onNota }: { 
   const personas = solicitud.personas.filter((persona) => persona.nombre.trim());
   return (
     <div className="review-grid">
+      <Formato501 key={solicitud.id} solicitudId={solicitud.id} archivoInicial={solicitud.fo_pb_501_preliminar} />
       <article className="review-card">
         <div className="review-header"><h3>Programa y refrendos</h3></div>
         <div className="review-body"><dl>
