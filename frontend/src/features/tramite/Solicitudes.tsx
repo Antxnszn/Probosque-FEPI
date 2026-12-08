@@ -724,8 +724,13 @@ export function FormularioSolicitud() {
     cargar().catch((causa) => setError(mensajeDe(causa)));
   }, [id, params]);
 
+  const convocatoriaActual = convocatoria && (id ? solicitud?.id === Number(id) && convocatoria.id === solicitud.convocatoria_id : convocatoria.id === Number(params.get('convocatoria'))) ? convocatoria : null;
+  const clavesPrograma = convocatoriaActual?.programas.map((item) => item.clave) || [];
+  const claveUrl = params.get('programa') || '';
+  const programaActual = id ? (solicitud?.id === Number(id) ? solicitud.programa : '') : (clavesPrograma.includes(claveUrl) ? claveUrl : clavesPrograma.length === 1 ? clavesPrograma[0] : '');
+
   return (
-    <Marco ancho="max-w-4xl">
+    <Marco ancho="max-w-4xl" programa={programaActual}>
       {error ? <p className="text-[#E0643A]">{error}</p> : null}
       {!error && !convocatoria ? <p className="text-[#355044]">Cargando la solicitud.</p> : null}
       {convocatoria ? <Editor key={`${id || 'nueva'}-${solicitud?.modificado_en || ''}`} solicitud={solicitud} convocatoria={convocatoria} programaUrl={params.get('programa') || ''} onCambio={setSolicitud} /> : null}

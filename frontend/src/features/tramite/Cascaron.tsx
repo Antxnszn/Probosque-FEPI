@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
-import { RUTA_PUBLICA, irAConvocatoriasPublicas, leerCuenta, tokenVencido, type CuentaTramite } from './cliente';
+import { PROGRAMAS, RUTA_PUBLICA, irAConvocatoriasPublicas, leerCuenta, tokenVencido, type CuentaTramite } from './cliente';
 import { marcasMenu } from './notificaciones';
 import './tramite.css';
 
@@ -154,13 +154,14 @@ function rolDe(cuenta: CuentaTramite) {
   return 'Personal de PROBOSQUE';
 }
 
-function Chip({ cuenta }: { cuenta: CuentaTramite | null }) {
+function Chip({ cuenta, programa }: { cuenta: CuentaTramite | null; programa?: string }) {
   if (!cuenta) return <div className="document-chip">Trámite de apoyos 2026</div>;
   const rol = rolDe(cuenta);
   return (
-    <div className="document-chip" title={`${cuenta.nombre}. ${rol}`}>
+    <div className="document-chip" title={[cuenta.nombre, rol, programa].filter(Boolean).join('. ')}>
       <strong>{cuenta.nombre}</strong>
       <small>{rol}</small>
+      {programa ? <small>{programa}</small> : null}
     </div>
   );
 }
@@ -208,8 +209,9 @@ function usarPuntos(cuenta: CuentaTramite | null, ruta: string) {
   return puntos;
 }
 
-export function Cascaron({ children, publico = false }: { children: ReactNode; chip?: string; publico?: boolean }) {
+export function Cascaron({ children, publico = false, programa }: { children: ReactNode; chip?: string; publico?: boolean; programa?: string }) {
   const cuenta = leerCuenta();
+  const nombrePrograma = programa ? PROGRAMAS[programa] : undefined;
   const ruta = useLocation().pathname;
   const puntos = usarPuntos(publico ? null : cuenta, ruta);
 
@@ -218,7 +220,7 @@ export function Cascaron({ children, publico = false }: { children: ReactNode; c
       <div className="state-logo"><div className="crest" aria-hidden="true">✥</div><span>GOBIERNO DEL<br />ESTADO DE MÉXICO</span></div>
       <div className="topbar-divider" />
       <Link to={cuenta ? '/tramite' : RUTA_PUBLICA} className="probosque">PROB<span className="brand-o">◉</span>SQUE<small>Estado de México</small></Link>
-      <Chip cuenta={publico ? null : cuenta} />
+      <Chip cuenta={publico ? null : cuenta} programa={nombrePrograma} />
       <Bosque />
     </header>
   );
@@ -235,7 +237,7 @@ export function Cascaron({ children, publico = false }: { children: ReactNode; c
         <aside>
           <div className="sidebar-brand">
             <div className="sidebar-logo" aria-hidden="true">♣</div>
-            <div><strong>{cuenta.nombre}</strong><small>{rolDe(cuenta)}</small></div>
+            <div><strong>{cuenta.nombre}</strong><small>{rolDe(cuenta)}</small>{nombrePrograma ? <small className="sidebar-programa">{nombrePrograma}</small> : null}</div>
           </div>
           <nav>
             {menuDe(cuenta, ruta).map((item) => (

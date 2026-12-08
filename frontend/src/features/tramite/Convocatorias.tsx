@@ -84,8 +84,8 @@ function Paginador({ pagina, total, onPagina }: { pagina: number; total: number;
   );
 }
 
-export function Marco({ children }: { children: ReactNode; ancho?: string }) {
-  return <Cascaron>{children}</Cascaron>;
+export function Marco({ children, programa }: { children: ReactNode; ancho?: string; programa?: string }) {
+  return <Cascaron programa={programa}>{children}</Cascaron>;
 }
 
 export function PaginaConvocatorias() {
@@ -223,7 +223,7 @@ export function DetalleConvocatoria() {
   const resultados = fila?.anexos.filter((anexo) => anexo.tipo === 'resultado') || [];
 
   return (
-    <Marco>
+    <Marco programa={String(fila?.id) === id && fila?.programas.length === 1 ? fila.programas[0].clave : undefined}>
       <Link to="/tramite/convocatorias" className="btn btn-outline">Volver</Link>
       {error ? <p className="aviso">{error}</p> : null}
       {fila ? (

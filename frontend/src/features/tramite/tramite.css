@@ -30,6 +30,7 @@
 .pb .sidebar-logo { color: #80c28a; font-size: 34px; line-height: 1; }
 .pb .sidebar-brand strong { font-size: 16px; }
 .pb .sidebar-brand small { display: block; font-size: 11px; margin-top: 4px; opacity: .9; }
+.pb .sidebar-brand .sidebar-programa { display: none; }
 .pb .navlink { position: relative; z-index: 1; display: flex; align-items: center; gap: 12px; padding: 14px; margin-bottom: 6px; color: white; font-size: 15px; border-radius: 10px; background: transparent; border: 0; width: 100%; text-align: left; }
 .pb .navlink.active { background: linear-gradient(90deg,#46794c,#3b704c); font-weight: 600; }
 .pb .navlink:hover { background: rgba(255,255,255,.12); }
@@ -221,6 +222,7 @@
   .pb aside { width: auto; }
   .pb .rejilla, .pb .grupo, .pb .programs, .pb .datos, .pb .tecnicos { grid-template-columns: 1fr; }
   .pb .document-chip { display: none; }
+  .pb .sidebar-brand .sidebar-programa { display: block; }
   .pb .persona-encabezado { display: none; }
   .pb .persona-fila { grid-template-columns: 1fr; }
 }
