@@ -1,8 +1,9 @@
 import asyncio
 import json
+import logging
 import pathlib
 from datetime import datetime, timezone
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Tuple
 import httpx
 import yaml
 from sqlalchemy.exc import SQLAlchemyError
@@ -36,10 +37,18 @@ from app.schemas.forest import (
     MunicipalChangeMapResponse,
     LayerSpec,
 )
+from app.services.hansen_tile_renderer import HansenTileRenderer
+
+logger = logging.getLogger(__name__)
 
 
 class ForestServiceUnavailableError(Exception):
     """Raised when the underlying database or required persistence store is unreachable."""
+    pass
+
+
+class ForestRegionNotFoundError(Exception):
+    """Raised when a requested region_id does not exist in official INEGI Marco Geoestadistico."""
     pass
 
 
@@ -48,6 +57,20 @@ MVP_MAX_YEAR = 2025
 POSITIVE_TILE_CACHE_TTL_SECONDS = 21600  # 6 hours
 NEGATIVE_TILE_CACHE_TTL_SECONDS = 60     # 60 seconds
 MAX_RASTER_TOKEN_AGE_SECONDS = 86400     # 24 hours
+
+MAPBIOMAS_TRANSITION_LEGEND = [
+    {"code": 1, "label": "Recuperación hacia bosque o área natural", "color": "#06FF00"},
+    {"code": 2, "label": "Ganancia de cuerpos de agua", "color": "#3FACFF"},
+    {"code": 3, "label": "Reducción de cuerpos de agua", "color": "#FFA500"},
+    {"code": 4, "label": "Ganancia de plantación forestal", "color": "#8A2BE2"},
+    {"code": 5, "label": "Conversión de bosque/natural a agropecuario o urbano", "color": "#FF0000"},
+]
+
+HANSEN_LOSS_LEGEND = [
+    {"label": "Pérdida temprana (2010–2014)", "color": "#f59e0b"},
+    {"label": "Pérdida intermedia (2015–2019)", "color": "#ea580c"},
+    {"label": "Pérdida reciente (2020–2025)", "color": "#dc2626"},
+]
 
 
 class ForestService:
@@ -80,12 +103,22 @@ class ForestService:
         else:
             self.data_dir = pathlib.Path(__file__).resolve().parent.parent / "data" / "inegi"
 
+        self.hansen_renderer = HansenTileRenderer(self.data_dir.parent)
+
         self._metadata_cache: Optional[ForestMetadataResponse] = None
         self._catalog_cache: Optional[List[RegionSummary]] = None
         self._feature_map: Dict[str, Dict[str, Any]] = {}
-        self._state_data: Optional[Dict[str, Any]] = None
-        self._tile_cache: Dict[int, Dict[str, Any]] = {}
-        self._tile_failure_cache: Dict[int, datetime] = {}
+        self._geojson_cache: Dict[str, Dict[str, Any]] = {}
+        self._tile_cache: Dict[Any, Dict[str, Any]] = {}
+        self._tile_failure_cache: Dict[Any, datetime] = {}
+        self._tile_locks: Dict[Any, asyncio.Lock] = {}
+
+    def _get_tile_lock(self, key: Any) -> asyncio.Lock:
+        lock = self._tile_locks.get(key)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._tile_locks[key] = lock
+        return lock
 
     def _load_configs(self):
         if self._metadata_cache is not None:
@@ -116,26 +149,26 @@ class ForestService:
             for c in legend_data.get("classes", [])
         ]
 
-        sources_map = {
-            k: DataSourceInfo(
+        sources_map = {}
+        for k, v in sources_data.items():
+            is_vector = k.startswith("inegi")
+            sources_map[k] = DataSourceInfo(
                 key=v.get("key", k),
                 provider=v.get("provider", ""),
                 product=v.get("product", ""),
                 collection_version=v.get("collection_version", v.get("version", "1.0")),
                 asset_id=v.get("asset_id", ""),
-                first_year=v.get("first_year", 2010),
-                last_year=v.get("last_year", 2025),
-                mvp_first_year=v.get("mvp_first_year", 2010),
-                mvp_last_year=v.get("mvp_last_year", 2025),
-                resolution_m=float(v.get("resolution_m", 30.0)),
+                first_year=v.get("first_year", 2023 if is_vector else MVP_MIN_YEAR),
+                last_year=v.get("last_year", 2023 if is_vector else MVP_MAX_YEAR),
+                mvp_first_year=v.get("mvp_first_year", MVP_MIN_YEAR),
+                mvp_last_year=v.get("mvp_last_year", MVP_MAX_YEAR),
+                resolution_m=float(v.get("resolution_m", 0.0 if is_vector else 30.0)),
                 license=v.get("license", ""),
                 citation=v.get("citation", ""),
                 methodology_url=v.get("methodology_url"),
             )
-            for k, v in sources_data.items()
-        }
 
-        years = list(range(2010, 2026))
+        years = list(range(MVP_MIN_YEAR, MVP_MAX_YEAR + 1))
 
         self._metadata_cache = ForestMetadataResponse(
             years_available=years,
@@ -171,6 +204,26 @@ class ForestService:
         ]
         return self._catalog_cache
 
+    def get_state_summary(self) -> RegionSummary:
+        state_geojson = self.get_state_geojson(simplified=True)
+        props = state_geojson["features"][0]["properties"] if state_geojson.get("features") else {}
+        return RegionSummary(
+            inegi_code="15",
+            cve_mun="000",
+            name="Estado de México",
+            area_ha=props.get("area_ha", 2235175.16),
+            bbox=props.get("bbox", [-100.6131, 18.3669, -98.5969, 20.2859]),
+            center=[19.35, -99.65],
+        )
+
+    def get_regions(self, region_type: Optional[str] = "municipality") -> List[RegionSummary]:
+        normalized = (region_type or "municipality").lower().strip()
+        if normalized == "state":
+            return [self.get_state_summary()]
+        if normalized == "all":
+            return [self.get_state_summary(), *self.get_municipalities()]
+        return self.get_municipalities()
+
     def get_region_detail(self, region_id: str) -> Optional[RegionDetail]:
         # Check if region is state
         if region_id in ["15", "MEX", "edomex"]:
@@ -199,15 +252,11 @@ class ForestService:
 
         # Load geometry from GeoJSON
         if not self._feature_map:
-            geojson_path = self.data_dir / "edomex_125_municipios_simplified.geojson"
-            if not geojson_path.exists():
-                geojson_path = self.data_dir / "edomex_125_municipios.geojson"
-            if geojson_path.exists():
-                d = json.loads(geojson_path.read_text(encoding="utf-8"))
-                for feat in d.get("features", []):
-                    code = feat.get("properties", {}).get("inegi_code")
-                    if code:
-                        self._feature_map[code] = feat
+            geojson = self.get_municipalities_geojson(simplified=True)
+            for feat in geojson.get("features", []):
+                code = feat.get("properties", {}).get("inegi_code")
+                if code:
+                    self._feature_map[code] = feat
 
         feat = self._feature_map.get(match.inegi_code)
         geom = feat.get("geometry") if feat else None
@@ -224,22 +273,42 @@ class ForestService:
             geometry=geom,
         )
 
+    def _resolve_region_or_raise(self, region_id: str) -> RegionDetail:
+        detail = self.get_region_detail(region_id)
+        if detail is None:
+            raise ForestRegionNotFoundError(
+                f"Region '{region_id}' not found in official INEGI Marco Geoestadístico."
+            )
+        return detail
+
     def get_state_geojson(self, simplified: bool = True) -> Dict[str, Any]:
+        cache_key = f"state:{simplified}"
+        if cache_key in self._geojson_cache:
+            return self._geojson_cache[cache_key]
+
         fname = "edomex_state_simplified.geojson" if simplified else "edomex_state.geojson"
         path = self.data_dir / fname
         if not path.exists():
             path = self.data_dir / "edomex_state.geojson"
         if path.exists():
-            return json.loads(path.read_text(encoding="utf-8"))
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            self._geojson_cache[cache_key] = payload
+            return payload
         return {"type": "FeatureCollection", "features": []}
 
     def get_municipalities_geojson(self, simplified: bool = True) -> Dict[str, Any]:
+        cache_key = f"municipalities:{simplified}"
+        if cache_key in self._geojson_cache:
+            return self._geojson_cache[cache_key]
+
         fname = "edomex_125_municipios_simplified.geojson" if simplified else "edomex_125_municipios.geojson"
         path = self.data_dir / fname
         if not path.exists():
             path = self.data_dir / "edomex_125_municipios.geojson"
         if path.exists():
-            return json.loads(path.read_text(encoding="utf-8"))
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            self._geojson_cache[cache_key] = payload
+            return payload
         return {"type": "FeatureCollection", "features": []}
 
     def _get_db_session(self) -> Session:
@@ -248,42 +317,50 @@ class ForestService:
         except SQLAlchemyError as exc:
             raise ForestServiceUnavailableError(f"Unable to initialize database session: {exc}") from exc
 
-    def _verify_db_connectivity(self) -> None:
-        session = self._get_db_session()
-        try:
-            session.query(DataSource.id).limit(1).all()
-        except SQLAlchemyError as exc:
-            raise ForestServiceUnavailableError(f"Database connectivity failure: {exc}") from exc
-        finally:
-            session.close()
+    def _latest_processing_version(self, session: Session, model, *filters) -> Optional[str]:
+        row = (
+            session.query(model.processing_version)
+            .filter(*filters)
+            .order_by(model.created_at.desc())
+            .first()
+        )
+        return row[0] if row else None
 
-    def get_annual_stats(self, region_id: str, year_from: int = MVP_MIN_YEAR, year_to: int = MVP_MAX_YEAR) -> AnnualStatsResponse:
+    def get_annual_stats(
+        self, region_id: str, year_from: int = MVP_MIN_YEAR, year_to: int = MVP_MAX_YEAR
+    ) -> AnnualStatsResponse:
         self._load_configs()
-        region_detail = self.get_region_detail(region_id)
-        name = region_detail.name if region_detail else region_id
+        region_detail = self._resolve_region_or_raise(region_id)
+        canonical_id = region_detail.inegi_code
+        name = region_detail.name
 
         clamped_from = max(MVP_MIN_YEAR, year_from)
         clamped_to = min(MVP_MAX_YEAR, year_to)
 
-        # Query database for ingested statistics using singleton pool
         db_stats_by_year: Dict[int, Dict[int, float]] = {}
         session = self._get_db_session()
         try:
-            records = (
-                session.query(RegionYearStat)
-                .filter(
-                    RegionYearStat.region_id == region_id,
-                    RegionYearStat.year >= clamped_from,
-                    RegionYearStat.year <= clamped_to,
-                )
-                .all()
-            )
+            ds = session.query(DataSource.id).filter_by(key="mapbiomas_mexico").first()
+            base_filters = [
+                RegionYearStat.region_id == canonical_id,
+                RegionYearStat.year >= clamped_from,
+                RegionYearStat.year <= clamped_to,
+            ]
+            if ds:
+                base_filters.append(RegionYearStat.source_id == ds[0])
+            latest_ver = self._latest_processing_version(session, RegionYearStat, *base_filters)
+            if latest_ver:
+                base_filters.append(RegionYearStat.processing_version == latest_ver)
+
+            records = session.query(RegionYearStat).filter(*base_filters).all()
             for r in records:
                 if r.year not in db_stats_by_year:
                     db_stats_by_year[r.year] = {}
                 db_stats_by_year[r.year][r.class_code] = float(r.area_ha)
         except SQLAlchemyError as exc:
-            raise ForestServiceUnavailableError(f"Failed querying annual stats for region '{region_id}': {exc}") from exc
+            raise ForestServiceUnavailableError(
+                f"Failed querying annual stats for region '{canonical_id}': {exc}"
+            ) from exc
         finally:
             session.close()
 
@@ -323,7 +400,6 @@ class ForestService:
                         else:
                             plantation_ha_sum += ha
                 else:
-                    # Ingested year exists but this class had 0 ha, or year is not ingested yet (None, never fake 0.0)
                     classes.append(
                         AnnualClassStat(
                             code=c.code,
@@ -348,7 +424,7 @@ class ForestService:
             )
 
         return AnnualStatsResponse(
-            region_id=region_id,
+            region_id=canonical_id,
             region_name=name,
             indicator="land_cover_area_by_class",
             unit="ha",
@@ -366,9 +442,12 @@ class ForestService:
     ) -> AnnualStatsResponse:
         return await asyncio.to_thread(self.get_annual_stats, region_id, year_from, year_to)
 
-    def get_loss_stats(self, region_id: str, year_from: int = MVP_MIN_YEAR, year_to: int = MVP_MAX_YEAR) -> LossStatsResponse:
-        region_detail = self.get_region_detail(region_id)
-        name = region_detail.name if region_detail else region_id
+    def get_loss_stats(
+        self, region_id: str, year_from: int = MVP_MIN_YEAR, year_to: int = MVP_MAX_YEAR
+    ) -> LossStatsResponse:
+        region_detail = self._resolve_region_or_raise(region_id)
+        canonical_id = region_detail.inegi_code
+        name = region_detail.name
 
         clamped_from = max(MVP_MIN_YEAR, year_from)
         clamped_to = min(MVP_MAX_YEAR, year_to)
@@ -376,21 +455,25 @@ class ForestService:
         loss_by_year: Dict[int, float] = {}
         session = self._get_db_session()
         try:
-            rows = (
-                session.query(RegionLossStat)
-                .filter(
-                    RegionLossStat.region_id == region_id,
-                    RegionLossStat.year >= clamped_from,
-                    RegionLossStat.year <= clamped_to,
-                    RegionLossStat.canopy_threshold_pct == 30,
-                )
-                .all()
-            )
+            ds = session.query(DataSource.id).filter_by(key="hansen_gfc").first()
+            base_filters = [
+                RegionLossStat.region_id == canonical_id,
+                RegionLossStat.year >= clamped_from,
+                RegionLossStat.year <= clamped_to,
+                RegionLossStat.canopy_threshold_pct == 30,
+            ]
+            if ds:
+                base_filters.append(RegionLossStat.source_id == ds[0])
+            latest_ver = self._latest_processing_version(session, RegionLossStat, *base_filters)
+            if latest_ver:
+                base_filters.append(RegionLossStat.processing_version == latest_ver)
+
+            rows = session.query(RegionLossStat).filter(*base_filters).all()
             for r in rows:
                 loss_by_year[r.year] = float(r.gross_loss_ha)
         except SQLAlchemyError as exc:
             raise ForestServiceUnavailableError(
-                f"Failed querying tree cover loss stats for region '{region_id}': {exc}"
+                f"Failed querying tree cover loss stats for region '{canonical_id}': {exc}"
             ) from exc
         finally:
             session.close()
@@ -406,7 +489,7 @@ class ForestService:
         total_loss = round(sum(loss_by_year.values()), 4) if has_data else None
 
         return LossStatsResponse(
-            region_id=region_id,
+            region_id=canonical_id,
             region_name=name,
             indicator="gross_tree_cover_loss",
             unit="ha",
@@ -430,33 +513,42 @@ class ForestService:
         self, region_id: str, year_from: int = MVP_MIN_YEAR, year_to: int = MVP_MAX_YEAR
     ) -> TransitionStatsResponse:
         self._load_configs()
-        region_detail = self.get_region_detail(region_id)
-        name = region_detail.name if region_detail else region_id
+        region_detail = self._resolve_region_or_raise(region_id)
+        canonical_id = region_detail.inegi_code
+        name = region_detail.name
 
         class_lookup = {c.code: c for c in self._metadata_cache.legend_classes}
 
         session = self._get_db_session()
         try:
+            ds = session.query(DataSource.id).filter_by(key="mapbiomas_mexico").first()
+            base_filters = [
+                RegionTransitionStat.region_id == canonical_id,
+                RegionTransitionStat.year_from == year_from,
+                RegionTransitionStat.year_to == year_to,
+            ]
+            if ds:
+                base_filters.append(RegionTransitionStat.source_id == ds[0])
+            latest_ver = self._latest_processing_version(session, RegionTransitionStat, *base_filters)
+            if latest_ver:
+                base_filters.append(RegionTransitionStat.processing_version == latest_ver)
+
             rows = (
                 session.query(RegionTransitionStat)
-                .filter(
-                    RegionTransitionStat.region_id == region_id,
-                    RegionTransitionStat.year_from == year_from,
-                    RegionTransitionStat.year_to == year_to,
-                )
+                .filter(*base_filters)
                 .order_by(RegionTransitionStat.area_ha.desc())
                 .all()
             )
         except SQLAlchemyError as exc:
             raise ForestServiceUnavailableError(
-                f"Failed querying transition stats for region '{region_id}': {exc}"
+                f"Failed querying transition stats for region '{canonical_id}': {exc}"
             ) from exc
         finally:
             session.close()
 
         if not rows:
             return TransitionStatsResponse(
-                region_id=region_id,
+                region_id=canonical_id,
                 region_name=name,
                 year_from=year_from,
                 year_to=year_to,
@@ -502,9 +594,11 @@ class ForestService:
 
         if valid_common_ha <= 0:
             valid_common_ha = changed_sum + unchanged_sum
+        elif unchanged_sum == 0.0 and valid_common_ha > changed_sum:
+            unchanged_sum = max(0.0, valid_common_ha - changed_sum)
 
         return TransitionStatsResponse(
-            region_id=region_id,
+            region_id=canonical_id,
             region_name=name,
             year_from=year_from,
             year_to=year_to,
@@ -531,6 +625,17 @@ class ForestService:
 
         session = self._get_db_session()
         try:
+            ds = session.query(DataSource.id).filter_by(key="mapbiomas_mexico").first()
+            base_filters = [
+                RegionYearStat.region_id != "15",
+                RegionYearStat.year.in_([year_from, year_to]),
+            ]
+            if ds:
+                base_filters.append(RegionYearStat.source_id == ds[0])
+            latest_ver = self._latest_processing_version(session, RegionYearStat, *base_filters)
+            if latest_ver:
+                base_filters.append(RegionYearStat.processing_version == latest_ver)
+
             records = (
                 session.query(
                     RegionYearStat.region_id,
@@ -538,10 +643,7 @@ class ForestService:
                     RegionYearStat.class_code,
                     RegionYearStat.area_ha,
                 )
-                .filter(
-                    RegionYearStat.region_id != "15",
-                    RegionYearStat.year.in_([year_from, year_to]),
-                )
+                .filter(*base_filters)
                 .all()
             )
         except SQLAlchemyError as exc:
@@ -553,7 +655,14 @@ class ForestService:
         for region_id, year_val, class_code, area_ha in records:
             entry = by_muni.setdefault(
                 region_id,
-                {"from_ha": 0.0, "to_ha": 0.0, "has_from": False, "has_to": False, "nodata_ha": 0.0},
+                {
+                    "from_ha": 0.0,
+                    "to_ha": 0.0,
+                    "has_from": False,
+                    "has_to": False,
+                    "nodata_from": 0.0,
+                    "nodata_to": 0.0,
+                },
             )
             val = float(area_ha)
             if year_val == year_from:
@@ -561,18 +670,19 @@ class ForestService:
                 if class_code in approved_codes:
                     entry["from_ha"] += val
                 elif class_code == 27:
-                    entry["nodata_ha"] += val
+                    entry["nodata_from"] += val
             elif year_val == year_to:
                 entry["has_to"] = True
                 if class_code in approved_codes:
                     entry["to_ha"] += val
                 elif class_code == 27:
-                    entry["nodata_ha"] += val
+                    entry["nodata_to"] += val
 
         items: List[MunicipalChangeItem] = []
         any_ready = False
         for m in mun_catalog:
             st = by_muni.get(m.inegi_code)
+            nodata_ha = max(st["nodata_from"], st["nodata_to"]) if st else 0.0
             if not st or not st["has_from"] or not st["has_to"]:
                 items.append(
                     MunicipalChangeItem(
@@ -581,7 +691,7 @@ class ForestService:
                         forest_from_ha=None,
                         forest_to_ha=None,
                         delta_forest_ha=None,
-                        nodata_ha=st["nodata_ha"] if st else 0.0,
+                        nodata_ha=round(nodata_ha, 2),
                         change_category="nodata",
                     )
                 )
@@ -603,7 +713,7 @@ class ForestService:
                     forest_from_ha=round(st["from_ha"], 2),
                     forest_to_ha=round(st["to_ha"], 2),
                     delta_forest_ha=round(delta, 2),
-                    nodata_ha=round(st["nodata_ha"], 2),
+                    nodata_ha=round(nodata_ha, 2),
                     change_category=cat,
                 )
             )
@@ -624,7 +734,11 @@ class ForestService:
     def _persist_raster_tile_url(self, year: int, live_url: str, now: datetime) -> None:
         session = self._get_db_session()
         try:
-            rps = session.query(RasterProduct).filter_by(indicator="land_cover", year=year).all()
+            rps = (
+                session.query(RasterProduct)
+                .filter_by(indicator="land_cover", year=year, region_scope="15")
+                .all()
+            )
             for rp in rps:
                 rp.tile_url_template = live_url
                 rp.status = "ready"
@@ -635,11 +749,24 @@ class ForestService:
         finally:
             session.close()
 
-    def _get_fresh_db_raster_product(self, indicator: str, year: int, now: datetime) -> Optional[Dict[str, str]]:
+    def _get_fresh_db_raster_product(
+        self, indicator: str, year: int, now: datetime
+    ) -> Optional[Dict[str, str]]:
         session = self._get_db_session()
         try:
-            rp = session.query(RasterProduct).filter_by(indicator=indicator, year=year).first()
-            if rp and rp.status == "ready" and rp.tile_url_template:
+            rp = (
+                session.query(RasterProduct)
+                .filter_by(indicator=indicator, year=year, region_scope="15", status="ready")
+                .order_by(RasterProduct.produced_at.desc())
+                .first()
+            )
+            if rp and rp.tile_url_template:
+                # Permanent self-hosted tiles never expire after 24h
+                if rp.tile_strategy == "local_xyz" or rp.tile_url_template.startswith("/"):
+                    return {
+                        "tile_url_template": rp.tile_url_template,
+                        "tile_strategy": rp.tile_strategy,
+                    }
                 produced = rp.produced_at
                 if produced is not None:
                     if produced.tzinfo is None:
@@ -651,14 +778,16 @@ class ForestService:
                         }
             return None
         except SQLAlchemyError as exc:
-            raise ForestServiceUnavailableError(f"Failed querying raster products for {indicator} {year}: {exc}") from exc
+            raise ForestServiceUnavailableError(
+                f"Failed querying raster products for {indicator} {year}: {exc}"
+            ) from exc
         finally:
             session.close()
 
     async def _fetch_live_tile_url_async(self, year: int) -> Optional[str]:
         """
         Asynchronously fetches or returns cached live Earth Engine XYZ tile URL template from MapBiomas México API.
-        Uses a 6-hour positive cache and a 60-second negative cache to prevent event loop blocking and upstream storms.
+        Uses per-year asyncio.Lock, a 6-hour positive cache, and a 60-second negative cache.
         """
         now = datetime.now(timezone.utc)
         cached = self._tile_cache.get(year)
@@ -669,32 +798,95 @@ class ForestService:
         if failed_at and (now - failed_at).total_seconds() < NEGATIVE_TILE_CACHE_TTL_SECONDS:
             return None
 
-        leaf_pixels = [88, 89, 3, 5, 66, 45, 11, 15, 36, 19, 9, 21, 24, 25, 33, 34, 27]
-        query = "&".join([f"pixelValue={v}" for v in leaf_pixels])
-        url = f"https://prd.plataforma.mapbiomas.org/api/v1/mexico/maps/map?subthemeKey=coverage_lclu&legendKey=default&year={year}&{query}"
-        headers = {"tenant-id": "mapbiomas", "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+        async with self._get_tile_lock(year):
+            now = datetime.now(timezone.utc)
+            cached = self._tile_cache.get(year)
+            if cached and (now - cached["timestamp"]).total_seconds() < POSITIVE_TILE_CACHE_TTL_SECONDS:
+                return cached["url"]
 
-        try:
-            async with httpx.AsyncClient(timeout=8.0) as client:
-                resp = await client.get(url, headers=headers)
-                if resp.status_code == 200:
-                    data = resp.json()
-                    live_url = data.get("url")
-                    if live_url:
-                        self._tile_cache[year] = {"url": live_url, "timestamp": now}
-                        self._tile_failure_cache.pop(year, None)
-                        try:
-                            await asyncio.to_thread(self._persist_raster_tile_url, year, live_url, now)
-                        except ForestServiceUnavailableError:
-                            pass
-                        return live_url
-        except (httpx.HTTPError, ValueError):
-            pass
+            failed_at = self._tile_failure_cache.get(year)
+            if failed_at and (now - failed_at).total_seconds() < NEGATIVE_TILE_CACHE_TTL_SECONDS:
+                return None
 
-        self._tile_failure_cache[year] = now
-        return None
+            leaf_pixels = [88, 89, 3, 5, 66, 45, 11, 15, 36, 19, 9, 21, 24, 25, 33, 34, 27]
+            query = "&".join([f"pixelValue={v}" for v in leaf_pixels])
+            url = (
+                "https://prd.plataforma.mapbiomas.org/api/v1/mexico/maps/map"
+                f"?subthemeKey=coverage_lclu&legendKey=default&year={year}&{query}"
+            )
+            headers = {"tenant-id": "mapbiomas", "User-Agent": "Probosque-FEPI-Visor/1.0"}
 
-    async def get_layers_async(self, indicator: Optional[str] = None, year: Optional[int] = None) -> List[LayerSpec]:
+            try:
+                async with httpx.AsyncClient(timeout=8.0) as client:
+                    resp = await client.get(url, headers=headers)
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        live_url = data.get("url")
+                        if live_url:
+                            self._tile_cache[year] = {"url": live_url, "timestamp": now}
+                            self._tile_failure_cache.pop(year, None)
+                            try:
+                                await asyncio.to_thread(self._persist_raster_tile_url, year, live_url, now)
+                            except ForestServiceUnavailableError:
+                                pass
+                            return live_url
+            except (httpx.HTTPError, ValueError):
+                pass
+
+            self._tile_failure_cache[year] = now
+            return None
+
+    async def _fetch_live_transition_tile_url_async(self, year_from: int, year_to: int) -> Optional[str]:
+        """
+        Fetches official 30m pixel-level MapBiomas transition tiles for (year_from -> year_to) (HU-VIS-11).
+        """
+        cache_key: Tuple[str, int, int] = ("transitions", year_from, year_to)
+        now = datetime.now(timezone.utc)
+        cached = self._tile_cache.get(cache_key)
+        if cached and (now - cached["timestamp"]).total_seconds() < POSITIVE_TILE_CACHE_TTL_SECONDS:
+            return cached["url"]
+
+        failed_at = self._tile_failure_cache.get(cache_key)
+        if failed_at and (now - failed_at).total_seconds() < NEGATIVE_TILE_CACHE_TTL_SECONDS:
+            return None
+
+        async with self._get_tile_lock(cache_key):
+            now = datetime.now(timezone.utc)
+            cached = self._tile_cache.get(cache_key)
+            if cached and (now - cached["timestamp"]).total_seconds() < POSITIVE_TILE_CACHE_TTL_SECONDS:
+                return cached["url"]
+
+            url = (
+                "https://prd.plataforma.mapbiomas.org/api/v1/mexico/maps/map"
+                f"?subthemeKey=coverage_lclu_transitions&legendKey=coverage_lclu_transitions"
+                f"&year={year_from}&year={year_to}&pixelValue=1&pixelValue=2&pixelValue=3&pixelValue=4&pixelValue=5"
+            )
+            headers = {"tenant-id": "mapbiomas", "User-Agent": "Probosque-FEPI-Visor/1.0"}
+
+            try:
+                async with httpx.AsyncClient(timeout=8.0) as client:
+                    resp = await client.get(url, headers=headers)
+                    if resp.status_code == 200:
+                        live_url = resp.json().get("url")
+                        if live_url:
+                            self._tile_cache[cache_key] = {"url": live_url, "timestamp": now}
+                            self._tile_failure_cache.pop(cache_key, None)
+                            return live_url
+            except (httpx.HTTPError, ValueError):
+                pass
+
+            self._tile_failure_cache[cache_key] = now
+            return None
+
+    async def render_hansen_tile_async(self, year: int, z: int, x: int, y: int) -> Optional[bytes]:
+        return await asyncio.to_thread(self.hansen_renderer.render_tile, year, z, x, y)
+
+    async def get_layers_async(
+        self,
+        indicator: Optional[str] = None,
+        year: Optional[int] = None,
+        pair_year: Optional[int] = None,
+    ) -> List[LayerSpec]:
         self._load_configs()
         target_year = year if year is not None else MVP_MAX_YEAR
         if target_year < MVP_MIN_YEAR or target_year > MVP_MAX_YEAR:
@@ -713,12 +905,17 @@ class ForestService:
                 tile_url = live_tile_url
                 layer_status = "ready"
             else:
-                db_rp = await asyncio.to_thread(self._get_fresh_db_raster_product, "land_cover", target_year, now)
-                if db_rp:
-                    tile_url = db_rp["tile_url_template"]
-                    tile_strategy = db_rp["tile_strategy"]
-                    layer_status = "ready"
-                else:
+                try:
+                    db_rp = await asyncio.to_thread(self._get_fresh_db_raster_product, "land_cover", target_year, now)
+                    if db_rp:
+                        tile_url = db_rp["tile_url_template"]
+                        tile_strategy = db_rp["tile_strategy"]
+                        layer_status = "ready"
+                    else:
+                        layer_status = "unavailable"
+                except ForestServiceUnavailableError:
+                    if indicator == "land_cover":
+                        raise
                     layer_status = "unavailable"
 
             legend_items = [
@@ -740,9 +937,27 @@ class ForestService:
             )
 
         if indicator is None or indicator == "tree_cover_loss":
-            hansen_rp = await asyncio.to_thread(
-                self._get_fresh_db_raster_product, "tree_cover_loss", target_year, now
-            )
+            hansen_rp: Optional[Dict[str, str]] = None
+            hansen_status = "pending_ingest"
+            try:
+                hansen_rp = await asyncio.to_thread(
+                    self._get_fresh_db_raster_product, "tree_cover_loss", target_year, now
+                )
+                if hansen_rp:
+                    hansen_status = "ready"
+            except ForestServiceUnavailableError:
+                if indicator == "tree_cover_loss":
+                    raise
+                hansen_status = "unavailable"
+
+            # Fallback to permanent self-hosted raster if present on disk
+            if not hansen_rp and hansen_status != "unavailable" and self.hansen_renderer.is_available():
+                hansen_rp = {
+                    "tile_url_template": f"/api/v1/forest/tiles/tree-cover-loss/{target_year}/{{z}}/{{x}}/{{y}}.png",
+                    "tile_strategy": "local_xyz",
+                }
+                hansen_status = "ready"
+
             layers.append(
                 LayerSpec(
                     id=f"hansen_loss_{target_year}",
@@ -751,12 +966,28 @@ class ForestService:
                     year=target_year,
                     tile_strategy=hansen_rp["tile_strategy"] if hansen_rp else "xyz",
                     tile_url_template=hansen_rp["tile_url_template"] if hansen_rp else None,
-                    status="ready" if hansen_rp else "pending_ingest",
-                    legend=[
-                        {"label": "Pérdida temprana (2010–2014)", "color": "#f59e0b"},
-                        {"label": "Pérdida intermedia (2015–2019)", "color": "#ea580c"},
-                        {"label": "Pérdida reciente (2020–2025)", "color": "#dc2626"},
-                    ],
+                    status=hansen_status,
+                    legend=HANSEN_LOSS_LEGEND,
+                )
+            )
+
+        if indicator in ("transitions", "transition"):
+            from_yr = pair_year if pair_year is not None else MVP_MIN_YEAR
+            if from_yr >= target_year:
+                raise ValueError("pair_year (year_from) must be strictly less than year (year_to).")
+
+            trans_url = await self._fetch_live_transition_tile_url_async(from_yr, target_year)
+            layers.append(
+                LayerSpec(
+                    id=f"transitions_{from_yr}_{target_year}",
+                    indicator="transitions",
+                    name=f"Transiciones de Cobertura {from_yr}→{target_year} (MapBiomas Col. 1.0)",
+                    year=target_year,
+                    pair_year=from_yr,
+                    tile_strategy="xyz",
+                    tile_url_template=trans_url,
+                    status="ready" if trans_url else "unavailable",
+                    legend=MAPBIOMAS_TRANSITION_LEGEND,
                 )
             )
 
@@ -764,4 +995,3 @@ class ForestService:
 
 
 forest_service = ForestService()
-

@@ -167,11 +167,12 @@ function Chip({ cuenta }: { cuenta: CuentaTramite | null }) {
 
 export function GuardaSesion() {
   const ruta = useLocation().pathname;
-  const vencido = tokenVencido();
+  const esRutaTramite = ruta === '/tramite' || ruta.startsWith('/tramite/');
+  const vencido = esRutaTramite && tokenVencido();
   useEffect(() => {
     if (vencido) irAConvocatoriasPublicas();
   }, [vencido]);
-  if (!vencido || ruta === RUTA_PUBLICA) return null;
+  if (!esRutaTramite || !vencido || ruta === RUTA_PUBLICA) return null;
   return <Navigate to={RUTA_PUBLICA} replace />;
 }
 

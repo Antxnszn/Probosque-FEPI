@@ -7,6 +7,7 @@ function assertTrue(condition: boolean, message: string): void {
 }
 
 import { ViewerHeader } from '../components/ViewerHeader';
+import { ViewerSidebar } from '../components/ViewerSidebar';
 import { SourceMetadataModal } from '../components/SourceMetadataModal';
 import { ForestStatsPanel } from '../components/ForestStatsPanel';
 import { ForestEvolutionChart } from '../components/ForestEvolutionChart';
@@ -142,6 +143,9 @@ export async function runForestViewerTests(): Promise<{ total: number; passed: n
         assertTrue(!html.includes('CC BY-SA 4.0'), 'Should not render outdated CC BY-SA 4.0');
         assertTrue(html.includes('Diciembre 2023'), 'Expected INEGI Diciembre 2023');
         assertTrue(html.includes('probosque-v1.0'), 'Expected probosque-v1.0 grouping version');
+        assertTrue(html.includes('role="dialog"'), 'Expected accessible dialog role');
+        assertTrue(html.includes('aria-modal="true"'), 'Expected aria-modal attribute');
+        assertTrue(!html.includes('is_native_forest ='), 'Should not leak internal code identifiers');
       },
     },
     {
@@ -326,6 +330,64 @@ export async function runForestViewerTests(): Promise<{ total: number; passed: n
           <ForestLossChart lossStats={lossReady} selectedYear={2025} />
         );
         assertTrue(directChartHtml.includes('Pérdida Bruta Anual de Dosel Arbóreo'), 'Expected loss chart header');
+      },
+    },
+    {
+      name: 'HU-VIS-19: ForestTransitionMatrix distinguishes HTTP 503 unavailable from pending_ingest',
+      fn: () => {
+        const unavailableTrans: TransitionStatsResponse = {
+          region_id: '15110',
+          region_name: 'Valle de Bravo',
+          year_from: 2010,
+          year_to: 2025,
+          source: { key: 'mapbiomas_mexico' },
+          transitions: [],
+          data_status: 'unavailable',
+        };
+        const html = renderToStaticMarkup(
+          <ForestTransitionMatrix
+            transitionStats={unavailableTrans}
+            yearFrom={2010}
+            yearTo={2025}
+            onRetry={() => {}}
+          />
+        );
+        assertTrue(html.includes('no disponible temporalmente'), 'Expected unavailable message for transitions');
+        assertTrue(html.includes('Reintentar consulta'), 'Expected retry button for transitions');
+        assertTrue(!html.includes('pendiente de ingesta cruzada'), 'Should not mask 503 as pending_ingest');
+      },
+    },
+    {
+      name: 'RN-05 / DoD-01: ViewerSidebar isolates Hansen from MapBiomas change tools and guards single-year in compare mode',
+      fn: () => {
+        const htmlHansen = renderToStaticMarkup(
+          <ViewerSidebar
+            municipalities={[MOCK_MUNI]}
+            selectedCode="15110"
+            onSelectMunicipality={() => {}}
+            activeIndicator="tree_cover_loss"
+            onChangeIndicator={() => {}}
+            isHansenReady={true}
+            selectedYear={2025}
+            onChangeYear={() => {}}
+            isCompareMode={true}
+            onToggleCompare={() => {}}
+            compareYearA={2010}
+            onChangeCompareYearA={() => {}}
+            compareYearB={2025}
+            onChangeCompareYearB={() => {}}
+            isChangeHighlightActive={false}
+            onToggleChangeHighlight={() => {}}
+            annualStats={null}
+            metadata={MOCK_METADATA}
+            onOpenMetadataModal={() => {}}
+            isOpenMobile={false}
+            onCloseMobile={() => {}}
+          />
+        );
+        assertTrue(!htmlHansen.includes('Resaltar zonas de cambio'), 'Should hide MapBiomas change highlight on Hansen');
+        assertTrue(!htmlHansen.includes('Contrastes detectados'), 'Should hide MapBiomas contrasts on Hansen');
+        assertTrue(htmlHansen.includes('Modo Comparativo activo'), 'Should explain single-year disable in compare mode');
       },
     },
   ];

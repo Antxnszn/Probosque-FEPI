@@ -111,7 +111,8 @@ class RasterProduct(Base):
     __table_args__ = (
         UniqueConstraint(
             "source_id", "indicator", "year", "pair_year", "region_scope", "processing_version",
-            name="uq_raster_product_unique"
+            name="uq_raster_product_unique",
+            postgresql_nulls_not_distinct=True,
         ),
         Index("idx_raster_indicator_year", "indicator", "year", "region_scope"),
     )

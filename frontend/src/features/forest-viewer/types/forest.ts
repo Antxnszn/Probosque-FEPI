@@ -145,7 +145,7 @@ export interface MunicipalChangeMapResponse {
 
 export interface LayerSpec {
   id: string;
-  indicator: 'land_cover' | 'tree_cover_loss' | 'transition';
+  indicator: 'land_cover' | 'tree_cover_loss' | 'transition' | 'transitions';
   name: string;
   year: number;
   pair_year?: number;

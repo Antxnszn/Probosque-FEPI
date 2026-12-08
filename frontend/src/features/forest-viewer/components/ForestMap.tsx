@@ -44,11 +44,13 @@ interface ForestMapProps {
   activeRasterLayer?: LayerSpec | null;
   compareRasterLayerA?: LayerSpec | null;
   compareRasterLayerB?: LayerSpec | null;
+  transitionRasterLayer?: LayerSpec | null;
   isChangeHighlightActive?: boolean;
   municipalChanges?: MunicipalChangeMapResponse | null;
   legendClasses?: LegendClass[];
   layerError?: string | null;
   onRetryLayer?: () => void;
+  resetViewTick?: number;
   isCompareMode: boolean;
   compareYearA: number;
   compareYearB: number;
@@ -56,6 +58,88 @@ interface ForestMapProps {
 
 // Bounding box for entire Estado de México
 const EDOMEX_BBOX: [number, number, number, number] = [-100.6131, 18.3669, -98.5969, 20.2859];
+const EDOMEX_FALLBACK_MAX_BOUNDS: [[number, number], [number, number]] = [
+  [-102.2, 17.8],
+  [-97.0, 20.85],
+];
+
+const MASK_OUTER_RING: GeoJSON.Position[] = [
+  [-118, 8],
+  [-82, 8],
+  [-82, 34],
+  [-118, 34],
+  [-118, 8],
+];
+
+const BASEMAP_MASK_COLORS: Record<BasemapMode, string> = {
+  carto_dark: '#16251E',
+  carto_positron: '#EDEAE0',
+  satellite: '#0F1A15',
+};
+
+function ringSignedArea(ring: GeoJSON.Position[]): number {
+  let area = 0;
+  for (let i = 0; i < ring.length - 1; i += 1) {
+    area += (ring[i + 1][0] - ring[i][0]) * (ring[i + 1][1] + ring[i][1]);
+  }
+  return area;
+}
+
+function ensureClockwise(ring: GeoJSON.Position[]): GeoJSON.Position[] {
+  // Positive shoelace value means clockwise in lon/lat; reverse if counter-clockwise
+  return ringSignedArea(ring) < 0 ? [...ring].reverse() : ring;
+}
+
+function buildOutsideMaskGeoJSON(stateGeoJSON: GeoJSON.FeatureCollection): GeoJSON.FeatureCollection {
+  const outerRings: GeoJSON.Position[][] = [];
+  const enclaveFeatures: GeoJSON.Feature<GeoJSON.Polygon>[] = [];
+
+  for (const feature of stateGeoJSON.features) {
+    const geom = feature.geometry;
+    if (!geom) continue;
+    if (geom.type === 'Polygon' && geom.coordinates.length > 0) {
+      outerRings.push(ensureClockwise(geom.coordinates[0]));
+      for (let i = 1; i < geom.coordinates.length; i += 1) {
+        enclaveFeatures.push({
+          type: 'Feature',
+          properties: { role: 'enclave-mask' },
+          geometry: { type: 'Polygon', coordinates: [geom.coordinates[i]] },
+        });
+      }
+    } else if (geom.type === 'MultiPolygon') {
+      for (const poly of geom.coordinates) {
+        if (poly.length > 0) {
+          outerRings.push(ensureClockwise(poly[0]));
+          for (let i = 1; i < poly.length; i += 1) {
+            enclaveFeatures.push({
+              type: 'Feature',
+              properties: { role: 'enclave-mask' },
+              geometry: { type: 'Polygon', coordinates: [poly[i]] },
+            });
+          }
+        }
+      }
+    }
+  }
+
+  const features: GeoJSON.Feature<GeoJSON.Polygon>[] = [];
+  if (outerRings.length > 0) {
+    features.push({
+      type: 'Feature',
+      properties: { role: 'outside-mask' },
+      geometry: {
+        type: 'Polygon',
+        coordinates: [MASK_OUTER_RING, ...outerRings],
+      },
+    });
+  }
+  features.push(...enclaveFeatures);
+
+  return {
+    type: 'FeatureCollection',
+    features,
+  };
+}
 
 const BASEMAP_STYLES: Record<BasemapMode, StyleSpecification> = {
   carto_dark: {
@@ -195,12 +279,15 @@ function syncMapSourcesAndLayers(
   rasterLayer: LayerSpec | null | undefined,
   opacity: number,
   isChangeHighlightActive: boolean,
-  municipalChanges: MunicipalChangeMapResponse | null
+  municipalChanges: MunicipalChangeMapResponse | null,
+  basemapMode: BasemapMode
 ) {
   if (!map.isStyleLoaded()) return;
 
   const RASTER_SRC = 'mapbiomas-raster';
   const RASTER_LYR = 'mapbiomas-raster-layer';
+  const MASK_SRC = 'edomex-outside-mask-source';
+  const MASK_LYR = 'edomex-outside-mask';
   const isRasterReady = rasterLayer?.status === 'ready' && !!rasterLayer?.tile_url_template;
 
   if (isRasterReady && rasterLayer?.tile_url_template) {
@@ -232,6 +319,16 @@ function syncMapSourcesAndLayers(
       });
     } else {
       (map.getSource('state-boundary') as GeoJSONSource).setData(stateGeoJSON);
+    }
+
+    const maskGeoJSON = buildOutsideMaskGeoJSON(stateGeoJSON);
+    if (!map.getSource(MASK_SRC)) {
+      map.addSource(MASK_SRC, {
+        type: 'geojson',
+        data: maskGeoJSON,
+      });
+    } else {
+      (map.getSource(MASK_SRC) as GeoJSONSource).setData(maskGeoJSON);
     }
   }
 
@@ -267,6 +364,23 @@ function syncMapSourcesAndLayers(
   } else {
     map.setPaintProperty('municipalities-fill', 'fill-color', fillColor);
     map.setPaintProperty('municipalities-fill', 'fill-opacity', fillOpacity);
+  }
+
+  const maskColor = BASEMAP_MASK_COLORS[basemapMode] || '#16251E';
+  if (stateGeoJSON && map.getSource(MASK_SRC)) {
+    if (!map.getLayer(MASK_LYR)) {
+      map.addLayer({
+        id: MASK_LYR,
+        type: 'fill',
+        source: MASK_SRC,
+        paint: {
+          'fill-color': maskColor,
+          'fill-opacity': 1.0,
+        },
+      });
+    } else {
+      map.setPaintProperty(MASK_LYR, 'fill-color', maskColor);
+    }
   }
 
   if (!map.getLayer('municipalities-borders')) {
@@ -306,8 +420,15 @@ function syncMapSourcesAndLayers(
     });
   }
 
-  if (map.getLayer(RASTER_LYR) && map.getLayer('municipalities-borders')) {
+  // Enforce strict layer z-order: raster -> municipalities-fill -> outside-mask -> borders -> state-outline
+  if (map.getLayer(RASTER_LYR) && map.getLayer('municipalities-fill')) {
     map.moveLayer(RASTER_LYR, 'municipalities-fill');
+  }
+  if (map.getLayer(MASK_LYR) && map.getLayer('municipalities-borders')) {
+    map.moveLayer(MASK_LYR, 'municipalities-borders');
+  }
+  if (map.getLayer('state-outline')) {
+    map.moveLayer('state-outline');
   }
 }
 
@@ -322,11 +443,13 @@ export const ForestMap: React.FC<ForestMapProps> = ({
   activeRasterLayer,
   compareRasterLayerA = null,
   compareRasterLayerB = null,
+  transitionRasterLayer = null,
   isChangeHighlightActive = false,
   municipalChanges = null,
   legendClasses = [],
   layerError = null,
   onRetryLayer,
+  resetViewTick = 0,
   isCompareMode,
   compareYearA,
   compareYearB,
@@ -348,6 +471,7 @@ export const ForestMap: React.FC<ForestMapProps> = ({
   const [rasterOpacity, setRasterOpacity] = useState<number>(0.85);
   const rasterOpacityRef = useRef<number>(0.85);
   const [showAllLegend, setShowAllLegend] = useState<boolean>(false);
+  const [isMobileLegendOpen, setIsMobileLegendOpen] = useState<boolean>(false);
   const [splitPercent, setSplitPercent] = useState<number>(50);
   const isDraggingSplitRef = useRef<boolean>(false);
 
@@ -356,22 +480,53 @@ export const ForestMap: React.FC<ForestMapProps> = ({
     basemapRef.current = basemap;
   }, [basemap]);
 
+  const lockedMinZoomRef = useRef<number>(5.8);
+  const lockedMaxBoundsRef = useRef<[[number, number], [number, number]]>(EDOMEX_FALLBACK_MAX_BOUNDS);
+
   useEffect(() => {
     rasterOpacityRef.current = rasterOpacity;
   }, [rasterOpacity]);
 
+  // Strict RN-05 isolation: change highlight only applies to MapBiomas land_cover
+  const effectiveChangeHighlight = isChangeHighlightActive && activeIndicator === 'land_cover';
+  const hasPixelTransitionRaster =
+    effectiveChangeHighlight &&
+    !isCompareMode &&
+    transitionRasterLayer?.status === 'ready' &&
+    !!transitionRasterLayer?.tile_url_template;
+  const useMunicipalChoropleth =
+    effectiveChangeHighlight &&
+    !hasPixelTransitionRaster &&
+    municipalChanges?.data_status === 'ready' &&
+    municipalChanges.items.length > 0;
+
   const choroplethStateRef = useRef<{ active: boolean; data: MunicipalChangeMapResponse | null }>({
-    active: isChangeHighlightActive,
+    active: useMunicipalChoropleth,
     data: municipalChanges,
   });
   useEffect(() => {
-    choroplethStateRef.current = { active: isChangeHighlightActive, data: municipalChanges };
-  }, [isChangeHighlightActive, municipalChanges]);
+    choroplethStateRef.current = { active: useMunicipalChoropleth, data: municipalChanges };
+  }, [useMunicipalChoropleth, municipalChanges]);
 
-  // Effective left layer: compareRasterLayerA when compare mode is active, otherwise activeRasterLayer
-  const primaryLayer = isCompareMode ? compareRasterLayerA : activeRasterLayer;
+  // Effective left layer: transition raster when HU-VIS-11 active in single mode, compareYearA in compare mode, else activeRasterLayer
+  const primaryLayer = isCompareMode
+    ? compareRasterLayerA
+    : hasPixelTransitionRaster
+    ? transitionRasterLayer
+    : activeRasterLayer;
 
-  // Initialize Primary MapLibre (Left / Single View)
+  // Compute dynamic minZoom cleanly via cameraForBounds without hijacking the user's current camera
+  const applyDynamicCameraLimits = useCallback((map: MapLibreMap | null) => {
+    if (!map) return;
+    const cam = map.cameraForBounds(EDOMEX_BBOX as LngLatBoundsLike, { padding: 30 });
+    const fittedZoom = cam?.zoom !== undefined ? Math.max(5.8, cam.zoom - 0.12) : 6.2;
+    lockedMinZoomRef.current = fittedZoom;
+    lockedMaxBoundsRef.current = EDOMEX_FALLBACK_MAX_BOUNDS;
+    map.setMinZoom(fittedZoom);
+    map.setMaxBounds(EDOMEX_FALLBACK_MAX_BOUNDS);
+  }, []);
+
+  // Initialize Primary MapLibre (Left / Single View) strictly bounded to Estado de México
   useEffect(() => {
     if (!mapContainerRef.current || mapRef.current) return;
 
@@ -380,6 +535,12 @@ export const ForestMap: React.FC<ForestMapProps> = ({
       style: BASEMAP_STYLES.carto_dark,
       bounds: EDOMEX_BBOX as LngLatBoundsLike,
       fitBoundsOptions: { padding: 30 },
+      maxBounds: EDOMEX_FALLBACK_MAX_BOUNDS,
+      minZoom: 5.8,
+      maxZoom: 16,
+      renderWorldCopies: false,
+      dragRotate: false,
+      pitchWithRotate: false,
       attributionControl: false,
     });
 
@@ -387,14 +548,15 @@ export const ForestMap: React.FC<ForestMapProps> = ({
     map.addControl(
       new maplibregl.AttributionControl({
         compact: true,
-        customAttribution: 'MapBiomas CC BY 4.0 · INEGI dic-2023 · Esri',
+        customAttribution: 'MapBiomas CC BY 4.0 · Hansen GFC v1.13 · INEGI dic-2023 · Esri',
       }),
       'bottom-left'
     );
 
     map.on('load', () => {
-      setMapLoaded(true);
       map.resize();
+      applyDynamicCameraLimits(map);
+      setMapLoaded(true);
     });
 
     mapRef.current = map;
@@ -403,7 +565,7 @@ export const ForestMap: React.FC<ForestMapProps> = ({
       map.remove();
       mapRef.current = null;
     };
-  }, []);
+  }, [applyDynamicCameraLimits]);
 
   // Initialize & Synchronize Secondary MapLibre for Split-Screen Comparison (HU-VIS-10)
   useEffect(() => {
@@ -422,6 +584,12 @@ export const ForestMap: React.FC<ForestMapProps> = ({
       zoom: baseMap.getZoom(),
       bearing: baseMap.getBearing(),
       pitch: baseMap.getPitch(),
+      maxBounds: lockedMaxBoundsRef.current,
+      minZoom: lockedMinZoomRef.current,
+      maxZoom: 16,
+      renderWorldCopies: false,
+      dragRotate: false,
+      pitchWithRotate: false,
       attributionControl: false,
     });
 
@@ -469,20 +637,26 @@ export const ForestMap: React.FC<ForestMapProps> = ({
     };
   }, [isCompareMode, mapLoaded]);
 
-  // Ensure both maps resize cleanly when viewport dimensions change
+  // Ensure both maps resize cleanly and recalculate dynamic minZoom when viewport dimensions change
   useEffect(() => {
     if (!viewportRef.current) return;
     const observer = new ResizeObserver(() => {
       mapRef.current?.resize();
       compareMapRef.current?.resize();
+      applyDynamicCameraLimits(mapRef.current);
+      if (compareMapRef.current) {
+        compareMapRef.current.setMinZoom(lockedMinZoomRef.current);
+        compareMapRef.current.setMaxBounds(lockedMaxBoundsRef.current);
+      }
     });
     observer.observe(viewportRef.current);
     return () => observer.disconnect();
-  }, []);
+  }, [applyDynamicCameraLimits]);
 
   // Handle basemap style switch across both maps
   const handleBasemapChange = (mode: BasemapMode) => {
     if (mode === basemap) return;
+    basemapRef.current = mode;
     setBasemap(mode);
     mapRef.current?.setStyle(BASEMAP_STYLES[mode]);
     compareMapRef.current?.setStyle(BASEMAP_STYLES[mode]);
@@ -511,7 +685,8 @@ export const ForestMap: React.FC<ForestMapProps> = ({
         primaryLayer,
         rasterOpacityRef.current,
         choroplethStateRef.current.active,
-        choroplethStateRef.current.data
+        choroplethStateRef.current.data,
+        basemapRef.current
       );
     };
 
@@ -519,6 +694,7 @@ export const ForestMap: React.FC<ForestMapProps> = ({
     if (map.getSource('mapbiomas-raster')) map.removeSource('mapbiomas-raster');
 
     updatePrimary();
+    map.on('style.load', updatePrimary);
     map.on('styledata', updatePrimary);
 
     const onMouseMove = (e: MapLayerMouseEvent) => {
@@ -557,6 +733,7 @@ export const ForestMap: React.FC<ForestMapProps> = ({
     map.on('click', 'municipalities-fill', onClick);
 
     return () => {
+      map.off('style.load', updatePrimary);
       map.off('styledata', updatePrimary);
       map.off('mousemove', 'municipalities-fill', onMouseMove);
       map.off('mouseleave', 'municipalities-fill', onMouseLeave);
@@ -578,7 +755,8 @@ export const ForestMap: React.FC<ForestMapProps> = ({
         compareRasterLayerB,
         rasterOpacityRef.current,
         choroplethStateRef.current.active,
-        choroplethStateRef.current.data
+        choroplethStateRef.current.data,
+        basemapRef.current
       );
     };
 
@@ -586,6 +764,7 @@ export const ForestMap: React.FC<ForestMapProps> = ({
     if (mapB.getSource('mapbiomas-raster')) mapB.removeSource('mapbiomas-raster');
 
     updateSecondary();
+    mapB.on('style.load', updateSecondary);
     mapB.on('styledata', updateSecondary);
 
     const onMouseMove = (e: MapLayerMouseEvent) => {
@@ -624,6 +803,7 @@ export const ForestMap: React.FC<ForestMapProps> = ({
     mapB.on('click', 'municipalities-fill', onClick);
 
     return () => {
+      mapB.off('style.load', updateSecondary);
       mapB.off('styledata', updateSecondary);
       mapB.off('mousemove', 'municipalities-fill', onMouseMove);
       mapB.off('mouseleave', 'municipalities-fill', onMouseLeave);
@@ -650,7 +830,7 @@ export const ForestMap: React.FC<ForestMapProps> = ({
       const { fillColor, fillOpacity } = buildMunicipalFillPaint(
         selectedMunicipalityCode,
         rasterReadyForMap,
-        isChangeHighlightActive,
+        useMunicipalChoropleth,
         municipalChanges
       );
 
@@ -674,20 +854,20 @@ export const ForestMap: React.FC<ForestMapProps> = ({
   }, [
     selectedMunicipalityCode,
     compareMapLoaded,
-    isChangeHighlightActive,
+    useMunicipalChoropleth,
     municipalChanges,
     mapLoaded,
     primaryLayer,
     compareRasterLayerB,
   ]);
 
-  // Camera flyTo on municipality selection (primary map moves -> syncFromPrimary moves secondary map)
+  // Camera flyTo on municipality selection or explicit state reset (waits for mapLoaded to avoid load race)
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !selectedMunicipality) return;
+    if (!map || !mapLoaded || !selectedMunicipality) return;
 
     if (selectedMunicipality.inegi_code === '15') {
-      map.fitBounds(EDOMEX_BBOX as LngLatBoundsLike, { padding: 40, duration: 1200 });
+      map.fitBounds(EDOMEX_BBOX as LngLatBoundsLike, { padding: 30, duration: 1200 });
     } else if (selectedMunicipality.bbox) {
       map.fitBounds(selectedMunicipality.bbox as LngLatBoundsLike, {
         padding: 60,
@@ -695,7 +875,7 @@ export const ForestMap: React.FC<ForestMapProps> = ({
         duration: 1200,
       });
     }
-  }, [selectedMunicipality]);
+  }, [selectedMunicipality, mapLoaded, resetViewTick]);
 
   const resetView = useCallback(() => {
     if (!mapRef.current) return;
@@ -743,16 +923,25 @@ export const ForestMap: React.FC<ForestMapProps> = ({
     }
   };
 
+  const isCompareAReady = compareRasterLayerA?.status === 'ready' && !!compareRasterLayerA?.tile_url_template;
+  const isCompareBReady = compareRasterLayerB?.status === 'ready' && !!compareRasterLayerB?.tile_url_template;
   const isRasterActive = isCompareMode
-    ? (compareRasterLayerA?.status === 'ready' && !!compareRasterLayerA?.tile_url_template) ||
-      (compareRasterLayerB?.status === 'ready' && !!compareRasterLayerB?.tile_url_template)
-    : activeRasterLayer?.status === 'ready' && !!activeRasterLayer?.tile_url_template;
+    ? isCompareAReady && isCompareBReady
+    : primaryLayer?.status === 'ready' && !!primaryLayer?.tile_url_template;
 
   const isLayerUnavailable = isCompareMode
-    ? compareRasterLayerA?.status === 'unavailable' || compareRasterLayerB?.status === 'unavailable'
-    : !!layerError || activeRasterLayer?.status === 'unavailable';
+    ? !!layerError ||
+      compareRasterLayerA?.status === 'unavailable' ||
+      compareRasterLayerB?.status === 'unavailable'
+    : !!layerError || primaryLayer?.status === 'unavailable';
 
-  const resolvedLegendItems = isChangeHighlightActive
+  const resolvedLegendItems = hasPixelTransitionRaster
+    ? [
+        ...(transitionRasterLayer?.legend || []),
+        { label: 'Área sin cambio / permanente', color: '#355044' },
+        { label: 'Sin observación (no-data, clase 27)', color: '#94a3b8' },
+      ]
+    : useMunicipalChoropleth
     ? [
         { label: 'Pérdida forestal neta (> 5 ha)', color: '#E0643A' },
         { label: 'Ganancia / recuperación (> 5 ha)', color: '#329c5a' },
@@ -762,15 +951,28 @@ export const ForestMap: React.FC<ForestMapProps> = ({
     : primaryLayer?.legend && primaryLayer.legend.length > 0
     ? primaryLayer.legend
     : activeIndicator === 'tree_cover_loss'
-    ? [{ label: 'Año de pérdida bruta de dosel (2010–2025)', color: '#dc2626' }]
+    ? [
+        { label: 'Pérdida temprana (2010–2014)', color: '#f59e0b' },
+        { label: 'Pérdida intermedia (2015–2019)', color: '#ea580c' },
+        { label: 'Pérdida reciente (2020–2025)', color: '#dc2626' },
+      ]
     : legendClasses.map((c) => ({ code: c.code, label: c.name_es, color: c.hex_color }));
+
+  const legendSourceBadge = hasPixelTransitionRaster
+    ? `Transiciones ${Math.min(compareYearA, compareYearB)}→${Math.max(compareYearA, compareYearB)}`
+    : useMunicipalChoropleth
+    ? `Cambio neto ${Math.min(compareYearA, compareYearB)}→${Math.max(compareYearA, compareYearB)}`
+    : activeIndicator === 'land_cover'
+    ? 'MapBiomas Col. 1.0'
+    : 'Hansen v1.13';
 
   const visibleLegendItems = showAllLegend ? resolvedLegendItems : resolvedLegendItems.slice(0, 8);
 
   return (
     <div
       ref={viewportRef}
-      className="relative w-full h-full min-h-0 bg-[#16251E] overflow-hidden select-none"
+      className="relative w-full h-full min-h-0 overflow-hidden select-none"
+      style={{ backgroundColor: BASEMAP_MASK_COLORS[basemap] }}
     >
       {/* Base Map Wrapper (isolated from .maplibregl-map position:relative override) */}
       <div className="absolute inset-0 w-full h-full">
@@ -845,9 +1047,11 @@ export const ForestMap: React.FC<ForestMapProps> = ({
               <span>
                 {isCompareMode
                   ? `Comparación sincronizada ${compareYearA} vs ${compareYearB} (30 m)`
+                  : hasPixelTransitionRaster
+                  ? `Mapa de transiciones píxel a píxel ${Math.min(compareYearA, compareYearB)}→${Math.max(compareYearA, compareYearB)} (30 m)`
                   : activeIndicator === 'land_cover'
                   ? `MapBiomas México Col. 1.0 (30 m) · Corte ${selectedYear}`
-                  : `Hansen GFC v1.13 (30 m) · Corte ${selectedYear}`}
+                  : `Hansen GFC v1.13 (30 m, copa ≥ 30%) · Hasta ${selectedYear}`}
               </span>
             </div>
           ) : isLayerUnavailable ? (
@@ -947,16 +1151,34 @@ export const ForestMap: React.FC<ForestMapProps> = ({
         )}
       </div>
 
-      {/* In-Map Dynamic Official Legend (HU-VIS-08) */}
+      {/* Mobile Legend Toggle Button (HU-VIS-08 & HU-VIS-21) */}
       {resolvedLegendItems.length > 0 && (
-        <div className="absolute bottom-6 right-4 z-10 hidden sm:block w-80 bg-[#EAE4D3]/95 backdrop-blur-md border border-[#6B8B78]/25 p-3.5 rounded-2xl shadow-xl text-xs text-[#1B2A24]">
-          <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#6B8B78]/20">
+        <button
+          type="button"
+          onClick={() => setIsMobileLegendOpen((prev) => !prev)}
+          className="sm:hidden absolute bottom-6 right-14 z-10 bg-[#EAE4D3]/95 backdrop-blur-md border border-[#6B8B78]/30 px-3 py-2 rounded-full shadow-lg text-xs font-semibold text-[#1B2A24] flex items-center gap-1.5"
+          aria-expanded={isMobileLegendOpen}
+          aria-label="Mostrar u ocultar leyenda oficial"
+        >
+          <Layers className="w-3.5 h-3.5 text-[#355044]" />
+          <span>{isMobileLegendOpen ? 'Ocultar leyenda' : 'Leyenda'}</span>
+        </button>
+      )}
+
+      {/* In-Map Dynamic Official Legend (HU-VIS-08 — offset right-14 so NavigationControl is never obscured) */}
+      {resolvedLegendItems.length > 0 && (
+        <div
+          className={`absolute bottom-16 sm:bottom-6 right-4 sm:right-14 z-10 ${
+            isMobileLegendOpen ? 'block' : 'hidden sm:block'
+          } w-72 sm:w-80 bg-[#EAE4D3]/95 backdrop-blur-md border border-[#6B8B78]/25 p-3.5 rounded-2xl shadow-xl text-xs text-[#1B2A24]`}
+        >
+          <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#6B8B78]/20 gap-2">
             <span className="font-semibold text-[#1B2A24] flex items-center gap-1.5 font-['Outfit',sans-serif]">
               <Layers className="w-3.5 h-3.5 text-[#355044]" />
               <span>Leyenda oficial ({resolvedLegendItems.length})</span>
             </span>
-            <span className="text-[11px] text-[#355044] bg-[#D9D1B8] px-2 py-0.5 rounded-full font-semibold">
-              {activeIndicator === 'land_cover' ? 'MapBiomas Col. 1.0' : 'Hansen v1.13'}
+            <span className="text-[11px] text-[#355044] bg-[#D9D1B8] px-2 py-0.5 rounded-full font-semibold truncate">
+              {legendSourceBadge}
             </span>
           </div>
 
@@ -971,6 +1193,12 @@ export const ForestMap: React.FC<ForestMapProps> = ({
               </div>
             ))}
           </div>
+
+          {activeIndicator === 'tree_cover_loss' && (
+            <p className="mt-2 pt-2 border-t border-[#6B8B78]/15 text-[10px] leading-snug text-[#6B8B78]">
+              Umbral de dosel ≥ 30%. Mide pérdida bruta de cobertura arbórea y no equivale automáticamente a deforestación permanente ni cambio de uso del suelo (RN-05 / RN-06).
+            </p>
+          )}
 
           {resolvedLegendItems.length > 8 && (
             <button

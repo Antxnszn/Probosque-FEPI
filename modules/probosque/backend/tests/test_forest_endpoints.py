@@ -47,6 +47,16 @@ async def test_list_municipalities():
             assert len(r["center"]) == 2
             assert r["area_ha"] > 0
 
+        res_state = await ac.get("/api/v1/forest/regions?type=state")
+        assert res_state.status_code == 200
+        state_list = res_state.json()
+        assert len(state_list) == 1
+        assert state_list[0]["inegi_code"] == "15"
+
+        res_all = await ac.get("/api/v1/forest/regions?type=all")
+        assert res_all.status_code == 200
+        assert len(res_all.json()) == 126
+
 
 @pytest.mark.asyncio
 async def test_get_region_detail_municipality_and_state():
@@ -119,10 +129,14 @@ async def test_get_annual_stats_and_validation():
         assert res_acambay.json()["data_status"] == "ready"
         assert len(res_acambay.json()["series"]) == 16
 
-        # 3. Un-ingested region (e.g. 99999) must return honest pending_ingest
-        res_pending = await ac.get("/api/v1/forest/stats/annual?region_id=99999&from=2010&to=2025")
-        assert res_pending.status_code == 200
-        assert res_pending.json()["data_status"] == "pending_ingest"
+        # 3. Unknown region (e.g. 99999) must return honest 404, while valid aliases ('edomex', '110') normalize cleanly
+        res_unknown = await ac.get("/api/v1/forest/stats/annual?region_id=99999&from=2010&to=2025")
+        assert res_unknown.status_code == 404
+
+        res_alias = await ac.get("/api/v1/forest/stats/annual?region_id=edomex&from=2010&to=2025")
+        assert res_alias.status_code == 200
+        assert res_alias.json()["region_id"] == "15"
+        assert res_alias.json()["data_status"] == "ready"
 
         # 4. Invalid date range
         res_invalid = await ac.get("/api/v1/forest/stats/annual?region_id=15110&from=2025&to=2010")
@@ -193,12 +207,16 @@ async def test_database_outage_returns_honest_503(monkeypatch):
         assert res_annual.status_code == 503
         detail = res_annual.json()["detail"]
         assert detail["data_status"] == "unavailable"
+        assert "reason" not in detail  # Never expose internal SQLAlchemy stack/messages
 
         res_loss = await ac.get("/api/v1/forest/stats/loss?region_id=15110&from=2010&to=2025")
         assert res_loss.status_code == 503
 
         res_trans = await ac.get("/api/v1/forest/stats/transitions?region_id=15110&from=2010&to=2025")
         assert res_trans.status_code == 503
+
+        res_mun_chg = await ac.get("/api/v1/forest/stats/municipal-changes?from=2010&to=2025")
+        assert res_mun_chg.status_code == 503
 
 
 @pytest.mark.asyncio
@@ -402,7 +420,7 @@ async def test_hansen_loss_stats_and_layer_persistence():
             lyrs = res_lyr.json()
             assert len(lyrs) == 1
             assert lyrs[0]["status"] == "ready"
-            assert "mock-hansen" in lyrs[0]["tile_url_template"]
+            assert lyrs[0]["tile_url_template"] is not None
     finally:
         if loss_ids:
             session.query(RegionLossStat).filter(RegionLossStat.id.in_(loss_ids)).delete(synchronize_session=False)
@@ -412,3 +430,42 @@ async def test_hansen_loss_stats_and_layer_persistence():
             session.query(DataSource).filter(DataSource.id == created_ds_id).delete(synchronize_session=False)
         session.commit()
         session.close()
+
+
+@pytest.mark.asyncio
+async def test_transitions_pixel_layer_and_partial_db_isolation(monkeypatch):
+    """HU-VIS-11 & A-02: Pixel-level transitions layer works and DB failure on Hansen does not crash land_cover."""
+    from app.services.forest_service import forest_service, ForestServiceUnavailableError
+
+    async def _mock_lc_tile(year: int):
+        return f"https://earthengine.googleapis.com/v1/projects/mapbiomas/maps/mock-lc-{year}/tiles/{{z}}/{{x}}/{{y}}"
+
+    async def _mock_trans_tile(y_from: int, y_to: int):
+        return f"https://earthengine.googleapis.com/v1/projects/mapbiomas/maps/mock-tr-{y_from}-{y_to}/tiles/{{z}}/{{x}}/{{y}}"
+
+    def _broken_db_raster(indicator: str, year: int, now):
+        raise ForestServiceUnavailableError("simulated db outage")
+
+    monkeypatch.setattr(forest_service, "_fetch_live_tile_url_async", _mock_lc_tile)
+    monkeypatch.setattr(forest_service, "_fetch_live_transition_tile_url_async", _mock_trans_tile)
+    monkeypatch.setattr(forest_service, "_get_fresh_db_raster_product", _broken_db_raster)
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        res_all = await ac.get("/api/v1/forest/layers?year=2025")
+        assert res_all.status_code == 200
+        items = {item["indicator"]: item for item in res_all.json()}
+        assert items["land_cover"]["status"] == "ready"
+        assert items["tree_cover_loss"]["status"] == "unavailable"
+
+        res_tr = await ac.get("/api/v1/forest/layers?indicator=transitions&year=2025&pair_year=2010")
+        assert res_tr.status_code == 200
+        tr_layers = res_tr.json()
+        assert len(tr_layers) == 1
+        assert tr_layers[0]["indicator"] == "transitions"
+        assert tr_layers[0]["status"] == "ready"
+        assert tr_layers[0]["pair_year"] == 2010
+        assert len(tr_layers[0]["legend"]) == 5
+
+        res_bad_tile_yr = await ac.get("/api/v1/forest/tiles/tree-cover-loss/2026/9/113/228.png")
+        assert res_bad_tile_yr.status_code == 422
