@@ -2,8 +2,6 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { PROGRAMAS, PUESTOS, abrirArchivo, apiTramite, leerCuenta, pesosDe } from './cliente';
 import { Cascaron } from './Cascaron';
-import { Formato501 } from './Formato501';
-
 type Fila = {
   id: number;
   fo_pb_501_preliminar?: { id: number; nombre: string } | null;
@@ -134,7 +132,6 @@ export function ExpedienteSolicitante() {
           })}
         </tbody>
       </table></section>
-      {filas.map((fila) => <Formato501 key={fila.id} solicitudId={fila.id} archivoInicial={fila.fo_pb_501_preliminar} />)}
       <section className="bloque">
         <h2>Recepción</h2>
         {primera?.estado === 'subsanacion' ? <DetalleCorreccion correccion={primera.correccion} revision={primera.revision_delegacion} fecha={primera.fecha_limite_subsanacion} /> : <p className="nota">{textoRecepcion(primera)}</p>}

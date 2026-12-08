@@ -527,7 +527,7 @@ def preparar_fila(db: Session, fila: Solicitud) -> bool:
     return cambio
 
 
-def _revision(fila: Solicitud, marcas: list[MarcaDocumento], mensaje_incorrecto: str = "") -> list[dict]:
+def _revision(fila: Solicitud, marcas: list[MarcaDocumento], mensaje_incorrecto: str = "", omitir: set[str] | None = None) -> list[dict]:
     predios = [marca for marca in marcas if marca.archivo_id == 0]
     documentos = [marca for marca in marcas if marca.archivo_id != 0]
     if len(predios) != 1:
@@ -550,7 +550,8 @@ def _revision(fila: Solicitud, marcas: list[MarcaDocumento], mensaje_incorrecto:
         if documentos:
             raise HTTPException(status_code=422, detail="Falta marcar cada documento")
         return guardadas
-    ids = {documento.id for documento in fila.documentos if documento.clase not in {"fo_pb_501_preliminar", *CLASES_LLENADO}}
+    fuera = {"fo_pb_501_preliminar", *CLASES_LLENADO, *(omitir or set())}
+    ids = {documento.id for documento in fila.documentos if documento.clase not in fuera}
     if {marca.archivo_id for marca in documentos} != ids:
         raise HTTPException(status_code=422, detail="Falta marcar cada documento")
     personas = {persona.id: persona for persona in fila.personas}
@@ -1124,6 +1125,7 @@ def guardar_comprobante(
         fila,
         cuerpo.documentos,
         "Hay apartados marcados con tache. Esos se envían con Pedir corrección",
+        {"acuse"},
     )
     fila.folio = folio
     fila.quien_recibio = quien_recibio
@@ -1150,7 +1152,7 @@ def pedir_correccion(
 ):
     fila = exigir_vista(carga(db, solicitud_id), quien)
     exigir_enviada(fila, quien)
-    marcas = _revision(fila, cuerpo.documentos)
+    marcas = _revision(fila, cuerpo.documentos, omitir={"acuse"})
     texto = _texto_correccion(cuerpo.correccion, marcas)
     if not texto:
         raise HTTPException(status_code=422, detail="Escribe la corrección general o qué tiene mal el documento")

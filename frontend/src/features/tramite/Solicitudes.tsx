@@ -4,7 +4,6 @@ import { PROGRAMAS, abrirArchivo, apiTramite, leerCuenta } from './cliente';
 import { DetalleCorreccion } from './Pantallas';
 import { Marco } from './Convocatorias';
 import { MapaPoligono } from './MapaPoligono';
-import { Formato501 } from './Formato501';
 import { accion, secundario } from './Cascaron';
 const POR_PAGINA = 5;
 
@@ -960,11 +959,6 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
       }
       if (enviar) {
         actual = await apiTramite<Solicitud>(`/solicitudes/${actual.id}/enviar`, { method: 'POST' });
-        try {
-          await apiTramite(`/solicitudes/${actual.id}/fo-pb-501-preliminar`, { method: 'POST' });
-        } catch {
-          sessionStorage.setItem('fepi_solicitud_aviso', 'La solicitud se envió. El PDF preliminar puede generarse desde el expediente.');
-        }
       } else if (!sessionStorage.getItem('fepi_solicitud_aviso')) {
         sessionStorage.setItem('fepi_solicitud_aviso', 'El borrador quedó guardado. Está en Expediente.');
       }
@@ -1730,7 +1724,7 @@ function ComprobanteRecepcion({ solicitud, marcas, onCambio }: { solicitud: Soli
   async function devolver(evento: FormEvent) {
     evento.preventDefault();
     const fallo = validarMarcas(solicitud, marcas, 'correccion');
-    const hayNotas = [PREDIO_ID, ...solicitud.archivos.map((archivo) => archivo.id)].some((id) => marcas[id]?.correcto === false && (marcas[id]?.nota || '').trim());
+    const hayNotas = [PREDIO_ID, ...archivosVisibles(solicitud).map((archivo) => archivo.id)].some((id) => marcas[id]?.correcto === false && (marcas[id]?.nota || '').trim());
     if (fallo || (!correccion.trim() && !hayNotas)) {
       setError(fallo || 'Escribe la corrección general o qué tiene mal el predio o el documento.');
       return;
@@ -1821,12 +1815,19 @@ function etiquetaPapel(papel: string) {
   return conocido?.etiqueta || papel;
 }
 
+function archivosVisibles(solicitud: Solicitud) {
+  if (leerCuenta()?.puesto === 'delegacion') {
+    return solicitud.archivos.filter((archivo) => archivo.clase !== 'acuse');
+  }
+  return solicitud.archivos;
+}
+
 function hayTacheEn(solicitud: Solicitud, marcas: Record<number, MarcaDoc>) {
-  return marcas[PREDIO_ID]?.correcto === false || solicitud.archivos.some((archivo) => marcas[archivo.id]?.correcto === false);
+  return marcas[PREDIO_ID]?.correcto === false || archivosVisibles(solicitud).some((archivo) => marcas[archivo.id]?.correcto === false);
 }
 
 function validarMarcas(solicitud: Solicitud, marcas: Record<number, MarcaDoc>, modo: 'correccion' | 'recibir' | 'procedente' | 'libre') {
-  const apartados = [{ id: PREDIO_ID, nombre: 'el predio' }, ...solicitud.archivos.map((archivo) => ({ id: archivo.id, nombre: archivo.titulo || archivo.nombre }))];
+  const apartados = [{ id: PREDIO_ID, nombre: 'el predio' }, ...archivosVisibles(solicitud).map((archivo) => ({ id: archivo.id, nombre: archivo.titulo || archivo.nombre }))];
   for (const apartado of apartados) {
     const marca = marcas[apartado.id];
     if (!marca || typeof marca.correcto !== 'boolean') return apartado.id === PREDIO_ID ? 'Falta marcar el predio.' : 'Falta marcar cada documento.';
@@ -1840,7 +1841,7 @@ function validarMarcas(solicitud: Solicitud, marcas: Record<number, MarcaDoc>, m
 function cuerpoMarcas(solicitud: Solicitud, marcas: Record<number, MarcaDoc>) {
   return [
     { archivo_id: PREDIO_ID, correcto: Boolean(marcas[PREDIO_ID]?.correcto), nota: marcas[PREDIO_ID]?.nota || '' },
-    ...solicitud.archivos.map((archivo) => ({
+    ...archivosVisibles(solicitud).map((archivo) => ({
       archivo_id: archivo.id,
       correcto: Boolean(marcas[archivo.id]?.correcto),
       nota: marcas[archivo.id]?.nota || '',
@@ -1872,7 +1873,6 @@ export function Lectura({ solicitud, convocatoria, marcas, onMarca, onNota }: { 
           </div>
         </article>
       ) : null}
-      <Formato501 key={solicitud.id} solicitudId={solicitud.id} archivoInicial={solicitud.fo_pb_501_preliminar} />
       <article className="review-card">
         <div className="review-header"><h3>Programa y refrendos</h3></div>
         <div className="review-body"><dl>
@@ -1956,9 +1956,9 @@ export function Lectura({ solicitud, convocatoria, marcas, onMarca, onNota }: { 
             ))}
           </dl>
           {(TECNICOS[solicitud.programa] || []).length === 0 ? <p className="helper">Este programa no pide un archivo técnico al registrar.</p> : null}
-          {solicitud.archivos.length === 0 ? <p className="helper">No hay archivos.</p> : (
+          {archivosVisibles(solicitud).length === 0 ? <p className="helper">No hay archivos.</p> : (
             <ul className="lista-docs">
-              {solicitud.archivos.map((archivo) => {
+              {archivosVisibles(solicitud).map((archivo) => {
                 const marca = marcas?.[archivo.id];
                 const delegacion = (solicitud.revision_delegacion || []).find((item) => item.archivo_id === archivo.id);
                 const juridica = (solicitud.revision_juridica || []).find((item) => item.archivo_id === archivo.id);
