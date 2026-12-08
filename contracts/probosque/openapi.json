@@ -1189,6 +1189,17 @@
               ],
               "title": "Pair Year"
             }
+          },
+          {
+            "name": "diff_filter",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(all|loss|gain)$",
+              "default": "all",
+              "title": "Diff Filter"
+            }
           }
         ],
         "responses": {
@@ -1203,6 +1214,94 @@
                   },
                   "title": "Response Get Layers Api V1 Forest Layers Get"
                 }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/forest/tiles/transitions/{year_from}/{year_to}/{z}/{x}/{y}.png": {
+      "get": {
+        "tags": [
+          "Forest Viewer"
+        ],
+        "summary": "Get Transition Diff Tile",
+        "description": "Serves high-contrast recolored 256x256 RGBA PNG XYZ tiles showing only pixels\nthat changed between year_from and year_to (MapBiomas Coleccion 1.0), with\nunchanged terrain strictly transparent.",
+        "operationId": "get_transition_diff_tile_api_v1_forest_tiles_transitions__year_from___year_to___z___x___y__png_get",
+        "parameters": [
+          {
+            "name": "year_from",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Year From"
+            }
+          },
+          {
+            "name": "year_to",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Year To"
+            }
+          },
+          {
+            "name": "z",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Z"
+            }
+          },
+          {
+            "name": "x",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "X"
+            }
+          },
+          {
+            "name": "y",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Y"
+            }
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(all|loss|gain)$",
+              "default": "all",
+              "title": "Filter"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           },

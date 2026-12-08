@@ -94,17 +94,54 @@ async def get_layers(
     indicator: Optional[str] = Query(None),
     year: Optional[int] = Query(None, ge=MVP_MIN_YEAR, le=MVP_MAX_YEAR),
     pair_year: Optional[int] = Query(None, ge=MVP_MIN_YEAR, le=MVP_MAX_YEAR),
+    diff_filter: str = Query("all", pattern="^(all|loss|gain)$"),
 ):
     """
     Returns available raster/vector map layers and their tile strategy for validated MVP years (2010-2025).
     Supports indicator='land_cover', 'tree_cover_loss', and 'transitions' (with pair_year < year).
     """
     try:
-        return await forest_service.get_layers_async(indicator=indicator, year=year, pair_year=pair_year)
+        return await forest_service.get_layers_async(
+            indicator=indicator, year=year, pair_year=pair_year, diff_filter=diff_filter
+        )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
     except ForestServiceUnavailableError as exc:
         _raise_service_unavailable(exc)
+
+
+@router.get("/tiles/transitions/{year_from}/{year_to}/{z}/{x}/{y}.png")
+async def get_transition_diff_tile(
+    year_from: int,
+    year_to: int,
+    z: int,
+    x: int,
+    y: int,
+    filter: str = Query("all", pattern="^(all|loss|gain)$"),
+):
+    """
+    Serves high-contrast recolored 256x256 RGBA PNG XYZ tiles showing only pixels
+    that changed between year_from and year_to (MapBiomas Coleccion 1.0), with
+    unchanged terrain strictly transparent.
+    """
+    if year_from < MVP_MIN_YEAR or year_to > MVP_MAX_YEAR or year_from >= year_to:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Requires {MVP_MIN_YEAR} <= year_from < year_to <= {MVP_MAX_YEAR}.",
+        )
+    png_bytes = await forest_service.render_transition_diff_tile_async(
+        year_from=year_from, year_to=year_to, z=z, x=x, y=y, diff_filter=filter
+    )
+    if png_bytes is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Transition diff tile service temporarily unavailable.",
+        )
+    return Response(
+        content=png_bytes,
+        media_type="image/png",
+        headers={"Cache-Control": "public, max-age=21600"},
+    )
 
 
 @router.get("/tiles/tree-cover-loss/{year}/{z}/{x}/{y}.png")

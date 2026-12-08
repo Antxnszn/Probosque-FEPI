@@ -465,7 +465,46 @@ async def test_transitions_pixel_layer_and_partial_db_isolation(monkeypatch):
         assert tr_layers[0]["indicator"] == "transitions"
         assert tr_layers[0]["status"] == "ready"
         assert tr_layers[0]["pair_year"] == 2010
+        assert tr_layers[0]["tile_strategy"] == "local_xyz"
+        assert "/api/v1/forest/tiles/transitions/2010/2025/" in tr_layers[0]["tile_url_template"]
         assert len(tr_layers[0]["legend"]) == 5
+        assert all(item["color"] != "#FF0000" for item in tr_layers[0]["legend"])
+
+        res_tr_loss = await ac.get("/api/v1/forest/layers?indicator=transitions&year=2025&pair_year=2010&diff_filter=loss")
+        assert res_tr_loss.status_code == 200
+        assert "filter=loss" in res_tr_loss.json()[0]["tile_url_template"]
+        assert len(res_tr_loss.json()[0]["legend"]) == 2
+
+        res_bad_trans_tile = await ac.get("/api/v1/forest/tiles/transitions/2025/2010/9/113/228.png")
+        assert res_bad_trans_tile.status_code == 422
 
         res_bad_tile_yr = await ac.get("/api/v1/forest/tiles/tree-cover-loss/2026/9/113/228.png")
         assert res_bad_tile_yr.status_code == 422
+
+
+def test_transition_tile_recolor_filters_and_removes_garish_red():
+    """Verify transition tile recoloring maps #ff0000 -> #F59E0B and #06ff00 -> #00E5A0 with loss/gain filters."""
+    from io import BytesIO
+    import numpy as np
+    from PIL import Image
+    from app.services.forest_service import ForestService
+
+    src = np.zeros((4, 4, 4), dtype=np.uint8)
+    src[0, 0] = (255, 0, 0, 255)   # MapBiomas loss (#ff0000)
+    src[0, 1] = (6, 255, 0, 255)   # MapBiomas recovery (#06ff00)
+    buf = BytesIO()
+    Image.fromarray(src, mode="RGBA").save(buf, format="PNG")
+    raw_png = buf.getvalue()
+
+    recolored_all = np.array(Image.open(BytesIO(ForestService._recolor_transition_tile_png(raw_png, "all"))))
+    assert tuple(recolored_all[0, 0, :3]) == (245, 158, 11)   # #F59E0B amber-gold
+    assert tuple(recolored_all[0, 1, :3]) == (0, 229, 160)    # #00E5A0 mint-emerald
+    assert recolored_all[1, 1, 3] == 0                        # unchanged remains transparent
+
+    recolored_loss = np.array(Image.open(BytesIO(ForestService._recolor_transition_tile_png(raw_png, "loss"))))
+    assert recolored_loss[0, 0, 3] > 0
+    assert recolored_loss[0, 1, 3] == 0
+
+    recolored_gain = np.array(Image.open(BytesIO(ForestService._recolor_transition_tile_png(raw_png, "gain"))))
+    assert recolored_gain[0, 0, 3] == 0
+    assert recolored_gain[0, 1, 3] > 0

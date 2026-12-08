@@ -119,6 +119,7 @@ export const ForestViewerPage: React.FC = () => {
   const [compareYearA, setCompareYearA] = useState<number>(initialHydration.yearA);
   const [compareYearB, setCompareYearB] = useState<number>(initialHydration.yearB);
   const [isChangeHighlightActive, setIsChangeHighlightActive] = useState<boolean>(initialHydration.changesActive);
+  const [changeDiffFilter, setChangeDiffFilter] = useState<'all' | 'loss' | 'gain'>('all');
 
   // Expanded panel & URL notice state
   const [isStatsExpanded, setIsStatsExpanded] = useState<boolean>(initialHydration.statsExpanded);
@@ -304,6 +305,7 @@ export const ForestViewerPage: React.FC = () => {
         const layers = await fetchLayers(toYr, {
           indicator: 'transitions',
           pairYear: fromYr,
+          diffFilter: changeDiffFilter,
           signal: controller.signal,
         });
         if (!isMounted) return;
@@ -319,7 +321,7 @@ export const ForestViewerPage: React.FC = () => {
       isMounted = false;
       controller.abort();
     };
-  }, [isChangeHighlightActive, activeIndicator, compareYearA, compareYearB, layerReloadTick]);
+  }, [isChangeHighlightActive, activeIndicator, compareYearA, compareYearB, changeDiffFilter, layerReloadTick]);
 
   // Load active raster layer when year or indicator changes or user retries (strict RN-05 isolation)
   useEffect(() => {
@@ -533,7 +535,12 @@ export const ForestViewerPage: React.FC = () => {
               compareRasterLayerB={compareRasterLayerB}
               transitionRasterLayer={transitionRasterLayer}
               isChangeHighlightActive={isChangeHighlightActive && activeIndicator === 'land_cover'}
+              onToggleChangeHighlight={setIsChangeHighlightActive}
+              changeDiffFilter={changeDiffFilter}
+              onChangeDiffFilter={setChangeDiffFilter}
               municipalChanges={municipalChanges}
+              transitionStats={transitionStats}
+              annualStats={annualStats}
               legendClasses={metadata?.legend_classes || []}
               layerError={isCompareMode ? compareLayerError : layerError}
               onRetryLayer={() => setLayerReloadTick((prev) => prev + 1)}
