@@ -406,6 +406,20 @@ function textoTecnico(fila: Solicitud) {
   return 'Sin dictamen';
 }
 
+function estadoBandeja(fila: Solicitud, puesto?: string | null) {
+  if (puesto === 'delegacion') {
+    if (fila.estado === 'enviada') return 'En espera';
+    if (fila.estado === 'subsanacion') return 'No aprobado';
+    if (fila.estado === 'recibida') return 'Aprobado';
+  }
+  if (puesto === 'unidad_juridica') {
+    if (fila.dictamen_juridico === 'procedente') return 'Aprobado';
+    if (fila.dictamen_juridico === 'no_procedente') return 'No aprobado';
+    if (fila.estado === 'recibida' && !fila.dictamen_juridico) return 'En espera';
+  }
+  return puesto === 'area_tecnica' ? textoTecnico(fila) : etiquetaEstado(fila.estado);
+}
+
 function nombreSolicitante(fila: Solicitud) {
   const titular = fila.personas.find((persona) => persona.papel === 'titular' && persona.nombre.trim())
     || fila.personas.find((persona) => persona.papel === 'denominacion' && persona.nombre.trim());
@@ -463,7 +477,7 @@ export function TablaSolicitudes({ encabezado, texto }: { encabezado: string; te
                   <td className="px-3 py-4">{PROGRAMAS[fila.programa] || fila.programa}</td>
                   <td className="px-3 py-4">{fila.municipio}</td>
                   <td className="px-3 py-4">{fila.delegacion}</td>
-                  <td className="px-3 py-4">{cuenta?.puesto === 'area_tecnica' ? textoTecnico(fila) : etiquetaEstado(fila.estado)}</td>
+                  <td className="px-3 py-4">{estadoBandeja(fila, cuenta?.puesto)}</td>
                   <td className="px-3 py-4">{dictamen ? (fila.folio || 'Sin folio') : (fila.prefolio || 'Sin prefolio')}</td>
                   <td className="px-3 py-4">{fila.momento || '—'}</td>
                   {auditoria ? (
@@ -1609,9 +1623,10 @@ export function Lectura({ solicitud, convocatoria, marcas, onMarca, onNota }: { 
                     {onMarca ? (
                       <>
                         <div className="doc-marca">
-                          <button type="button" className={marca?.correcto === true ? 'marca ok' : 'marca'} onClick={() => onMarca(archivo.id, true)} aria-label="Correcto">✓</button>
-                          <button type="button" className={marca?.correcto === false ? 'marca no' : 'marca'} onClick={() => onMarca(archivo.id, false)} aria-label="No correcto">✗</button>
+                          <button type="button" className={marca?.correcto === true ? 'marca ok' : 'marca'} onClick={() => onMarca(archivo.id, true)} aria-label="Aprobado">✓</button>
+                          <button type="button" className={marca?.correcto === false ? 'marca no' : 'marca'} onClick={() => onMarca(archivo.id, false)} aria-label="No aprobado">✗</button>
                         </div>
+                        <p className="nota">{marca?.correcto === true ? 'Aprobado' : marca?.correcto === false ? 'No aprobado' : 'En espera'}</p>
                         {marca?.correcto === false && onNota ? (
                           <label className="campo">Qué tiene mal este documento
                             <textarea value={marca.nota} onChange={(evento) => onNota(archivo.id, evento.target.value)} />
@@ -1620,8 +1635,9 @@ export function Lectura({ solicitud, convocatoria, marcas, onMarca, onNota }: { 
                       </>
                     ) : (
                       <>
-                        {delegacion ? <p className="nota">{delegacion.correcto ? '✓ Correcto en la delegación' : `✗ Delegación: ${delegacion.nota}`}</p> : null}
-                        {juridica ? <p className="nota">{juridica.correcto ? '✓ Correcto en el dictamen jurídico' : `✗ Dictamen jurídico: ${juridica.nota}`}</p> : null}
+                        {delegacion ? <p className="nota">{delegacion.correcto ? '✓ Aprobado en la delegación' : `✗ No aprobado en la delegación: ${delegacion.nota}`}</p> : null}
+                        {juridica ? <p className="nota">{juridica.correcto ? '✓ Aprobado en el dictamen jurídico' : `✗ No aprobado en el dictamen jurídico: ${juridica.nota}`}</p> : null}
+                        {!delegacion && !juridica ? <p className="nota">En espera</p> : null}
                       </>
                     )}
                   </li>
