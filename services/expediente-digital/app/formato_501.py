@@ -40,7 +40,10 @@ def extraer_datos(fila: Solicitud) -> dict:
 
 class Paginas:
     """Dibuja tablas sin cortar filas y agrega páginas cuando hace falta."""
-    def __init__(self):
+    def __init__(self, titulo: str = TITULO, aviso: str = AVISO, nota: str = "Referencia histórica 2019; no es el formato oficial vigente."):
+        self.titulo = titulo
+        self.aviso = aviso
+        self.nota = nota
         self.paginas = []
         self.nueva()
 
@@ -48,12 +51,15 @@ class Paginas:
         self.comandos = []
         self.paginas.append(self.comandos)
         self.y = 750
-        self.texto(45, self.y, TITULO, 12)
-        self.y -= 17
-        self.texto(45, self.y, AVISO, 9)
-        self.y -= 17
-        self.texto(45, self.y, 'Referencia histórica 2019; no es el formato oficial vigente.', 8)
-        self.y -= 18
+        self.texto(45, self.y, self.titulo, 11)
+        self.y -= 16
+        if self.aviso:
+            self.texto(45, self.y, self.aviso, 9)
+            self.y -= 16
+        if self.nota:
+            self.texto(45, self.y, self.nota, 8)
+            self.y -= 16
+        self.y -= 6
 
     def texto(self, x, y, texto, tam=9):
         self.comandos.append(f'BT /F1 {tam} Tf 1 0 0 1 {x} {y} Tm ({_escapar(str(texto))}) Tj ET')
@@ -104,8 +110,14 @@ class Paginas:
         return _ensamblar(objetos)
 
 
-def renderizar_501(datos: dict) -> bytes:
-    pdf = Paginas()
+def nombre_de_quien_solicita(datos: dict) -> str:
+    for papel, nombre in datos["personas"]:
+        if papel.startswith("Persona solicitante"):
+            return nombre
+    return datos["personas"][0][1] if datos["personas"] else ""
+
+
+def cuerpo_501(pdf: Paginas, datos: dict) -> None:
     pdf.seccion('Programa solicitado')
     for clave, nombre in PROGRAMAS.items(): pdf.casilla(nombre, datos['programa'] == clave)
     pdf.fila('Folio de refrendo o mantenimiento', ', '.join(datos['refrendos']))
@@ -129,9 +141,27 @@ def renderizar_501(datos: dict) -> bytes:
     for etiqueta, clave in [('Documentación en PROBOSQUE', 'documentacion'), ('Declaratoria sin litigio aceptada', 'declaratoria'), ('Aviso de privacidad aceptado', 'aviso_privacidad')]:
         valor = datos[clave]
         pdf.fila(etiqueta, '[X] Sí    [ ] No' if valor is True else '[ ] Sí    [X] No' if valor is False else '[ ] Sí    [ ] No')
+
+
+def renderizar_501(datos: dict) -> bytes:
+    pdf = Paginas()
+    cuerpo_501(pdf, datos)
     pdf.seccion('Espacios de firma')
     pdf.fila('Nombre, cargo y firma')
     pdf.fila('Nombre, cargo y firma')
     pdf.fila('Nombre, cargo y firma')
+    pdf.fila('Nombre, firma y sello de quien recibe')
+    return pdf.resultado()
+
+
+def renderizar_501_llenado(datos: dict, firma: str) -> bytes:
+    variante = "B" if datos.get("programa") == "MFS" else "A"
+    titulo = "FO-PB-501 B. Manejo Forestal Sustentable" if variante == "B" else "FO-PB-501 A. Solicitud única"
+    pdf = Paginas(titulo=titulo, aviso="", nota="")
+    cuerpo_501(pdf, datos)
+    pdf.seccion('Firma de quien solicita')
+    pdf.fila('Nombre', nombre_de_quien_solicita(datos))
+    pdf.fila('Firma electrónica', firma)
+    pdf.fila('Esta clave es la firma de quien solicita durante todo el trámite.')
     pdf.fila('Nombre, firma y sello de quien recibe')
     return pdf.resultado()

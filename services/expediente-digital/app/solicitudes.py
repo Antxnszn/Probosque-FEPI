@@ -14,6 +14,7 @@ from app.actor import actor, exige
 from app.acuse import asignar_prefolio, completar_acuse, escribir_acuse, escribir_acuse_recepcion, texto_fecha
 from app.nombres import titulo_de, uniformar_nombres
 from app.formato_501 import extraer_datos, renderizar_501
+from app.formato_llenado import CLASES as CLASES_LLENADO, escribir_formatos
 from app.db import sesion
 from app.geometria import a_wkt, anillo, carpeta_solicitud, escribir_shapefile, leer_shapefile, superficie_ha, vertices_de
 from app.modelos import DELEGACIONES, ContratoExpediente, DocumentoSolicitud, PersonaSolicitud, Refrendo, Solicitud
@@ -22,6 +23,8 @@ router = APIRouter(prefix="/interno/v1", tags=["solicitudes"])
 
 TIPOS = {"persona_fisica", "persona_juridica", "nucleo_agrario"}
 IDENTIFICACIONES = {"ine", "pasaporte", "otra"}
+ESTADOS_CIVILES = {"Soltero(a)", "Casado(a)", "Unión libre", "Divorciado(a)", "Viudo(a)", "Separado(a)"}
+GRADOS_ESTUDIO = {"Sin escolaridad", "Primaria", "Secundaria", "Preparatoria", "Técnico", "Licenciatura", "Posgrado"}
 PAPELES = {
     "titular",
     "segunda",
@@ -74,6 +77,7 @@ CAMPOS_PERSONA = (
     "numero_exterior",
     "numero_interior",
     "entre_calles",
+    "y_calle",
     "referencia_domicilio",
     "colonia",
     "localidad_domicilio",
@@ -107,6 +111,7 @@ class PersonaEntrada(BaseModel):
     numero_exterior: str = ""
     numero_interior: str = ""
     entre_calles: str = ""
+    y_calle: str = ""
     referencia_domicilio: str = ""
     colonia: str = ""
     localidad_domicilio: str = ""
@@ -243,6 +248,11 @@ def serializar(fila: Solicitud) -> dict:
             }
             for persona in fila.personas
         ],
+        "firma_codigo": fila.firma_codigo or "",
+        "formatos": [
+            {"id": archivo.id, "nombre": archivo.nombre, "titulo": archivo.titulo or titulo_de(archivo, {persona.id: persona for persona in fila.personas})}
+            for archivo in fila.documentos if archivo.clase in CLASES_LLENADO
+        ],
         "fo_pb_501_preliminar": next(({"id": archivo.id, "nombre": archivo.nombre} for archivo in fila.documentos if archivo.clase == "fo_pb_501_preliminar"), None),
         "archivos": [
             {
@@ -252,7 +262,7 @@ def serializar(fila: Solicitud) -> dict:
                 "titulo": archivo.titulo or titulo_de(archivo, {persona.id: persona for persona in fila.personas}),
                 "persona_id": archivo.persona_id,
             }
-            for archivo in fila.documentos if archivo.clase not in {"fo_pb_501_preliminar", "acuerdo_comite", "contrato", "evidencia_compromiso", "comprobante_entrega", *CLASES_VERIFICACION, *CLASES_INFORME, *CLASES_CIERRE, *CLASES_ANEXO}
+            for archivo in fila.documentos if archivo.clase not in {"fo_pb_501_preliminar", *CLASES_LLENADO, "acuerdo_comite", "contrato", "evidencia_compromiso", "comprobante_entrega", *CLASES_VERIFICACION, *CLASES_INFORME, *CLASES_CIERRE, *CLASES_ANEXO}
         ],
     }
 
@@ -485,6 +495,7 @@ def _marcar_enviada(db: Session, fila: Solicitud, quien: dict) -> None:
     marcar(fila, quien)
     asignar_prefolio(fila, fila.modificado_en or datetime.utcnow())
     escribir_acuse(db, fila)
+    escribir_formatos(db, fila)
     db.flush()
     db.expire(fila, ["documentos"])
     uniformar_nombres(fila)
@@ -539,7 +550,7 @@ def _revision(fila: Solicitud, marcas: list[MarcaDocumento], mensaje_incorrecto:
         if documentos:
             raise HTTPException(status_code=422, detail="Falta marcar cada documento")
         return guardadas
-    ids = {documento.id for documento in fila.documentos if documento.clase != "fo_pb_501_preliminar"}
+    ids = {documento.id for documento in fila.documentos if documento.clase not in {"fo_pb_501_preliminar", *CLASES_LLENADO}}
     if {marca.archivo_id for marca in documentos} != ids:
         raise HTTPException(status_code=422, detail="Falta marcar cada documento")
     personas = {persona.id: persona for persona in fila.personas}
@@ -767,6 +778,10 @@ def _guardar_personas(db: Session, fila: Solicitud, personas: list[PersonaEntrad
         vistos.add(persona.papel)
         if persona.tipo_identificacion and persona.tipo_identificacion not in IDENTIFICACIONES:
             raise HTTPException(status_code=422, detail="La identificación es INE, pasaporte u otra oficial con fotografía")
+        if persona.estado_civil.strip() and persona.estado_civil.strip() not in ESTADOS_CIVILES:
+            raise HTTPException(status_code=422, detail="El estado civil se elige de la lista")
+        if persona.grado_estudios.strip() and persona.grado_estudios.strip() not in GRADOS_ESTUDIO:
+            raise HTTPException(status_code=422, detail="El grado de estudios se elige de la lista")
         existente = actuales.get(persona.papel)
         if existente is None:
             existente = PersonaSolicitud(solicitud_id=fila.id, papel=persona.papel, nombre=nombre)

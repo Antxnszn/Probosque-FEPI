@@ -60,6 +60,7 @@ class Solicitud(Base):
     superficie_ha: Mapped[float] = mapped_column(Float, default=0)
     folio: Mapped[str] = mapped_column(String(40), default="")
     prefolio: Mapped[str] = mapped_column(String(40), default="")
+    firma_codigo: Mapped[str] = mapped_column(String(32), default="")
     entregado_en: Mapped[datetime | None] = mapped_column(DateTime)
     quien_recibio: Mapped[str] = mapped_column(String(200), default="")
     fecha_recepcion: Mapped[date | None] = mapped_column(Date)
@@ -98,6 +99,14 @@ class Solicitud(Base):
     contrato: Mapped["ContratoExpediente | None"] = relationship(back_populates="solicitud", uselist=False)
     entregas: Mapped[list["EntregaAviso"]] = relationship(back_populates="solicitud")
     quejas: Mapped[list["Queja"]] = relationship(back_populates="solicitud")
+
+
+class FirmaSolicitante(Base):
+    __tablename__ = "firma_solicitante"
+
+    cuenta_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    codigo: Mapped[str] = mapped_column(String(32), unique=True, nullable=False)
+    creado_en: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
 
 
 class DocumentoSolicitud(Base):
@@ -201,6 +210,7 @@ class PersonaSolicitud(Base):
     numero_exterior: Mapped[str] = mapped_column(String(20), default="")
     numero_interior: Mapped[str] = mapped_column(String(20), default="")
     entre_calles: Mapped[str] = mapped_column(String(160), default="")
+    y_calle: Mapped[str] = mapped_column(String(160), default="")
     referencia_domicilio: Mapped[str] = mapped_column(String(160), default="")
     colonia: Mapped[str] = mapped_column(String(120), default="")
     localidad_domicilio: Mapped[str] = mapped_column(String(120), default="")
