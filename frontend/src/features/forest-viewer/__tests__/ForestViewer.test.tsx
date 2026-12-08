@@ -385,7 +385,7 @@ export async function runForestViewerTests(): Promise<{ total: number; passed: n
             onCloseMobile={() => {}}
           />
         );
-        assertTrue(!htmlHansen.includes('Resaltar zonas de cambio'), 'Should hide MapBiomas change highlight on Hansen');
+        assertTrue(!htmlHansen.includes('Diferencia de cambios'), 'Should hide MapBiomas change diff on Hansen');
         assertTrue(!htmlHansen.includes('Contrastes detectados'), 'Should hide MapBiomas contrasts on Hansen');
         assertTrue(htmlHansen.includes('Modo Comparativo activo'), 'Should explain single-year disable in compare mode');
       },

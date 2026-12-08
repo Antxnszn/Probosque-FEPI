@@ -276,11 +276,12 @@ export async function fetchMunicipalChanges(
 
 export async function fetchLayers(
   year: number = 2025,
-  options?: { indicator?: string; pairYear?: number; signal?: AbortSignal }
+  options?: { indicator?: string; pairYear?: number; diffFilter?: 'all' | 'loss' | 'gain'; signal?: AbortSignal }
 ): Promise<LayerSpec[]> {
   const params = new URLSearchParams({ year: String(year) });
   if (options?.indicator) params.set('indicator', options.indicator);
   if (options?.pairYear !== undefined) params.set('pair_year', String(options.pairYear));
+  if (options?.diffFilter) params.set('diff_filter', options.diffFilter);
 
   const res = await fetch(`${API_BASE}/layers?${params.toString()}`, { signal: options?.signal });
   const contentType = res.headers.get('content-type') || '';

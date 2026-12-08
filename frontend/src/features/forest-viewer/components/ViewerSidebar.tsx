@@ -422,9 +422,9 @@ export const ViewerSidebar: React.FC<ViewerSidebarProps> = ({
           {onToggleChangeHighlight && activeIndicator === 'land_cover' && (
             <div className="flex items-center justify-between pt-2 border-t border-[#6B8B78]/15">
               <div className="pr-2">
-                <span className="text-xs font-medium text-[#1B2A24] block">Resaltar zonas de cambio</span>
+                <span className="text-xs font-medium text-[#1B2A24] block">Diferencia de cambios</span>
                 <span className="text-[10px] text-[#6B8B78]">
-                  Transiciones MapBiomas ({Math.min(compareYearA, compareYearB)}→{Math.max(compareYearA, compareYearB)})
+                  Atenúa lo sin cambio y resalta solo píxeles modificados ({Math.min(compareYearA, compareYearB)}→{Math.max(compareYearA, compareYearB)})
                 </span>
               </div>
               <button

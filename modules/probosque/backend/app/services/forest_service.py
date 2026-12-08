@@ -59,11 +59,11 @@ NEGATIVE_TILE_CACHE_TTL_SECONDS = 60     # 60 seconds
 MAX_RASTER_TOKEN_AGE_SECONDS = 86400     # 24 hours
 
 MAPBIOMAS_TRANSITION_LEGEND = [
-    {"code": 1, "label": "Recuperación hacia bosque o área natural", "color": "#06FF00"},
-    {"code": 2, "label": "Ganancia de cuerpos de agua", "color": "#3FACFF"},
-    {"code": 3, "label": "Reducción de cuerpos de agua", "color": "#FFA500"},
-    {"code": 4, "label": "Ganancia de plantación forestal", "color": "#8A2BE2"},
-    {"code": 5, "label": "Conversión de bosque/natural a agropecuario o urbano", "color": "#FF0000"},
+    {"code": 5, "label": "Pérdida / conversión de bosque o área natural", "color": "#F59E0B"},
+    {"code": 1, "label": "Recuperación hacia bosque o área natural", "color": "#00E5A0"},
+    {"code": 4, "label": "Ganancia de plantación forestal", "color": "#A78BFA"},
+    {"code": 2, "label": "Ganancia de cuerpos de agua", "color": "#38BDF8"},
+    {"code": 3, "label": "Reducción de cuerpos de agua", "color": "#FB923C"},
 ]
 
 HANSEN_LOSS_LEGEND = [
@@ -878,6 +878,69 @@ class ForestService:
             self._tile_failure_cache[cache_key] = now
             return None
 
+    @staticmethod
+    def _recolor_transition_tile_png(raw_png: bytes, diff_filter: str = "all") -> bytes:
+        """
+        Remaps MapBiomas raw transition RGB colors (#ff0000, #06ff00, #3facff, #ffa500, #8a2be2)
+        onto a refined high-contrast, colorblind-safe diff palette (amber-gold loss vs mint-emerald gain)
+        and optionally filters to only 'loss' or 'gain' pixels so unchanged terrain stays transparent.
+        """
+        from io import BytesIO
+        import numpy as np
+        from PIL import Image
+
+        img = Image.open(BytesIO(raw_png)).convert("RGBA")
+        arr = np.array(img, dtype=np.uint8)
+        alpha = arr[:, :, 3] > 0
+        if not np.any(alpha):
+            return raw_png
+
+        r = arr[:, :, 0].astype(np.int16)
+        g = arr[:, :, 1].astype(np.int16)
+        b = arr[:, :, 2].astype(np.int16)
+
+        # Classify against MapBiomas canonical transition RGBs with small JPEG/compression tolerance
+        is_loss = alpha & (r >= 200) & (g <= 60) & (b <= 60)                # #ff0000 -> pixelValue 5
+        is_recovery = alpha & (r <= 60) & (g >= 200) & (b <= 60)            # #06ff00 -> pixelValue 1
+        is_water_gain = alpha & (r <= 110) & (g >= 130) & (b >= 200)        # #3facff -> pixelValue 2
+        is_water_loss = alpha & (r >= 200) & (g >= 120) & (g <= 210) & (b <= 60)  # #ffa500 -> pixelValue 3
+        is_plantation = alpha & (r >= 100) & (r <= 185) & (g <= 90) & (b >= 180)  # #8a2be2 -> pixelValue 4
+
+        out = np.zeros_like(arr)
+        mode = (diff_filter or "all").lower().strip()
+
+        if mode in ("all", "loss"):
+            out[is_loss] = (245, 158, 11, 245)          # #F59E0B amber-gold loss
+            out[is_water_loss] = (251, 146, 60, 235)    # #FB923C warm orange water reduction
+        if mode in ("all", "gain"):
+            out[is_recovery] = (0, 229, 160, 245)       # #00E5A0 vivid mint-emerald recovery
+            out[is_plantation] = (167, 139, 250, 235)   # #A78BFA soft violet plantation gain
+            out[is_water_gain] = (56, 189, 248, 235)    # #38BDF8 sky blue water gain
+
+        buf = BytesIO()
+        Image.fromarray(out, mode="RGBA").save(buf, format="PNG", optimize=False)
+        return buf.getvalue()
+
+    async def render_transition_diff_tile_async(
+        self, year_from: int, year_to: int, z: int, x: int, y: int, diff_filter: str = "all"
+    ) -> Optional[bytes]:
+        upstream_template = await self._fetch_live_transition_tile_url_async(year_from, year_to)
+        if not upstream_template:
+            return None
+        tile_url = (
+            upstream_template.replace("{z}", str(z))
+            .replace("{x}", str(x))
+            .replace("{y}", str(y))
+        )
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                resp = await client.get(tile_url)
+                if resp.status_code != 200 or not resp.content:
+                    return None
+                return await asyncio.to_thread(self._recolor_transition_tile_png, resp.content, diff_filter)
+        except httpx.HTTPError:
+            return None
+
     async def render_hansen_tile_async(self, year: int, z: int, x: int, y: int) -> Optional[bytes]:
         return await asyncio.to_thread(self.hansen_renderer.render_tile, year, z, x, y)
 
@@ -886,6 +949,7 @@ class ForestService:
         indicator: Optional[str] = None,
         year: Optional[int] = None,
         pair_year: Optional[int] = None,
+        diff_filter: str = "all",
     ) -> List[LayerSpec]:
         self._load_configs()
         target_year = year if year is not None else MVP_MAX_YEAR
@@ -976,18 +1040,31 @@ class ForestService:
             if from_yr >= target_year:
                 raise ValueError("pair_year (year_from) must be strictly less than year (year_to).")
 
+            normalized_filter = diff_filter if diff_filter in ("all", "loss", "gain") else "all"
             trans_url = await self._fetch_live_transition_tile_url_async(from_yr, target_year)
+            proxied_url = (
+                f"/api/v1/forest/tiles/transitions/{from_yr}/{target_year}/{{z}}/{{x}}/{{y}}.png?filter={normalized_filter}"
+                if trans_url
+                else None
+            )
+            legend = (
+                [item for item in MAPBIOMAS_TRANSITION_LEGEND if item["code"] in (5, 3)]
+                if normalized_filter == "loss"
+                else [item for item in MAPBIOMAS_TRANSITION_LEGEND if item["code"] in (1, 4, 2)]
+                if normalized_filter == "gain"
+                else MAPBIOMAS_TRANSITION_LEGEND
+            )
             layers.append(
                 LayerSpec(
-                    id=f"transitions_{from_yr}_{target_year}",
+                    id=f"transitions_{from_yr}_{target_year}_{normalized_filter}",
                     indicator="transitions",
-                    name=f"Transiciones de Cobertura {from_yr}→{target_year} (MapBiomas Col. 1.0)",
+                    name=f"Diferencia de Cobertura {from_yr}→{target_year} (MapBiomas Col. 1.0)",
                     year=target_year,
                     pair_year=from_yr,
-                    tile_strategy="xyz",
-                    tile_url_template=trans_url,
-                    status="ready" if trans_url else "unavailable",
-                    legend=MAPBIOMAS_TRANSITION_LEGEND,
+                    tile_strategy="local_xyz",
+                    tile_url_template=proxied_url,
+                    status="ready" if proxied_url else "unavailable",
+                    legend=legend,
                 )
             )
 
