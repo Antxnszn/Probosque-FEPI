@@ -32,14 +32,14 @@ def corresponde(fila: Solicitud, quien: dict) -> bool:
     return False
 
 
-def respuesta(fila: Solicitud) -> dict:
-    return {**serializar(fila), "nombre_solicitante": fila.nombre_solicitante}
+def respuesta(fila: Solicitud, quien: dict) -> dict:
+    return {**serializar(fila, quien), "nombre_solicitante": fila.nombre_solicitante}
 
 
 def bandeja(puesto: str, db: Session, quien: dict) -> list[dict]:
     acceso(quien, puesto)
     filas = db.scalars(select(Solicitud).options(*CARGA).order_by(Solicitud.id.desc())).all()
-    return [respuesta(fila) for fila in filas if corresponde(fila, quien)]
+    return [respuesta(fila, quien) for fila in filas if corresponde(fila, quien)]
 
 
 def detalle(puesto: str, solicitud_id: int, db: Session, quien: dict) -> dict:
@@ -47,7 +47,7 @@ def detalle(puesto: str, solicitud_id: int, db: Session, quien: dict) -> dict:
     fila = fila_de(db, solicitud_id)
     if fila is None or not corresponde(fila, quien):
         raise HTTPException(status_code=404, detail="La solicitud no existe")
-    return respuesta(fila)
+    return respuesta(fila, quien)
 
 
 def registrar(puesto: str, solicitud_id: int, fecha_texto: str, tipo: str, monto: str, archivo: UploadFile | None, db: Session, quien: dict) -> dict:
@@ -79,7 +79,7 @@ def registrar(puesto: str, solicitud_id: int, fecha_texto: str, tipo: str, monto
     db.expire(fila, ["documentos", "entregas"])
     fila = fila_de(db, solicitud_id)
     uniformar_nombres(fila)
-    cuerpo = respuesta(fila)
+    cuerpo = respuesta(fila, quien)
     db.commit()
     return cuerpo
 
@@ -132,6 +132,6 @@ def confirmar(entrega_id: int, db: Session = Depends(sesion), quien: dict = Depe
     db.flush()
     db.expire(fila, ["entregas"])
     fila = fila_de(db, fila.id)
-    cuerpo = serializar(fila)
+    cuerpo = serializar(fila, quien)
     db.commit()
     return cuerpo

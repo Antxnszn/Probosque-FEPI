@@ -76,7 +76,7 @@ def renglones(textos: list[str]) -> list[str]:
 def bandeja_finanzas(db: Session = Depends(sesion), quien: dict = Depends(actor)):
     acceso_finanzas(quien)
     filas = db.scalars(select(Solicitud).options(*CARGA).order_by(Solicitud.id.desc())).all()
-    return [{**serializar(fila), "nombre_solicitante": fila.nombre_solicitante} for fila in filas if puede_ver(fila, quien)]
+    return [{**serializar(fila, quien), "nombre_solicitante": fila.nombre_solicitante} for fila in filas if puede_ver(fila, quien)]
 
 
 @router.get("/finanzas/solicitudes/{solicitud_id}")
@@ -85,7 +85,7 @@ def detalle_finanzas(solicitud_id: int, db: Session = Depends(sesion), quien: di
     fila = fila_de(db, solicitud_id)
     if fila is None or not puede_ver(fila, quien):
         raise HTTPException(status_code=404, detail="La solicitud no existe")
-    return {**serializar(fila), "nombre_solicitante": fila.nombre_solicitante}
+    return {**serializar(fila, quien), "nombre_solicitante": fila.nombre_solicitante}
 
 
 def _clabe_de(fila: Solicitud, texto: str, formalizado: str) -> str:
@@ -170,7 +170,7 @@ def guardar_contrato(solicitud_id: int, formalizado: str = Form(...), compromiso
         db.expire(fila, ["documentos", "contrato"])
         fila = fila_de(db, solicitud_id)
         uniformar_nombres(fila)
-        respuesta = serializar(fila)
+        respuesta = serializar(fila, quien)
         db.commit()
         return respuesta
     except IntegrityError as exc:
@@ -188,7 +188,7 @@ def guardar_contrato(solicitud_id: int, formalizado: str = Form(...), compromiso
 def bandeja_seguimiento(db: Session = Depends(sesion), quien: dict = Depends(actor)):
     acceso_seguimiento(quien)
     filas = db.scalars(select(Solicitud).options(*CARGA).order_by(Solicitud.id.desc())).all()
-    return [{**serializar(fila), "nombre_solicitante": fila.nombre_solicitante} for fila in filas if puede_ver(fila, quien)]
+    return [{**serializar(fila, quien), "nombre_solicitante": fila.nombre_solicitante} for fila in filas if puede_ver(fila, quien)]
 
 
 @router.get("/seguimiento/solicitudes/{solicitud_id}")
@@ -197,7 +197,7 @@ def detalle_seguimiento(solicitud_id: int, db: Session = Depends(sesion), quien:
     fila = fila_de(db, solicitud_id)
     if fila is None or not puede_ver(fila, quien):
         raise HTTPException(status_code=404, detail="La solicitud no existe")
-    return {**serializar(fila), "nombre_solicitante": fila.nombre_solicitante}
+    return {**serializar(fila, quien), "nombre_solicitante": fila.nombre_solicitante}
 
 
 @router.post("/seguimiento/compromisos/{compromiso_id}")
@@ -221,7 +221,7 @@ def marcar_compromiso(compromiso_id: int, marcado: str = Form(...), archivo: Upl
     db.expire(fila, ["documentos", "contrato"])
     fila = fila_de(db, fila.id)
     uniformar_nombres(fila)
-    respuesta = serializar(fila)
+    respuesta = serializar(fila, quien)
     db.commit()
     return respuesta
 
@@ -252,7 +252,7 @@ def guardar_verificacion(solicitud_id: int, clave: str = Form(...), archivo: Upl
     db.expire(fila, ["documentos"])
     fila = fila_de(db, fila.id)
     uniformar_nombres(fila)
-    respuesta = {**serializar(fila), "nombre_solicitante": fila.nombre_solicitante}
+    respuesta = {**serializar(fila, quien), "nombre_solicitante": fila.nombre_solicitante}
     db.commit()
     return respuesta
 
@@ -297,7 +297,7 @@ def guardar_informe(solicitud_id: int, clave: str = Form(...), archivo: UploadFi
     db.expire(fila, ["documentos"])
     fila = fila_de(db, fila.id)
     uniformar_nombres(fila)
-    respuesta = serializar(fila)
+    respuesta = serializar(fila, quien)
     db.commit()
     return respuesta
 
@@ -325,6 +325,6 @@ def marcar_informe(solicitud_id: int, marca: str = Form(...), correccion: str = 
     db.flush()
     db.expire(fila, ["documentos"])
     fila = fila_de(db, fila.id)
-    respuesta = {**serializar(fila), "nombre_solicitante": fila.nombre_solicitante}
+    respuesta = {**serializar(fila, quien), "nombre_solicitante": fila.nombre_solicitante}
     db.commit()
     return respuesta

@@ -65,6 +65,12 @@ def poner_nombres(datos):
         validacion = fila.get("validacion_superficie") if isinstance(fila, dict) else None
         if isinstance(validacion, dict):
             ids.update(item["responsable_id"] for item in validacion.get("historial", []) if item.get("responsable_id"))
+        if isinstance(fila, dict):
+            for campo in ('revision_delegacion', 'revision_juridica'):
+                for item in fila.get(campo, []) or []:
+                    for registro in [item, item.get('borrador') or {}, *(item.get('historial') or [])]:
+                        if registro.get('usuario_id'):
+                            ids.add(registro['usuario_id'])
     nombres: dict[int, str] = {}
     if ids:
         db = SessionLocal()
@@ -93,6 +99,11 @@ def poner_nombres(datos):
                 item["responsable_nombre"] = nombres.get(item.get("responsable_id"), "")
         if "fecha_validacion" in fila and fila.get("responsable_id"):
             fila["responsable_nombre"] = nombres.get(fila["responsable_id"], "")
+        for campo in ('revision_delegacion', 'revision_juridica'):
+            for item in fila.get(campo, []) or []:
+                for registro in [item, item.get('borrador') or {}, *(item.get('historial') or [])]:
+                    if registro.get('usuario_id'):
+                        registro['usuario_nombre'] = nombres.get(registro['usuario_id'], '')
     return datos
 
 

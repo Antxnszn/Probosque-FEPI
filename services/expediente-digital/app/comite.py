@@ -55,7 +55,7 @@ def bandeja(db: Session = Depends(sesion), quien: dict = Depends(actor)):
     acceso(quien)
     filas = db.scalars(select(Solicitud).order_by(Solicitud.id.desc())).all()
     resoluciones = {r.solicitud_id: r for r in db.scalars(select(ResolucionComite)).all()}
-    return [{**serializar(f), "nombre_solicitante": f.nombre_solicitante,
+    return [{**serializar(f, quien), "nombre_solicitante": f.nombre_solicitante,
              "resolucion": datos_resolucion(resoluciones.get(f.id)),
              "resultados_permitidos": sorted(resultados_permitidos(f.dictamen_juridico, f.dictamen_tecnico))}
             for f in filas if puede_ver(f, quien)]
@@ -68,7 +68,7 @@ def detalle(solicitud_id: int, db: Session = Depends(sesion), quien: dict = Depe
     if fila is None or not puede_ver(fila, quien):
         raise HTTPException(status_code=404, detail="La solicitud no existe")
     resolucion = db.scalar(select(ResolucionComite).where(ResolucionComite.solicitud_id == solicitud_id))
-    return {**serializar(fila), "nombre_solicitante": fila.nombre_solicitante,
+    return {**serializar(fila, quien), "nombre_solicitante": fila.nombre_solicitante,
             "resolucion": datos_resolucion(resolucion),
             "resultados_permitidos": sorted(resultados_permitidos(fila.dictamen_juridico, fila.dictamen_tecnico))}
 

@@ -279,8 +279,8 @@ type Persona = {
 };
 type Refrendo = { anio: number; folio: string };
 type Archivo = { id: number; clase: string; nombre: string; titulo?: string; persona_id: number | null };
-type MarcaDoc = { correcto?: boolean; nota: string };
-type RevisionGuardada = { archivo_id: number; correcto: boolean; nota: string; titulo?: string };
+type MarcaDoc = { correcto?: boolean | null; nota: string; nota_subsanacion?: string; version?: number };
+type RevisionGuardada = { archivo_id: number; correcto?: boolean | null; nota?: string; titulo?: string; usuario_nombre?: string; fecha?: string; borrador?: MarcaDoc & { usuario_nombre?: string; fecha?: string }; historial?: { nota?: string; nota_subsanacion?: string; usuario_nombre?: string; fecha?: string }[] };
 const PREDIO_ID = 0;
 export type Solicitud = {
   id: number;
@@ -319,12 +319,14 @@ export type Solicitud = {
   observaciones?: string;
   lugar_visita?: string;
   fecha_visita?: string | null;
+  cita_visita?: { hora?: string; tecnico?: string; indicaciones?: string; responsable_nombre?: string; comprobante_id?: number; historial?: { fecha?: string; lugar?: string; comprobante_id?: number }[] } | null;
   correccion?: string;
   fecha_limite_subsanacion?: string | null;
   dictamen_juridico?: string;
   dictamen_tecnico?: string;
   revision_delegacion?: RevisionGuardada[];
   revision_juridica?: RevisionGuardada[];
+  comunicaciones_subsanacion?: { archivo_id: number; titulo?: string; nota: string; fecha?: string | null }[];
   superficie_ha: number;
   tiene_poligono: boolean;
   vertices?: { lat: number; lng: number }[];
@@ -483,6 +485,11 @@ function etiquetaEstado(estado: string) {
   if (estado === 'subsanacion') return 'En corrección';
   if (estado === 'dictaminada_juridico') return 'Dictamen jurídico';
   if (estado === 'dictaminada_tecnico') return 'Dictamen técnico';
+  if (estado === 'resuelta') return 'Resuelta';
+  if (estado === 'formalizada') return 'Formalizada';
+  if (estado === 'seguimiento') return 'Seguimiento';
+  if (estado === 'cerrada') return 'Cerrada';
+  if (estado === 'archivada') return 'Archivada';
   return estado;
 }
 
@@ -504,7 +511,7 @@ function estadoBandeja(fila: Solicitud, puesto?: string | null) {
     if (fila.dictamen_juridico === 'no_procedente') return 'No aprobado';
     if (fila.estado === 'recibida' && !fila.dictamen_juridico) return 'En espera';
   }
-  return puesto === 'area_tecnica' ? textoTecnico(fila) : etiquetaEstado(fila.estado);
+  return etiquetaEstado(fila.estado);
 }
 
 function filtrosBandeja(puesto?: string | null) {
@@ -524,14 +531,31 @@ export function TablaSolicitudes({ encabezado, texto }: { encabezado: string; te
   const [pagina, setPagina] = useState(0);
   const [filtro, setFiltro] = useState('Todas');
   const [error, setError] = useState('');
+  const [convocatorias, setConvocatorias] = useState<Convocatoria[]>([]);
+  const [criterios, setCriterios] = useState<Record<string, string>>({});
   const cuenta = leerCuenta();
   const auditoria = cuenta?.puesto === 'super_admin';
   const dictamen = esDictamen(cuenta?.puesto);
   const filtros = filtrosBandeja(cuenta?.puesto);
-  const activas = filtro === 'Todas' ? filas : filas.filter((fila) => estadoBandeja(fila, cuenta?.puesto) === filtro);
+  const filtrosAvanzados = cuenta?.puesto === 'coordinacion_delegaciones' || cuenta?.puesto === 'area_tecnica';
+  const visita = (fila: Solicitud) => fila.cita_visita?.comprobante_id ? 'Programada' : fila.programa === 'MFS' ? 'No aplica' : fila.fecha_visita ? 'Antecedente de recepción' : 'Sin programar';
+  const valores = (fila: Solicitud): Record<string, string> => ({
+    delegacion: fila.delegacion || '', programa: fila.programa || '', convocatoria: String(fila.convocatoria_id || ''), municipio: fila.municipio || '', estado: fila.estado,
+    juridico: fila.dictamen_juridico || 'sin_dictamen', tecnico: fila.dictamen_tecnico ? 'dictaminado' : 'no_dictaminado', resultado: fila.dictamen_tecnico || 'sin_dictamen', visita: visita(fila),
+  });
+  const normalizar = (valor: string) => valor.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const activas = filas.filter((fila) => {
+    if (filtro !== 'Todas' && estadoBandeja(fila, cuenta?.puesto) !== filtro) return false;
+    if (!filtrosAvanzados) return true;
+    const actuales = valores(fila);
+    if (Object.entries(criterios).some(([clave, valor]) => clave !== 'busqueda' && valor && actuales[clave] !== valor)) return false;
+    const busqueda = normalizar(criterios.busqueda || '').trim();
+    return !busqueda || normalizar([fila.folio, fila.prefolio, nombreSolicitante(fila), fila.nombre_predio].filter(Boolean).join(' ')).includes(busqueda);
+  });
 
   useEffect(() => {
     apiTramite<Solicitud[]>('/solicitudes').then(setFilas).catch((causa) => setError(mensajeDe(causa)));
+    if (filtrosAvanzados) apiTramite<Convocatoria[]>('/convocatorias').then(setConvocatorias).catch(() => {});
   }, []);
 
   const inicio = Math.min(pagina, Math.max(0, Math.ceil(activas.length / POR_PAGINA) - 1)) * POR_PAGINA;
@@ -546,6 +570,25 @@ export function TablaSolicitudes({ encabezado, texto }: { encabezado: string; te
         </div>
       ) : null}
       {error ? <p className="text-[#E0643A]">{error}</p> : null}
+      {filtrosAvanzados ? (
+        <div className="space-y-3" role="search" aria-label="Filtros de solicitudes">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <label>Búsqueda<input className="w-full" value={criterios.busqueda || ''} placeholder="Folio, prefolio, solicitante o predio" onChange={(e) => { setCriterios({ ...criterios, busqueda: e.target.value }); setPagina(0); }} /></label>
+            {([
+              ['delegacion', 'Delegación Regional'], ['programa', 'Programa'], ['convocatoria', 'Convocatoria'],
+              ...(cuenta?.puesto === 'area_tecnica' ? [['municipio', 'Municipio']] : []),
+              ['estado', 'Estado administrativo'], ['juridico', 'Dictamen jurídico'],
+              ...(cuenta?.puesto === 'area_tecnica' ? [['visita', 'Programación de visita']] : []),
+              ['tecnico', 'Estado del dictamen técnico'], ['resultado', 'Resultado del dictamen técnico'],
+            ] as string[][]).map(([clave, etiqueta]) => {
+              const opciones = [...new Set(filas.map((fila) => valores(fila)[clave]).filter(Boolean))].sort();
+              const titulo = (valor: string) => clave === 'programa' ? (PROGRAMAS[valor] || valor) : clave === 'convocatoria' ? (convocatorias.find((item) => String(item.id) === valor)?.titulo || `Convocatoria ${valor}`) : clave === 'estado' ? etiquetaEstado(valor) : ({ sin_dictamen: 'Sin dictamen', procedente: 'Procedente', no_procedente: 'No procedente', dictaminado: 'Dictaminado', no_dictaminado: 'No dictaminado', factible: 'Factible', no_factible: 'No factible' } as Record<string, string>)[valor] || valor;
+              return <label key={clave}>{etiqueta}<select aria-label={etiqueta} className="w-full" value={criterios[clave] || ''} onChange={(e) => { setCriterios({ ...criterios, [clave]: e.target.value }); setPagina(0); }}><option value="">Todos</option>{opciones.map((valor) => <option key={valor} value={valor}>{titulo(valor)}</option>)}</select></label>;
+            })}
+          </div>
+          <div className="acciones"><span aria-live="polite">{activas.length} {activas.length === 1 ? 'resultado' : 'resultados'}</span><button type="button" className={secundario} onClick={() => { setCriterios({}); setPagina(0); }}>Limpiar filtros</button></div>
+        </div>
+      ) : null}
       {filas.length > 0 && filtros.length > 0 ? (
         <div className="acciones" role="group" aria-label="Filtrar por estado">
           {['Todas', ...filtros].map((nombre) => {
@@ -559,7 +602,7 @@ export function TablaSolicitudes({ encabezado, texto }: { encabezado: string; te
         </div>
       ) : null}
       {filas.length === 0 ? <p className="text-[#355044]">Todavía no hay solicitudes en esta bandeja.</p> : null}
-      {filas.length > 0 && activas.length === 0 ? <p className="text-[#355044]">No hay solicitudes en este estado.</p> : null}
+      {filas.length > 0 && activas.length === 0 ? <p className="text-[#355044]">No hay solicitudes que coincidan con los filtros.</p> : null}
       {activas.length > 0 ? (
         <div className="tabla">
           <table>
@@ -571,6 +614,7 @@ export function TablaSolicitudes({ encabezado, texto }: { encabezado: string; te
                 <th className="px-3 py-3 font-medium">Municipio</th>
                 <th className="px-3 py-3 font-medium">Delegación</th>
                 <th className="px-3 py-3 font-medium">Estado</th>
+                {cuenta?.puesto === 'area_tecnica' ? <><th className="px-3 py-3 font-medium">Dictamen técnico</th><th className="px-3 py-3 font-medium">Resultado técnico</th></> : null}
                 <th className="px-3 py-3 font-medium">{dictamen ? 'Folio' : 'Prefolio'}</th>
                 <th className="px-3 py-3 font-medium">Modificación / entrega</th>
                 {auditoria ? <th className="px-3 py-3 font-medium">Quién y cuándo</th> : null}
@@ -586,6 +630,7 @@ export function TablaSolicitudes({ encabezado, texto }: { encabezado: string; te
                   <td className="px-3 py-4">{fila.municipio}</td>
                   <td className="px-3 py-4">{fila.delegacion}</td>
                   <td className="px-3 py-4">{estadoBandeja(fila, cuenta?.puesto)}</td>
+                  {cuenta?.puesto === 'area_tecnica' ? <><td className="px-3 py-4">{fila.dictamen_tecnico ? 'Dictaminado' : 'No dictaminado'}</td><td className="px-3 py-4">{fila.dictamen_tecnico ? textoTecnico(fila) : '—'}</td></> : null}
                   <td className="px-3 py-4">{dictamen ? (fila.folio || 'Sin folio') : (fila.prefolio || 'Sin prefolio')}</td>
                   <td className="px-3 py-4">{fila.momento || '—'}</td>
                   {auditoria ? (
@@ -863,13 +908,30 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
   const firmaPoligono = useRef<string | null>(null);
   const firmaDomicilio = useRef<string | null>(null);
   const [partes, setPartes] = useState<{ shp?: File; shx?: File; dbf?: File }>({});
-  const [marcas, setMarcas] = useState<Record<number, MarcaDoc>>({});
+  const [marcas, setMarcas] = useState<Record<number, MarcaDoc>>(() => {
+    const lista = cuenta?.puesto === 'delegacion' ? solicitud?.revision_delegacion : cuenta?.puesto === 'unidad_juridica' ? solicitud?.revision_juridica : [];
+    return Object.fromEntries((lista || []).map((item) => [item.archivo_id, item.borrador || { correcto: item.correcto, nota: item.nota || '', version: 0 }]));
+  });
   const revisar = (cuenta?.puesto === 'delegacion' && solicitud?.estado === 'enviada') || (cuenta?.puesto === 'unidad_juridica' && solicitud?.estado === 'recibida');
   function ponerMarca(archivoId: number, correcto: boolean) {
-    setMarcas((actual) => ({ ...actual, [archivoId]: { correcto, nota: correcto ? '' : (actual[archivoId]?.nota || '') } }));
+    setMarcas((actual) => ({ ...actual, [archivoId]: { ...actual[archivoId], correcto, nota: actual[archivoId]?.nota || '' } }));
   }
   function ponerNota(archivoId: number, nota: string) {
-    setMarcas((actual) => ({ ...actual, [archivoId]: { correcto: false, nota } }));
+    setMarcas((actual) => ({ ...actual, [archivoId]: { ...actual[archivoId], nota } }));
+  }
+  function ponerNotaPublica(archivoId: number, nota_subsanacion: string) {
+    setMarcas((actual) => ({ ...actual, [archivoId]: { ...actual[archivoId], nota: actual[archivoId]?.nota || '', nota_subsanacion } }));
+  }
+  async function guardarRevision() {
+    if (!solicitud) return;
+    try {
+      const documentos = Object.entries(marcas).map(([id, marca]) => ({ archivo_id: Number(id), correcto: marca.correcto ?? null, nota: marca.nota || '', nota_subsanacion: marca.nota_subsanacion || '', version: marca.version || 0 }));
+      const fila = await apiTramite<Solicitud>(`/solicitudes/${solicitud.id}/revision-documental/borrador`, { method: 'PUT', body: JSON.stringify({ documentos }) });
+      onCambio(fila);
+      const lista = cuenta?.puesto === 'delegacion' ? fila.revision_delegacion : fila.revision_juridica;
+      setMarcas(Object.fromEntries((lista || []).filter((item) => item.borrador).map((item) => [item.archivo_id, item.borrador!])));
+      setError('Borrador de revisión guardado.');
+    } catch (causa) { setError(mensajeDe(causa)); }
   }
   const [error, setError] = useState(() => {
     const previo = sessionStorage.getItem('fepi_solicitud_aviso');
@@ -1406,10 +1468,12 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
         </div>
       ) : (
         <>
-          {solicitud ? <Lectura solicitud={solicitud} convocatoria={convocatoria} marcas={revisar ? marcas : undefined} onMarca={revisar ? ponerMarca : undefined} onNota={revisar ? ponerNota : undefined} /> : null}
+          {solicitud ? <Lectura solicitud={solicitud} convocatoria={convocatoria} marcas={revisar ? marcas : undefined} onMarca={revisar ? ponerMarca : undefined} onNota={revisar ? ponerNota : undefined} onNotaPublica={revisar && cuenta?.puesto === 'delegacion' ? ponerNotaPublica : undefined} /> : null}
+          {revisar ? <button type="button" className="btn btn-outline" onClick={guardarRevision}>Guardar borrador de revisión</button> : null}
+          {revisar && error ? <p className="aviso">{error}</p> : null}
           {solicitud && cuenta?.puesto === 'delegacion' ? <ComprobanteRecepcion solicitud={solicitud} marcas={marcas} onCambio={onCambio} /> : null}
           {solicitud && cuenta?.puesto === 'unidad_juridica' ? <DictamenJuridico solicitud={solicitud} marcas={marcas} onCambio={onCambio} /> : null}
-          {solicitud && cuenta?.puesto === 'area_tecnica' ? <DictamenTecnico solicitud={solicitud} onCambio={onCambio} /> : null}
+          {solicitud && cuenta?.puesto === 'area_tecnica' && solicitud.estado !== 'recibida' ? <DictamenTecnico solicitud={solicitud} onCambio={onCambio} /> : null}
           {cuenta?.puesto === 'unidad_juridica' || cuenta?.puesto === 'area_tecnica' ? null : <p className="nota" style={{ marginTop: 16 }}>
             {solicitud?.estado === 'recibida'
               ? `Folio ${solicitud.folio}. La solicitud ya solo se consulta. El dictamen jurídico es otro paso y otro puesto.`
@@ -1858,6 +1922,7 @@ function validarMarcas(solicitud: Solicitud, marcas: Record<number, MarcaDoc>, m
     const marca = marcas[apartado.id];
     if (!marca || typeof marca.correcto !== 'boolean') return apartado.id === PREDIO_ID ? 'Falta marcar el predio.' : 'Falta marcar cada documento.';
     if (!marca.correcto && !marca.nota.trim()) return `Escribe qué tiene mal ${apartado.nombre}.`;
+    if (!marca.correcto && modo === 'correccion' && !marca.nota_subsanacion?.trim()) return `Escribe el motivo que se comunicará para ${apartado.nombre}.`;
     if (!marca.correcto && modo === 'recibir') return 'Hay apartados marcados con tache. Esos se envían con Pedir corrección.';
     if (!marca.correcto && modo === 'procedente') return 'Un dictamen procedente no lleva apartados marcados con tache.';
   }
@@ -1866,11 +1931,12 @@ function validarMarcas(solicitud: Solicitud, marcas: Record<number, MarcaDoc>, m
 
 function cuerpoMarcas(solicitud: Solicitud, marcas: Record<number, MarcaDoc>) {
   return [
-    { archivo_id: PREDIO_ID, correcto: Boolean(marcas[PREDIO_ID]?.correcto), nota: marcas[PREDIO_ID]?.nota || '' },
+    { archivo_id: PREDIO_ID, correcto: Boolean(marcas[PREDIO_ID]?.correcto), nota: marcas[PREDIO_ID]?.nota || '', nota_subsanacion: marcas[PREDIO_ID]?.nota_subsanacion || '', version: marcas[PREDIO_ID]?.version || 0 },
     ...archivosVisibles(solicitud).map((archivo) => ({
       archivo_id: archivo.id,
       correcto: Boolean(marcas[archivo.id]?.correcto),
       nota: marcas[archivo.id]?.nota || '',
+      nota_subsanacion: marcas[archivo.id]?.nota_subsanacion || '', version: marcas[archivo.id]?.version || 0,
     })),
   ];
 }
@@ -1976,13 +2042,14 @@ function ValidacionDeSuperficie({ solicitud }: { solicitud: Solicitud }) {
   </article>;
 }
 
-export function Lectura({ solicitud, convocatoria, marcas, onMarca, onNota }: { solicitud: Solicitud; convocatoria: Convocatoria; marcas?: Record<number, MarcaDoc>; onMarca?: (archivoId: number, correcto: boolean) => void; onNota?: (archivoId: number, nota: string) => void }) {
+export function Lectura({ solicitud, convocatoria, marcas, onMarca, onNota, onNotaPublica }: { solicitud: Solicitud; convocatoria: Convocatoria; marcas?: Record<number, MarcaDoc>; onMarca?: (archivoId: number, correcto: boolean) => void; onNota?: (archivoId: number, nota: string) => void; onNotaPublica?: (archivoId: number, nota: string) => void }) {
   const dictamen = esDictamen(leerCuenta()?.puesto);
   const etiqueta = ETIQUETAS.find((item) => item.id === solicitud.etiqueta)?.nombre || dato(solicitud.etiqueta);
   const grupo = (solicitud.grupo || '').split(',').filter(Boolean).map((id) => GRUPOS.find((item) => item.id === id)?.nombre || id).join(', ');
   const personas = solicitud.personas.filter((persona) => persona.nombre.trim());
   return (
     <div className="review-grid">
+      {solicitud.comunicaciones_subsanacion?.length ? <details><summary>Historial de comunicaciones de subsanación</summary>{solicitud.comunicaciones_subsanacion.map((item, n) => <p key={n}>{item.titulo || 'Documento'}: {item.nota} {item.fecha || ''}</p>)}</details> : null}
       <ValidacionDeSuperficie key={solicitud.id} solicitud={solicitud} />
       {solicitud.firma_codigo || (solicitud.formatos || []).length ? (
         <article className="review-card">
@@ -2060,6 +2127,7 @@ export function Lectura({ solicitud, convocatoria, marcas, onMarca, onNota }: { 
             <textarea value={marcas[PREDIO_ID]?.nota || ''} onChange={(evento) => onNota(PREDIO_ID, evento.target.value)} />
           </label>
         ) : null}
+        {onMarca && marcas?.[PREDIO_ID]?.correcto === false && onNotaPublica ? <label className="campo">Motivo sobre el predio que se comunicará al solicitante<textarea value={marcas[PREDIO_ID]?.nota_subsanacion || ''} onChange={(evento) => onNotaPublica(PREDIO_ID, evento.target.value)} /></label> : null}
         {!onMarca ? (
           <>
             {(solicitud.revision_delegacion || []).filter((item) => item.archivo_id === PREDIO_ID).map((item) => (
@@ -2101,11 +2169,12 @@ export function Lectura({ solicitud, convocatoria, marcas, onMarca, onNota }: { 
                           <button type="button" className={marca?.correcto === false ? 'marca no' : 'marca'} onClick={() => onMarca(archivo.id, false)} aria-label="No aprobado">✗</button>
                         </div>
                         <p className="nota">{marca?.correcto === true ? 'Aprobado' : marca?.correcto === false ? 'No aprobado' : 'En espera'}</p>
-                        {marca?.correcto === false && onNota ? (
-                          <label className="campo">Qué tiene mal este documento
-                            <textarea value={marca.nota} onChange={(evento) => onNota(archivo.id, evento.target.value)} />
+                        {onNota ? (
+                          <label className="campo">Observación interna{marca?.correcto === false ? ' (obligatoria)' : ''}
+                            <textarea value={marca?.nota || ''} onChange={(evento) => onNota(archivo.id, evento.target.value)} />
                           </label>
                         ) : null}
+                        {marca?.correcto === false && onNotaPublica ? <label className="campo">Motivo que se comunicará al solicitante<textarea value={marca.nota_subsanacion || ''} onChange={(evento) => onNotaPublica(archivo.id, evento.target.value)} /></label> : null}
                       </>
                     ) : (
                       <>
@@ -2114,6 +2183,10 @@ export function Lectura({ solicitud, convocatoria, marcas, onMarca, onNota }: { 
                         {!delegacion && !juridica ? <p className="nota">En espera</p> : null}
                       </>
                     )}
+                    {[delegacion, juridica].filter(Boolean).map((revision, indice) => revision ? <div key={indice}>
+                      {(revision.borrador?.fecha || revision.fecha) ? <p className="nota">{indice === 0 && delegacion ? 'Delegación' : 'Unidad Jurídica'} · {revision.borrador?.usuario_nombre || revision.usuario_nombre || 'Responsable no disponible'} · {revision.borrador?.fecha || revision.fecha}</p> : null}
+                      {revision.historial?.length ? <details><summary>Historial de revisión</summary>{revision.historial.map((item, n) => <p key={n}>{item.usuario_nombre || 'Responsable no disponible'} · {item.fecha || 'Fecha no disponible'} · {item.nota || 'Sin observación'}</p>)}</details> : null}
+                    </div> : null)}
                   </li>
                 );
               })}
@@ -2128,6 +2201,7 @@ export function Lectura({ solicitud, convocatoria, marcas, onMarca, onNota }: { 
             <FilaLectura etiqueta="Recibió" valor={dato(solicitud.quien_recibio)} />
             <FilaLectura etiqueta="Fecha" valor={fechaDe(solicitud.fecha_recepcion)} />
             <FilaLectura etiqueta="Visita" valor={`${dato(solicitud.lugar_visita)} · ${fechaDe(solicitud.fecha_visita)}`} />
+            <Link to={`/tramite/solicitudes/${solicitud.id}/visita`}>Consultar visita técnica</Link>
             <FilaLectura etiqueta="Observaciones" valor={dato(solicitud.observaciones)} />
           </dl></div>
         </article>
