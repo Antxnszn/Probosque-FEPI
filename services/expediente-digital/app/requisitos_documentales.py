@@ -26,7 +26,7 @@ def requisitos_documentales(solicitud, personas, archivos, documentos_convocator
         identificacion_unica = identidad(persona) if persona else None
         ids = {identificador} if identificador else set()
         if identificacion_unica:
-            ids.update(_valor(p, "id") for p in personas if identidad(p) == identificacion_unica)
+            ids.update(_valor(p, "id") for p in personas if identidad(p) == identificacion_unica and _valor(p, "id") is not None)
         archivo = next((a for a in archivos if (_valor(a, "clase") == clase or _valor(a, "clase") in equivalentes)
                         and (persona is None or _valor(a, "persona_id") in ids)
                         and (clase != "pedido" or _valor(a, "nombre") == nombre)), None)
@@ -43,9 +43,7 @@ def requisitos_documentales(solicitud, personas, archivos, documentos_convocator
         agregar("carta_poder", "Carta poder y representación", "carta_poder", condicion="Cuando se utiliza carta poder")
     identidades = set()
     for papel in papeles:
-        persona = por_papel.get(papel)
-        if not persona:
-            continue
+        persona = por_papel.get(papel) or {"papel": papel, "nombre": ""}
         identificacion_unica = identidad(persona) or papel
         if identificacion_unica in identidades:
             continue
@@ -54,7 +52,9 @@ def requisitos_documentales(solicitud, personas, archivos, documentos_convocator
         agregar(f"identificacion:{papel}", f"Identificación oficial: {etiqueta}", "identificacion", persona=persona, condicion="Persona participante")
         if papel not in {"otorgante", "representante", "testigo_1", "testigo_2"}:
             agregar(f"curp:{papel}", f"CURP actualizada: {etiqueta}", "curp", persona=persona, condicion="Persona participante")
-        if _valor(persona, "sin_domicilio", False):
+        sin_domicilio = _valor(persona, "sin_domicilio", False) or (identidad(persona) is not None and any(
+            identidad(p) == identidad(persona) and _valor(p, "sin_domicilio", False) for p in personas))
+        if sin_domicilio:
             agregar(f"comprobante:{papel}", f"Comprobante de domicilio: {etiqueta}", "comprobante", persona=persona, condicion="Identificación sin domicilio")
 
     agregar("fo_pb_502", "FO-PB-502", "fo_pb_502")

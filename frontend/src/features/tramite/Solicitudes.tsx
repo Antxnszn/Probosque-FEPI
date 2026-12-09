@@ -840,7 +840,7 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
   const [tipo, setTipo] = useState(solicitud?.tipo || 'persona_fisica');
   const [municipio, setMunicipio] = useState(solicitud?.municipio || '');
   const [delegacion, setDelegacion] = useState(delegacionDe(solicitud?.municipio || '') || solicitud?.delegacion || 'Toluca');
-  const [paso, setPaso] = useState(0);
+  const [paso, setPaso] = useState(() => new URLSearchParams(window.location.search).get('paso') === 'documentos' ? 5 : 0);
   const [etiqueta, setEtiqueta] = useState(solicitud?.etiqueta || 'propietario');
   const [grupos, setGrupos] = useState<string[]>(() => (solicitud?.grupo || '').split(',').filter(Boolean));
   const [nombrePredio, setNombrePredio] = useState(solicitud?.nombre_predio || '');
@@ -1049,7 +1049,7 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
   const denominacion = personas.find((fila) => fila.papel === 'denominacion') || personaVacia('denominacion');
   const ponerArchivo = (clave: string, archivo: File | null) => setArchivos((mapa) => ({ ...mapa, [clave]: archivo }));
   const documentos = requisitos.map((item) => ({ clave: item.clave, titulo: item.nombre,
-    texto: `${item.condicion} · ${item.pendiente_normativo ? 'Aplicabilidad normativa pendiente' : item.obligatorio ? 'Obligatorio' : 'Opcional'}`,
+    texto: `${item.pendiente_normativo ? 'Documento del programa' : item.condicion} · ${item.obligatorio ? 'Obligatorio' : 'Opcional'}`,
     requerido: item.obligatorio, cargado: item.cargado, archivo_nombre: item.archivo_nombre }));
   const titulosPaso = [
     ['Refrendos', 'En esta pantalla se indica si ya hay un folio de refrendo o mantenimiento.'],
