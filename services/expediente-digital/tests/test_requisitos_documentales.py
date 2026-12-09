@@ -1,6 +1,7 @@
 from app.requisitos_documentales import requisitos_documentales
 from app.modelos import DocumentoSolicitud, PersonaSolicitud, Solicitud
 from test_validacion_superficie import entorno, cabeceras
+import pytest
 
 
 def persona(papel, ident, curp='', sin_domicilio=False):
@@ -24,6 +25,16 @@ def test_personas_y_domicilio():
     assert 'carta_poder' not in filas
 
 
+def test_personas_sin_capturar_muestran_requisitos_sin_asociar_documento_ajeno():
+    filas = claves(requisitos_documentales({'tipo': 'persona_fisica', 'programa': 'CC'}, [],
+        [{'clase': 'identificacion', 'persona_id': None, 'nombre': 'ajeno.pdf'}], []))
+    for papel in ('titular', 'segunda'):
+        assert filas[f'identificacion:{papel}']['persona'] == papel
+        assert filas[f'identificacion:{papel}']['obligatorio']
+        assert not filas[f'identificacion:{papel}']['cargado']
+        assert filas[f'curp:{papel}']['obligatorio']
+
+
 def test_representacion_y_papeles():
     ps = [persona(x, i) for i, x in enumerate(['titular', 'segunda', 'otorgante', 'representante', 'testigo_1', 'testigo_2'], 1)]
     filas = claves(evaluar(personas=ps, datos={'carta_poder_activa': 'si'}))
@@ -36,6 +47,29 @@ def test_personas_juridicas_y_nucleos():
     filas = claves(evaluar(tipo='nucleo_agrario', personas=[persona('titular', 1), persona('secretaria', 2), persona('tesoreria', 3), persona('segunda', 4)]))
     assert all(filas[x]['obligatorio'] for x in ('acta_eleccion', 'acta_predio', 'identificacion:secretaria', 'curp:tesoreria'))
     assert 'identificacion:denominacion' not in filas
+
+
+@pytest.mark.parametrize(('programa', 'datos', 'presente', 'ausente'), [
+    ('CC', {'reforestacion': '5'}, None, 'registro_plantacion'),
+    ('CC', {'maderable': '5'}, 'registro_plantacion', 'proyecto_tecnico'),
+    ('PSA', {}, 'certificado_manejo', 'constancia_plantacion'),
+    ('RHF', {'modalidad_uno': '5'}, 'proyecto_tecnico', 'constancia_plantacion'),
+    ('RHF', {'preservacion_2025': '5'}, None, 'proyecto_tecnico'),
+    ('PS', {'superficie_navidad': '5'}, 'constancia_plantacion', 'proyecto_tecnico'),
+    ('PS', {'comercial': '5'}, None, 'constancia_plantacion'),
+    ('MFS', {'etf_maderable': 'si'}, 'oficio_autorizacion', 'proyecto_tecnico'),
+])
+def test_programas_y_modalidades(programa, datos, presente, ausente):
+    filas = claves(evaluar(programa=programa, datos=datos))
+    if presente:
+        assert presente in filas
+    assert ausente not in filas
+
+
+def test_identidad_compartida_exige_comprobante_si_cualquier_papel_lo_necesita():
+    ps = [persona('titular', 1, 'ABCD010101HDFXXX01'), persona('segunda', 2, 'ABCD010101HDFXXX01', True)]
+    ps[1]['nombre'] = ps[0]['nombre']
+    assert claves(evaluar(personas=ps))['comprobante:titular']['obligatorio']
 
 
 def test_conceptos_y_documentos_convocatoria():
