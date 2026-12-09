@@ -1,12 +1,12 @@
 import json
 import re
 import os
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictFloat, StrictInt, StrictStr
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session, selectinload
 
@@ -18,6 +18,8 @@ from app.formato_llenado import CLASES as CLASES_LLENADO, escribir_formatos
 from app.db import sesion
 from app.geometria import a_wkt, anillo, carpeta_solicitud, escribir_shapefile, leer_shapefile, superficie_ha, vertices_de
 from app.modelos import DELEGACIONES, ContratoExpediente, DocumentoSolicitud, PersonaSolicitud, Refrendo, Solicitud
+from app.superficie import numero_superficie, resumen_superficie, superficie_declarada
+from app.requisitos_documentales import requisitos_documentales
 
 router = APIRouter(prefix="/interno/v1", tags=["solicitudes"])
 
@@ -150,7 +152,18 @@ class PoligonoEntrada(BaseModel):
     vertices: list[dict]
 
 
+class ValidacionSuperficieEntrada(BaseModel):
+    comprobada: StrictStr | StrictInt | StrictFloat | None = None
+    observaciones: str = ""
+
+
 class EnvioEntrada(BaseModel):
+    documentos: list[str] = []
+
+
+class ConsultaRequisitosEntrada(BaseModel):
+    solicitud_id: int | None = None
+    solicitud: dict
     documentos: list[str] = []
 
 
@@ -202,6 +215,8 @@ def serializar(fila: Solicitud) -> dict:
         "tiene_certificado": fila.tiene_certificado,
         "tipo_certificado": fila.tipo_certificado,
         "datos_tecnicos": fila.datos_tecnicos or {},
+        "validacion_superficie": resumen_superficie(fila),
+        "dictamen_superficie": (fila.validacion_superficie or {}).get("dictamen_superficie"),
         "dictamen_juridico": fila.dictamen_juridico,
         "dictamen_tecnico": fila.dictamen_tecnico,
         "resolucion": _resolucion(fila),
@@ -550,7 +565,7 @@ def _revision(fila: Solicitud, marcas: list[MarcaDocumento], mensaje_incorrecto:
         if documentos:
             raise HTTPException(status_code=422, detail="Falta marcar cada documento")
         return guardadas
-    fuera = {"fo_pb_501_preliminar", *CLASES_LLENADO, *(omitir or set())}
+    fuera = {"fo_pb_501_preliminar", "evidencia_visita", *CLASES_LLENADO, *(omitir or set())}
     ids = {documento.id for documento in fila.documentos if documento.clase not in fuera}
     if {marca.archivo_id for marca in documentos} != ids:
         raise HTTPException(status_code=422, detail="Falta marcar cada documento")
@@ -624,6 +639,20 @@ def listar(db: Session = Depends(sesion), quien: dict = Depends(actor)):
     return [serializar(fila) for fila in visibles if fila]
 
 
+@router.post("/solicitudes/requisitos-documentales")
+def consultar_requisitos(cuerpo: ConsultaRequisitosEntrada, db: Session = Depends(sesion), quien: dict = Depends(actor)):
+    exige(quien, {"solicitante"})
+    archivos = []
+    personas = cuerpo.solicitud.get("personas") or []
+    if cuerpo.solicitud_id:
+        fila = exigir_vista(carga(db, cuerpo.solicitud_id), quien)
+        exigir_borrador(fila, quien)
+        archivos = fila.documentos
+        ids = {p.papel: p.id for p in fila.personas}
+        personas = [{**p, "id": ids.get(p.get("papel"))} for p in personas if isinstance(p, dict)]
+    return requisitos_documentales(cuerpo.solicitud, personas, archivos, cuerpo.documentos)
+
+
 @router.post("/solicitudes")
 def crear(cuerpo: SolicitudEntrada, db: Session = Depends(sesion), quien: dict = Depends(actor)):
     exige(quien, {"solicitante"})
@@ -679,6 +708,7 @@ def _validar_catalogos(cuerpo: SolicitudEntrada) -> None:
 
 
 CLAVES_TECNICAS = {
+    "carta_poder_activa",
     "superficie_estatal", "anio_convenio", "superficie_conafor", "observaciones",
     "superficie_total", "modalidad_uno", "modalidad_dos", "bosques_agua",
     "preservacion_2023", "preservacion_2024", "preservacion_2025",
@@ -792,7 +822,7 @@ def _guardar_personas(db: Session, fila: Solicitud, personas: list[PersonaEntrad
         existente.sin_domicilio = persona.sin_domicilio
         _copiar_persona(existente, persona)
     for papel, existente in actuales.items():
-        if papel not in vistos:
+        if papel not in vistos and not any(d.persona_id == existente.id for d in fila.documentos):
             db.delete(existente)
 
 
@@ -1071,11 +1101,72 @@ def dictamen_juridico(
     return serializar(carga(db, fila.id))
 
 
+def _solicitud_para_validar_superficie(solicitud_id: int, db: Session, quien: dict):
+    exige(quien, {"delegacion"})
+    if not quien["id"]:
+        raise HTTPException(status_code=403, detail="Falta la identidad del responsable")
+    fila = exigir_vista(carga(db, solicitud_id), quien)
+    if fila.delegacion != quien["delegacion"] or fila.estado != "recibida":
+        raise HTTPException(status_code=403, detail="Solo la delegación correspondiente puede validar una solicitud recibida")
+    return fila
+
+
+def _comprobada_valida(cuerpo: ValidacionSuperficieEntrada):
+    comprobada = numero_superficie(cuerpo.comprobada)
+    if cuerpo.comprobada is not None and str(cuerpo.comprobada).strip() and comprobada is None:
+        raise HTTPException(status_code=422, detail="La superficie comprobada debe ser un número finito no negativo")
+    return comprobada
+
+
+@router.post("/solicitudes/{solicitud_id}/validacion-superficie/calcular")
+def calcular_superficie(solicitud_id: int, cuerpo: ValidacionSuperficieEntrada, db: Session = Depends(sesion), quien: dict = Depends(actor)):
+    fila = _solicitud_para_validar_superficie(solicitud_id, db, quien)
+    return resumen_superficie(fila, _comprobada_valida(cuerpo))
+
+
+@router.post("/solicitudes/{solicitud_id}/validacion-superficie/evidencia")
+def evidencia_visita(solicitud_id: int, archivo: UploadFile = File(...), db: Session = Depends(sesion), quien: dict = Depends(actor)):
+    fila = _solicitud_para_validar_superficie(solicitud_id, db, quien)
+    ruta, nombre = guardar_pdf(fila.id, archivo)
+    db.add(DocumentoSolicitud(solicitud_id=fila.id, clase="evidencia_visita", nombre=nombre, titulo="Evidencia o diagnóstico de visita", subido_por=quien["id"], ruta=ruta))
+    db.commit()
+    return serializar(carga(db, fila.id))
+
+
+@router.put("/solicitudes/{solicitud_id}/validacion-superficie")
+def validar_superficie(solicitud_id: int, cuerpo: ValidacionSuperficieEntrada, db: Session = Depends(sesion), quien: dict = Depends(actor)):
+    db.execute(select(Solicitud.id).where(Solicitud.id == solicitud_id).with_for_update()).first()
+    fila = _solicitud_para_validar_superficie(solicitud_id, db, quien)
+    comprobada = _comprobada_valida(cuerpo)
+    resumen = resumen_superficie(fila, comprobada)
+    observaciones = cuerpo.observaciones.strip()
+    if resumen["resultado"] in {"deficit", "excedente"} and not observaciones:
+        raise HTTPException(status_code=422, detail="Escribe las observaciones técnicas")
+    clave, declarada = superficie_declarada(fila)
+    registro = dict(fila.validacion_superficie or {})
+    historial = list(registro.get("historial") or [])
+    if registro.get("fecha_validacion"):
+        historial.append({k: registro.get(k) for k in ("campo_declarado", "declarada", "geografica_inicial", "comprobada", "resultado", "observaciones", "responsable_id", "fecha_validacion")})
+    registro["historial"] = historial
+    registro.setdefault("campo_declarado", clave)
+    registro.setdefault("declarada", str(declarada) if declarada is not None else None)
+    registro.setdefault("geografica_inicial", str(fila.superficie_ha) if fila.wkt and numero_superficie(fila.superficie_ha) is not None else None)
+    registro.update({"comprobada": str(comprobada) if comprobada is not None else None, "resultado": resumen["resultado"],
+        "observaciones": observaciones, "responsable_id": quien["id"], "fecha_validacion": datetime.now(timezone.utc).isoformat()})
+    fila.validacion_superficie = registro
+    db.commit()
+    return resumen_superficie(fila)
+
+
 @router.post("/solicitudes/{solicitud_id}/dictamen-tecnico")
 def dictamen_tecnico(
     solicitud_id: int,
     marca: str = Form(...),
     archivo: UploadFile = File(...),
+    superficie_factible: str = Form(""),
+    justificacion_superficie: str = Form(""),
+    fundamentacion: str = Form(""),
+    excepciones: str = Form(""),
     db: Session = Depends(sesion),
     quien: dict = Depends(actor),
 ):
@@ -1086,6 +1177,22 @@ def dictamen_tecnico(
     valor = marca.strip().lower()
     if valor not in {"factible", "no_factible"}:
         raise HTTPException(status_code=422, detail="La marca es factible o no factible")
+    superficie = numero_superficie(superficie_factible)
+    if superficie_factible.strip() and superficie is None:
+        raise HTTPException(status_code=422, detail="La superficie factible debe ser un número finito no negativo")
+    if valor == "factible" and superficie is None:
+        raise HTTPException(status_code=422, detail="Registra la superficie técnicamente factible")
+    if not fundamentacion.strip():
+        raise HTTPException(status_code=422, detail="Registra la fundamentación técnica y normativa")
+    comparacion = resumen_superficie(fila)
+    declarada = numero_superficie(comparacion["declarada"])
+    comprobada = numero_superficie(comparacion["comprobada"])
+    if superficie is not None and declarada is not None and superficie > declarada:
+        raise HTTPException(status_code=422, detail="La superficie factible no puede superar la solicitada")
+    if superficie is not None and comprobada is not None and superficie > comprobada:
+        raise HTTPException(status_code=422, detail="La superficie factible no puede superar la comprobada en campo")
+    if superficie is not None and ((declarada is not None and superficie < declarada) or (comprobada is not None and superficie < comprobada)) and not justificacion_superficie.strip():
+        raise HTTPException(status_code=422, detail="Justifica las superficies excluidas o los ajustes")
     ruta, original = guardar_pdf(fila.id, archivo)
     db.add(
         DocumentoSolicitud(
@@ -1098,6 +1205,11 @@ def dictamen_tecnico(
         )
     )
     fila.dictamen_tecnico = valor
+    registro = dict(fila.validacion_superficie or {})
+    registro["dictamen_superficie"] = {"superficie_factible": str(superficie) if superficie is not None else None,
+        "justificacion": justificacion_superficie.strip(), "fundamentacion": fundamentacion.strip(),
+        "excepciones": excepciones.strip(), "responsable_id": quien["id"], "fecha_dictamen": datetime.now(timezone.utc).isoformat()}
+    fila.validacion_superficie = registro
     fila.estado = "dictaminada_tecnico"
     marcar(fila, quien)
     db.flush()
@@ -1185,26 +1297,14 @@ def enviar(
                 status_code=422,
                 detail="En un núcleo agrario la segunda persona beneficiaria es del comisariado",
             )
-    carta = CARTA & set(papeles)
-    if carta and carta != CARTA:
+    carta = CARTA & set(papeles) if (fila.datos_tecnicos or {}).get("carta_poder_activa", "si") == "si" else set()
+    if (carta or (fila.datos_tecnicos or {}).get("carta_poder_activa") == "si") and carta != CARTA:
         raise HTTPException(status_code=422, detail="La carta poder necesita otorgante, apoderado y dos testigos")
-    if not fila.documentacion_en_probosque:
-        if carta == CARTA and not _tiene(fila, "carta_poder"):
-            raise HTTPException(status_code=422, detail="Falta el PDF de la carta poder")
-        titular = papeles.get("titular")
-        if titular is None or not _tiene(fila, "identificacion", titular.id):
-            raise HTTPException(status_code=422, detail="Falta la identificación oficial")
-        if not _tiene(fila, "curp", titular.id):
-            raise HTTPException(status_code=422, detail="Falta la CURP")
-        if not _tiene(fila, "fo_pb_502"):
-            raise HTTPException(status_code=422, detail="Falta el FO-PB-502")
-        if fila.tipo == "persona_juridica" and not _tiene(fila, "acta_constitutiva"):
-            raise HTTPException(status_code=422, detail="Falta el acta constitutiva o los estatutos")
-        if fila.tipo == "nucleo_agrario" and not (_tiene(fila, "acta_eleccion") and _tiene(fila, "acta_predio")):
-            raise HTTPException(status_code=422, detail="Faltan las actas del núcleo agrario")
-        if not _tiene(fila, "tenencia"):
-            raise HTTPException(status_code=422, detail="Falta la acreditación de propiedad o posesión")
-    if not fila.documentacion_en_probosque and not fila.wkt:
+    requisitos = requisitos_documentales(fila, fila.personas, fila.documentos, cuerpo.documentos)
+    faltantes = [item["nombre"] for item in requisitos if item["obligatorio"] and not item["cargado"]]
+    if faltantes:
+        raise HTTPException(status_code=422, detail="Faltan documentos: " + ", ".join(faltantes))
+    if not fila.wkt:
         raise HTTPException(status_code=422, detail="Falta dibujar el predio")
     if not fila.nombre_predio.strip():
         raise HTTPException(status_code=422, detail="Falta el nombre del predio")
@@ -1216,13 +1316,6 @@ def enviar(
         raise HTTPException(status_code=422, detail="Falta la declaratoria de que no hay litigio ni condicionante")
     if not fila.aviso_privacidad:
         raise HTTPException(status_code=422, detail="Falta aceptar el aviso de privacidad")
-    if fila.documentacion_en_probosque:
-        _marcar_enviada(db, fila, quien)
-        db.commit()
-        return serializar(carga(db, fila.id))
-    for nombre in cuerpo.documentos:
-        if not _tiene(fila, "pedido", nombre=nombre):
-            raise HTTPException(status_code=422, detail=f"Falta el documento {nombre}")
     _marcar_enviada(db, fila, quien)
     db.commit()
     return serializar(carga(db, fila.id))

@@ -81,9 +81,37 @@ async def crear(cuerpo: dict, cuenta: Cuenta = Depends(cuenta_actual)):
     return await pedir("POST", "/interno/v1/solicitudes", cuenta, cuerpo)
 
 
+@router.post("/solicitudes/requisitos-documentales")
+async def requisitos_documentales(cuerpo: dict, cuenta: Cuenta = Depends(cuenta_actual)):
+    _solicitante(cuenta)
+    solicitud = cuerpo.get("solicitud") or {}
+    documentos = await convocatoria_abierta(int(solicitud.get("convocatoria_id") or 0), str(solicitud.get("programa") or ""), cuenta)
+    return await pedir("POST", "/interno/v1/solicitudes/requisitos-documentales", cuenta,
+                       {"solicitud_id": cuerpo.get("solicitud_id"), "solicitud": solicitud, "documentos": documentos})
+
+
 @router.get("/solicitudes/{solicitud_id}")
 async def detalle(solicitud_id: int, cuenta: Cuenta = Depends(cuenta_actual)):
     return await pedir("GET", f"/interno/v1/solicitudes/{solicitud_id}", cuenta)
+
+
+@router.put("/solicitudes/{solicitud_id}/validacion-superficie")
+async def validar_superficie(solicitud_id: int, cuerpo: dict, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"delegacion"})
+    return await pedir("PUT", f"/interno/v1/solicitudes/{solicitud_id}/validacion-superficie", cuenta, cuerpo)
+
+
+@router.post("/solicitudes/{solicitud_id}/validacion-superficie/calcular")
+async def calcular_superficie(solicitud_id: int, cuerpo: dict, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"delegacion"})
+    return await pedir("POST", f"/interno/v1/solicitudes/{solicitud_id}/validacion-superficie/calcular", cuenta, cuerpo)
+
+
+@router.post("/solicitudes/{solicitud_id}/validacion-superficie/evidencia")
+async def evidencia_visita(solicitud_id: int, archivo: UploadFile = File(...), cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"delegacion"})
+    campo, carga = await empaquetar(archivo, "archivo")
+    return await pedir("POST", f"/interno/v1/solicitudes/{solicitud_id}/validacion-superficie/evidencia", cuenta, archivos=[(campo, carga)])
 
 
 @router.get("/comite/solicitudes")
@@ -401,6 +429,10 @@ async def dictamen_tecnico(
     solicitud_id: int,
     marca: str = Form(...),
     archivo: UploadFile = File(...),
+    superficie_factible: str = Form(""),
+    justificacion_superficie: str = Form(""),
+    fundamentacion: str = Form(""),
+    excepciones: str = Form(""),
     cuenta: Cuenta = Depends(cuenta_actual),
 ):
     exigir(cuenta, {"area_tecnica"})
@@ -409,7 +441,9 @@ async def dictamen_tecnico(
         "POST",
         f"/interno/v1/solicitudes/{solicitud_id}/dictamen-tecnico",
         cuenta,
-        archivos=[("marca", (None, marca)), (campo, carga)],
+        archivos=[("marca", (None, marca)), ("superficie_factible", (None, superficie_factible)),
+                  ("justificacion_superficie", (None, justificacion_superficie)), ("fundamentacion", (None, fundamentacion)),
+                  ("excepciones", (None, excepciones)), (campo, carga)],
     )
 
 
@@ -432,10 +466,10 @@ async def enviar(solicitud_id: int, cuenta: Cuenta = Depends(cuenta_actual)):
     if actual.status_code != 200:
         return actual
     datos = json.loads(actual.body)
-    await convocatoria_abierta(datos["convocatoria_id"], datos["programa"], cuenta)
+    documentos = await convocatoria_abierta(datos["convocatoria_id"], datos["programa"], cuenta)
     return await pedir(
         "POST",
         f"/interno/v1/solicitudes/{solicitud_id}/enviar",
         cuenta,
-        {"documentos": []},
+        {"documentos": documentos},
     )
