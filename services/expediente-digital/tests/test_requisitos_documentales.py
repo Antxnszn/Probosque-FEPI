@@ -98,3 +98,23 @@ def test_envio_completo_y_poligono_obligatorio(entorno, monkeypatch):
         db.get(Solicitud, 1).wkt = 'POLYGON((0 0,1 0,1 1,0 0))'; db.commit()
     monkeypatch.setattr(solicitudes, '_marcar_enviada', lambda db, fila, quien: setattr(fila, 'estado', 'enviada'))
     assert client.post(ruta, headers=headers, json={'documentos': ['Extra']}).status_code == 200
+
+
+def test_cambio_identidad_conserva_archivo_sin_atribuirlo_a_otra_persona(entorno):
+    from app.solicitudes import PersonaEntrada, _guardar_personas
+    _, Session = entorno
+    with Session() as db:
+        fila = db.get(Solicitud, 1)
+        original = PersonaSolicitud(solicitud_id=1, papel='titular', nombre='Persona anterior')
+        db.add(original); db.flush()
+        db.add(DocumentoSolicitud(solicitud_id=1, clase='identificacion', persona_id=original.id, nombre='anterior.pdf', ruta='anterior.pdf'))
+        db.commit()
+        fila = db.get(Solicitud, 1)
+        _guardar_personas(db, fila, [PersonaEntrada(papel='titular', nombre='Otra persona')])
+        db.commit()
+        fila = db.get(Solicitud, 1)
+        vigente = next(p for p in fila.personas if p.papel == 'titular')
+        assert vigente.id != original.id
+        req = claves(requisitos_documentales(fila, fila.personas, fila.documentos, []))
+        assert not req['identificacion:titular']['cargado']
+        assert fila.documentos[0].persona_id == original.id

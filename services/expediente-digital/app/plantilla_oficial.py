@@ -368,7 +368,7 @@ def _rellenar_guiones(celda: ET.Element, valores: list[str]) -> None:
 
 def _personas(fila: Solicitud):
     orden = ["titular", "secretaria", "tesoreria", "segunda"]
-    vivas = [persona for persona in fila.personas if persona.papel != "denominacion" and (persona.nombre or "").strip()]
+    vivas = [persona for persona in fila.personas if persona.papel != "denominacion" and not persona.papel.startswith("anterior_") and (persona.nombre or "").strip()]
     return sorted(vivas, key=lambda persona: orden.index(persona.papel) if persona.papel in orden else len(orden))
 
 

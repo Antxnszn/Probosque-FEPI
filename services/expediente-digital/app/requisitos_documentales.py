@@ -64,8 +64,8 @@ def requisitos_documentales(solicitud, personas, archivos, documentos_convocator
     if tipo == "persona_juridica":
         agregar("acta_constitutiva", "Constitución y facultades de representación", "acta_constitutiva", condicion="Persona jurídica")
     if tipo == "nucleo_agrario":
-        agregar("acta_eleccion", "Acta de elección o acreditación equivalente", "acta_eleccion", obligatorio=not documentacion_previa, condicion="Núcleo agrario")
-        agregar("acta_predio", "Acta de autorización del predio", "acta_predio", obligatorio=not documentacion_previa, condicion="Núcleo agrario")
+        agregar("acta_eleccion", "Acta de elección o acreditación equivalente", "acta_eleccion", condicion="Núcleo agrario")
+        agregar("acta_predio", "Acta de autorización del predio", "acta_predio", condicion="Núcleo agrario")
 
     def positivo(clave):
         try:

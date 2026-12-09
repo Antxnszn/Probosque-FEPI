@@ -284,6 +284,8 @@ type RevisionGuardada = { archivo_id: number; correcto: boolean; nota: string; t
 const PREDIO_ID = 0;
 export type Solicitud = {
   id: number;
+  validacion_superficie?: ValidacionSuperficie | null;
+  dictamen_superficie?: { superficie_factible: string | null; justificacion: string; fundamentacion: string; excepciones: string } | null;
   fo_pb_501_preliminar?: { id: number; nombre: string } | null;
   firma_codigo?: string;
   formatos?: { id: number; nombre: string; titulo: string }[];
@@ -332,6 +334,15 @@ export type Solicitud = {
   personas: Persona[];
   archivos: Archivo[];
 };
+type ValidacionSuperficie = {
+  campo_declarado: string | null; declarada: string | null; geografica: string | null;
+  comprobada: string | null; diferencia: string | null; porcentaje: string | null;
+  variacion: string | null; variacion_porcentual: string | null;
+  resultado: 'pendiente' | 'coincidente' | 'deficit' | 'excedente' | 'no_comparable'; observaciones: string;
+  responsable_id: number | null; fecha_validacion: string | null;
+  responsable_nombre?: string; historial?: { comprobada: string | null; observaciones: string; fecha_validacion: string | null; responsable_nombre?: string }[];
+};
+type RequisitoDocumento = { clave: string; nombre: string; persona: string | null; condicion: string; obligatorio: boolean; pendiente_normativo: boolean; cargado: boolean; archivo_nombre: string | null };
 export type Convocatoria = {
   id: number;
   titulo: string;
@@ -734,20 +745,6 @@ function Texto({
   );
 }
 
-function archivoDe(clave: string, solicitud: Solicitud | null) {
-  if (!solicitud) return undefined;
-  if (clave.startsWith('pedido:')) {
-    const nombre = clave.slice('pedido:'.length);
-    return solicitud.archivos.find((item) => item.clase === 'pedido' && item.nombre === nombre);
-  }
-  if (clave.includes(':')) {
-    const [clase, papel] = clave.split(':');
-    const persona = solicitud.personas.find((item) => item.papel === papel);
-    return solicitud.archivos.find((item) => item.clase === clase && item.persona_id === persona?.id);
-  }
-  return solicitud.archivos.find((item) => item.clase === clave);
-}
-
 function FilaDoc({
   titulo,
   texto,
@@ -858,7 +855,10 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
   const [tieneRefrendo, setTieneRefrendo] = useState(() => Boolean(solicitud?.refrendos?.some((item) => item.folio.trim())));
   const [folioRefrendo, setFolioRefrendo] = useState(() => (solicitud?.refrendos || []).map((item) => item.folio.trim()).filter(Boolean).join(', '));
   const [personas, setPersonas] = useState<Persona[]>(() => personasIniciales(solicitud));
+  const [representacion, setRepresentacion] = useState(() => Boolean(solicitud?.personas.some((persona) => CARTA.some((item) => item.papel === persona.papel))));
   const [archivos, setArchivos] = useState<Record<string, File | null>>({});
+  const [requisitos, setRequisitos] = useState<RequisitoDocumento[]>([]);
+  const [errorRequisitos, setErrorRequisitos] = useState('');
   const [vertices, setVertices] = useState<Vertice[]>(() => solicitud?.vertices || []);
   const firmaPoligono = useRef<string | null>(null);
   const firmaDomicilio = useRef<string | null>(null);
@@ -878,6 +878,22 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
     return previo;
   });
   const [ocupado, setOcupado] = useState(false);
+
+  useEffect(() => {
+    if (!editable || !programa) return;
+    let activa = true;
+    const temporizador = window.setTimeout(() => {
+      const personasActivas = personas.filter((p) => (papelesActivos(tipo).has(p.papel) || (representacion && CARTA.some((item) => item.papel === p.papel))) && p.nombre.trim());
+      apiTramite<RequisitoDocumento[]>('/solicitudes/requisitos-documentales', {
+        method: 'POST', body: JSON.stringify({ solicitud_id: solicitud?.id || null, solicitud: {
+          convocatoria_id: convocatoria.id, programa, tipo, datos_tecnicos: { ...datosTecnicos, carta_poder_activa: representacion ? 'si' : 'no' },
+          documentacion_en_probosque: documentacion, personas: personasActivas,
+        } }),
+      }).then((filas) => { if (activa) { setRequisitos(filas); setErrorRequisitos(''); } })
+        .catch((causa) => { if (activa) { setRequisitos([]); setErrorRequisitos(mensajeDe(causa)); } });
+    }, 300);
+    return () => { activa = false; window.clearTimeout(temporizador); };
+  }, [editable, programa, tipo, personas, datosTecnicos, documentacion, representacion, solicitud?.id, convocatoria.id]);
 
   useEffect(() => {
     const hectareas = hectareasDe(vertices);
@@ -944,10 +960,10 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
       programa_manejo: programaManejo,
       tiene_certificado: tieneCertificado,
       tipo_certificado: tieneCertificado ? tipoCertificado : '',
-      datos_tecnicos: datosTecnicos,
+      datos_tecnicos: { ...datosTecnicos, carta_poder_activa: representacion ? 'si' : 'no' },
       refrendos: tieneRefrendo && folioRefrendo.trim() ? [{ anio: 2025, folio: folioRefrendo.trim() }] : [],
       personas: personas
-        .filter((persona) => papelesActivos(tipo).has(persona.papel))
+        .filter((persona) => papelesActivos(tipo).has(persona.papel) || (representacion && CARTA.some((item) => item.papel === persona.papel)))
         .filter((persona) => [persona.nombre, persona.primer_apellido, persona.segundo_apellido, persona.cargo || ''].some((valor) => valor.trim()))
         .map((persona) => ({
           ...persona,
@@ -997,7 +1013,7 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
     }
   }
 
-  function pasoCompleto(indice: number) {
+  function pasoCompleto(indice: number): boolean {
     if (indice === 0) return !tieneRefrendo || Boolean(folioRefrendo.trim());
     if (indice === 1) {
       if (grupos.length === 0) return false;
@@ -1024,7 +1040,7 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
       const filas = personasDelRegistro(tipo, personas);
       return filas.length > 0 && filas.every(registroCompleto);
     }
-    if (indice === 5) return documentos.filter((item) => item.requerido).every((item) => Boolean(archivos[item.clave] || archivoDe(item.clave, solicitud)));
+    if (indice === 5) return documentos.filter((item) => item.requerido).every((item) => Boolean(archivos[item.clave] || item.cargado));
     if (indice === 6) return declaratoria && aviso;
     return [0, 1, 2, 3, 4, 5, 6].every((anterior) => pasoCompleto(anterior));
   }
@@ -1032,9 +1048,9 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
   const titular = personas.find((fila) => fila.papel === 'titular') || personaVacia('titular');
   const denominacion = personas.find((fila) => fila.papel === 'denominacion') || personaVacia('denominacion');
   const ponerArchivo = (clave: string, archivo: File | null) => setArchivos((mapa) => ({ ...mapa, [clave]: archivo }));
-  const documentos = documentacion
-    ? documentosDe(programa, tipo).filter((item) => item.clave === 'fo_pb_502')
-    : documentosDe(programa, tipo);
+  const documentos = requisitos.map((item) => ({ clave: item.clave, titulo: item.nombre,
+    texto: `${item.condicion} · ${item.pendiente_normativo ? 'Aplicabilidad normativa pendiente' : item.obligatorio ? 'Obligatorio' : 'Opcional'}`,
+    requerido: item.obligatorio, cargado: item.cargado, archivo_nombre: item.archivo_nombre }));
   const titulosPaso = [
     ['Refrendos', 'En esta pantalla se indica si ya hay un folio de refrendo o mantenimiento.'],
     ['Datos generales de la persona solicitante', 'En esta pantalla se registran los datos generales de quien solicita.'],
@@ -1144,6 +1160,7 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
                         <input type="radio" name="etiqueta" checked={etiqueta === item.id} onChange={() => {
                           setEtiqueta(item.id);
                           setTipo(item.tipo);
+                          if (item.tipo === 'nucleo_agrario') setRepresentacion(false);
                           const activos = papelesActivos(item.tipo);
                           setPersonas((lista) => lista.map((persona) => (activos.has(persona.papel) ? persona : personaVacia(persona.papel))));
                         }} />
@@ -1166,7 +1183,7 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
                       const activo = papelesActivos(tipo).has(fila.papel);
                       return (
                         <div key={fila.papel} className={activo ? 'persona-fila' : 'persona-fila bloqueada'}>
-                          <p>{fila.etiqueta}</p>
+                          <p>{tipo === 'persona_juridica' && fila.papel === 'titular' ? 'Representante legal' : fila.etiqueta}</p>
                           <input aria-label={`Nombre de ${fila.etiqueta}`} placeholder="Nombre(s)" value={activo ? persona.nombre : ''} disabled={!activo} onChange={(evento) => actualizar(fila.papel, { ...persona, nombre: evento.target.value })} />
                           <input aria-label={`Primer apellido de ${fila.etiqueta}`} placeholder="Primer apellido" value={activo ? persona.primer_apellido : ''} disabled={!activo} onChange={(evento) => actualizar(fila.papel, { ...persona, primer_apellido: evento.target.value })} />
                           <input aria-label={`Segundo apellido de ${fila.etiqueta}`} placeholder="Segundo apellido" value={activo ? persona.segundo_apellido : ''} disabled={!activo} onChange={(evento) => actualizar(fila.papel, { ...persona, segundo_apellido: evento.target.value })} />
@@ -1174,6 +1191,16 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
                       );
                     })}
                   </div>
+                  {tipo !== 'nucleo_agrario' ? <div>
+                    <label><input type="checkbox" checked={representacion} onChange={(evento) => setRepresentacion(evento.target.checked)} /> Utilizar carta poder</label>
+                    {representacion ? CARTA.map((item) => {
+                      const persona = personas.find((p) => p.papel === item.papel) || personaVacia(item.papel);
+                      return <div className="field-row" key={item.papel}>
+                        <Texto etiqueta={item.etiqueta} valor={persona.nombre} placeholder="Nombre completo" onChange={(valor) => actualizar(item.papel, { ...persona, nombre: valor })} />
+                        <Texto etiqueta={`CURP de ${item.etiqueta} (si está disponible)`} valor={persona.curp} placeholder="" onChange={(valor) => actualizar(item.papel, { ...persona, curp: valor.toUpperCase().slice(0, 18) })} />
+                      </div>;
+                    }) : null}
+                  </div> : null}
                   <div className="field-label" style={{ marginTop: 18 }}>¿La persona solicitante forma parte de uno de estos grupos?</div>
                   <div className="quality-options">
                     {GRUPOS.map((item) => (
@@ -1247,16 +1274,6 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
                         : `Maderable, navideña y reforestación suman ${textoHectareas(Math.round(sumaTiposCarbono(datosTecnicos) * 10000) / 10000)} ha. Tienen que sumar la superficie total del predio, ${datosTecnicos.superficie_total.trim()} ha.`}
                     </p>
                   ) : null}
-                  {(TECNICOS[programa] || []).length === 0 ? (
-                    <p className="helper">PSAHEM no pide un archivo técnico al registrar. El pago se avisa con cheque.</p>
-                  ) : (
-                    <>
-                      <div className="part-heading"><strong>Documento del programa</strong></div>
-                      {(TECNICOS[programa] || []).map((item) => (
-                        <FilaDoc key={item.clave} titulo={item.titulo} texto={item.texto} clave={item.clave} archivos={archivos} guardado={archivoDe(item.clave, solicitud)?.nombre} onArchivo={ponerArchivo} />
-                      ))}
-                    </>
-                  )}
                 </div>
               ) : null}
               {paso === 4 ? (
@@ -1269,9 +1286,10 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
                     <label><input type="radio" name="documentacion" checked={documentacion} onChange={() => setDocumentacion(true)} /> Sí</label>
                     <label><input type="radio" name="documentacion" checked={!documentacion} onChange={() => setDocumentacion(false)} /> No</label>
                   </div>
-                  {documentacion ? <p className="helper">Solo se vuelve a presentar el FO-PB-502. La solicitud es el otro formato.</p> : null}
+                  {documentacion ? <p className="helper">La documentación previa queda sujeta a comprobación de vigencia y aplicabilidad.</p> : null}
+                  {errorRequisitos ? <p className="aviso">No se pudieron consultar los requisitos: {errorRequisitos}</p> : null}
                   {documentos.map((item) => (
-                    <FilaDoc key={item.clave} titulo={item.titulo} texto={item.texto} clave={item.clave} archivos={archivos} guardado={archivoDe(item.clave, solicitud)?.nombre} onArchivo={ponerArchivo} requerido={item.requerido} />
+                    <FilaDoc key={item.clave} titulo={item.titulo} texto={item.texto} clave={item.clave} archivos={archivos} guardado={item.archivo_nombre || undefined} onArchivo={ponerArchivo} requerido={item.requerido} />
                   ))}
                   {documentacion ? null : <p className="docs-footnote">Los documentos de ejido, comunidad o persona jurídica aparecen según el tipo de solicitante. El documento del programa se pide según esta convocatoria.</p>}
                 </div>
@@ -1377,6 +1395,9 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
                     setPaso(4);
                     return;
                   }
+                  if (errorRequisitos || !requisitos.length) { setError('No fue posible verificar los requisitos documentales.'); setPaso(5); return; }
+                  const faltantes = documentos.filter((item) => item.requerido && !item.cargado && !archivos[item.clave]);
+                  if (faltantes.length) { setError(`Faltan documentos: ${faltantes.map((item) => item.titulo).join(', ')}`); setPaso(5); return; }
                   guardar(true);
                 }}>Enviar</button>
               )}
@@ -1409,7 +1430,7 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
 }
 
 function personasIniciales(solicitud: Solicitud | null) {
-  return ['denominacion', ...FILAS_PERSONA.map((item) => item.papel)].map((papel) => {
+  return ['denominacion', ...FILAS_PERSONA.map((item) => item.papel), ...CARTA.map((item) => item.papel)].map((papel) => {
     const previa = solicitud?.personas.find((persona) => persona.papel === papel)
       || (papel === 'titular' ? solicitud?.personas.find((persona) => persona.papel === 'presidencia') : undefined);
     return previa ? { ...personaVacia(papel), ...previa, papel, fecha_nacimiento: previa.fecha_nacimiento || '' } : personaVacia(papel);
@@ -1473,6 +1494,7 @@ function Registro502({ personas, onChange }: { personas: Persona[]; onChange: (p
               <div className="field-group"><Texto etiqueta="Clave o folio de la identificación" valor={persona.folio_identificacion} placeholder="" requerido onChange={(valor) => cambiar('folio_identificacion', valor)} /></div>
               <div className="field-group"><Texto etiqueta="Nacionalidad" valor={persona.nacionalidad} placeholder="" onChange={(valor) => cambiar('nacionalidad', valor)} /></div>
             </div>
+            <label><input type="checkbox" checked={persona.sin_domicilio} onChange={(evento) => onChange(persona.papel, { ...persona, sin_domicilio: evento.target.checked })} /> La identificación no contiene domicilio</label>
             <div className="field-row">
               <div className="field-group"><Texto etiqueta="Entidad de nacimiento" valor={persona.entidad_nacimiento} placeholder="" onChange={(valor) => cambiar('entidad_nacimiento', valor)} /></div>
               <div className="field-group">
@@ -1522,36 +1544,6 @@ function Registro502({ personas, onChange }: { personas: Persona[]; onChange: (p
   );
 }
 
-function aplicaDocumento(clave: string, tipoPersona: string) {
-  if (clave === 'acta_predio' || clave === 'acta_eleccion') return tipoPersona === 'nucleo_agrario';
-  if (clave === 'acta_constitutiva' || clave === 'carta_poder') return tipoPersona === 'persona_juridica';
-  return true;
-}
-
-function documentosDe(programa: string, tipoPersona: string) {
-  const comunes = [
-    { clave: 'identificacion:titular', titulo: '1. Identificación oficial vigente con fotografía', texto: 'Si no trae domicilio, se agrega un comprobante de no más de tres meses.', requerido: true },
-    { clave: 'comprobante:titular', titulo: 'Comprobante de domicilio', texto: 'Solo si la identificación no trae domicilio. Vigencia de no más de tres meses.', requerido: false },
-    { clave: 'curp:titular', titulo: '2. Clave Única de Registro de Población (CURP) actualizada', texto: '', requerido: true },
-    { clave: 'fo_pb_502', titulo: '3. FO-PB-502 “Registro de Información de la persona solicitante y/o beneficiaria”', texto: 'Los datos se capturan en la pestaña anterior. Aquí se adjunta el formato.', requerido: true },
-    { clave: 'tenencia', titulo: '4. Documento con el que se acredita la legal propiedad o posesión del terreno', texto: '', requerido: true },
-    { clave: 'acta_predio', titulo: '5. Para ejidos y comunidades: acta de asamblea de incorporación a los programas', texto: 'Inscrita o presentada para su trámite ante el RAN.', requerido: false },
-    { clave: 'acta_eleccion', titulo: '6. Para ejidos y comunidades: acta de asamblea de elección vigente', texto: 'O, en su caso, credenciales vigentes expedidas por el RAN.', requerido: false },
-    { clave: 'acta_constitutiva', titulo: '7. Para personas jurídicas: documento que acredite la constitución', texto: 'Protocolizado ante notario, con facultades de administración.', requerido: false },
-    { clave: 'carta_poder', titulo: '8. Para representante legal: documento vigente que acredite la representación', texto: 'En su caso, con facultades de administración y/o dominio.', requerido: false },
-  ];
-  const delPrograma = programa === 'RHF'
-    ? [{ clave: 'proyecto_tecnico', titulo: '9. Proyecto Técnico de Restauración Forestal Integral', texto: 'Físico o digital.', requerido: true }]
-    : programa === 'CC' || programa === 'PS'
-      ? [{ clave: programa === 'CC' ? 'registro_plantacion' : 'constancia_plantacion', titulo: '10. Registro de plantación o bitácora', texto: 'Capturando Carbono y mantenimiento de plantaciones navideñas.', requerido: true }]
-      : programa === 'PSA'
-        ? [{ clave: 'pedido:Certificado del Manejo Forestal', titulo: '11. Certificado del Manejo Forestal (PSAHEM)', texto: '', requerido: true }]
-        : programa === 'MFS'
-          ? []
-          : [];
-  return [...comunes.filter((item) => aplicaDocumento(item.clave, tipoPersona)), ...delPrograma];
-}
-
 function dato(valor?: string | null) {
   const limpio = (valor || '').trim();
   return limpio || '—';
@@ -1571,6 +1563,10 @@ function marcaJuridica(valor?: string) {
 function DictamenTecnico({ solicitud, onCambio }: { solicitud: Solicitud; onCambio: (fila: Solicitud) => void }) {
   const [marca, setMarca] = useState('factible');
   const [archivo, setArchivo] = useState<File | null>(null);
+  const [superficie, setSuperficie] = useState('');
+  const [justificacion, setJustificacion] = useState('');
+  const [fundamentacion, setFundamentacion] = useState('');
+  const [excepciones, setExcepciones] = useState('');
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const guardado = solicitud.archivos.find((item) => item.clase === 'dictamen_tecnico');
@@ -1587,6 +1583,10 @@ function DictamenTecnico({ solicitud, onCambio }: { solicitud: Solicitud; onCamb
       const datos = new FormData();
       datos.set('marca', marca);
       datos.set('archivo', archivo);
+      datos.set('superficie_factible', superficie);
+      datos.set('justificacion_superficie', justificacion);
+      datos.set('fundamentacion', fundamentacion);
+      datos.set('excepciones', excepciones);
       onCambio(await apiTramite<Solicitud>(`/solicitudes/${solicitud.id}/dictamen-tecnico`, { method: 'POST', body: datos }));
     } catch (causa) {
       setError(causa instanceof Error ? causa.message : 'No se pudo guardar el dictamen');
@@ -1600,6 +1600,7 @@ function DictamenTecnico({ solicitud, onCambio }: { solicitud: Solicitud; onCamb
       <section className="bloque">
         <h2>Dictamen técnico</h2>
         <p className="nota">{solicitud.dictamen_tecnico === 'factible' ? 'Factible.' : 'No factible.'}</p>
+        {solicitud.dictamen_superficie ? <dl><FilaLectura etiqueta="Superficie técnicamente factible" valor={solicitud.dictamen_superficie.superficie_factible != null ? `${solicitud.dictamen_superficie.superficie_factible} ha` : 'No disponible'} /><FilaLectura etiqueta="Fundamentación" valor={solicitud.dictamen_superficie.fundamentacion || 'No disponible'} /><FilaLectura etiqueta="Ajustes y exclusiones" valor={solicitud.dictamen_superficie.justificacion || 'Sin ajustes registrados'} /><FilaLectura etiqueta="Excepciones" valor={solicitud.dictamen_superficie.excepciones || 'Sin excepciones registradas'} /></dl> : null}
         {guardado ? <button type="button" className="btn btn-outline" style={{ marginTop: 12 }} onClick={() => abrirArchivo(`/api/tramite/v1/solicitudes/${solicitud.id}/archivos/${guardado.id}`)}>{guardado.nombre}</button> : null}
         <p className="nota" style={{ marginTop: 12 }}>La lista de espera la registra el comité.</p>
       </section>
@@ -1620,6 +1621,10 @@ function DictamenTecnico({ solicitud, onCambio }: { solicitud: Solicitud; onCamb
       <h2>Dictamen técnico</h2>
       <p className="nota">El PDF es el dictamen de este programa. Queda en el expediente. La lista de espera la registra el comité.</p>
       <div className="grupo" style={{ marginTop: 14 }}>
+        <label className="campo">Superficie técnicamente factible (ha)<input type="number" min="0" step="any" value={superficie} onChange={(evento) => setSuperficie(evento.target.value)} required={marca === 'factible'} /></label>
+        <label className="campo">Justificación de ajustes o superficies excluidas<textarea value={justificacion} onChange={(evento) => setJustificacion(evento.target.value)} /></label>
+        <label className="campo">Fundamentación técnica y normativa del programa y modalidad<textarea value={fundamentacion} onChange={(evento) => setFundamentacion(evento.target.value)} required /></label>
+        <label className="campo">Excepciones aplicables y su justificación<textarea value={excepciones} onChange={(evento) => setExcepciones(evento.target.value)} /></label>
         <label className="campo">PDF del dictamen<input type="file" accept="application/pdf,.pdf" onChange={(evento) => setArchivo(evento.target.files?.[0] || null)} required /></label>
         <div className="campo">Marca
           <div className="opciones">
@@ -1838,9 +1843,9 @@ function etiquetaPapel(papel: string) {
 
 function archivosVisibles(solicitud: Solicitud) {
   if (leerCuenta()?.puesto === 'delegacion') {
-    return solicitud.archivos.filter((archivo) => archivo.clase !== 'acuse');
+    return solicitud.archivos.filter((archivo) => archivo.clase !== 'acuse' && archivo.clase !== 'evidencia_visita');
   }
-  return solicitud.archivos;
+  return solicitud.archivos.filter((archivo) => archivo.clase !== 'evidencia_visita');
 }
 
 function hayTacheEn(solicitud: Solicitud, marcas: Record<number, MarcaDoc>) {
@@ -1870,6 +1875,107 @@ function cuerpoMarcas(solicitud: Solicitud, marcas: Record<number, MarcaDoc>) {
   ];
 }
 
+function ValidacionDeSuperficie({ solicitud }: { solicitud: Solicitud }) {
+  const cuenta = leerCuenta();
+  const editable = cuenta?.clase === 'personal' && cuenta.puesto === 'delegacion' && cuenta.delegacion === solicitud.delegacion && solicitud.estado === 'recibida';
+  const [validacion, setValidacion] = useState(solicitud.validacion_superficie || null);
+  const [comprobada, setComprobada] = useState(validacion?.comprobada || '');
+  const [observaciones, setObservaciones] = useState(validacion?.observaciones || '');
+  const [error, setError] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+  const [vista, setVista] = useState(validacion);
+  const [calculando, setCalculando] = useState(false);
+  const [errorCalculo, setErrorCalculo] = useState('');
+  const [evidencias, setEvidencias] = useState(solicitud.archivos.filter((archivo) => archivo.clase === 'evidencia_visita'));
+  const [archivoVisita, setArchivoVisita] = useState<File | null>(null);
+
+  useEffect(() => {
+    if (!editable || comprobada.trim() === (validacion?.comprobada || '')) {
+      setVista(validacion);
+      setCalculando(false);
+      setErrorCalculo('');
+      return;
+    }
+    let activa = true;
+    setVista(null);
+    setCalculando(true);
+    setErrorCalculo('');
+    const temporizador = window.setTimeout(() => {
+      apiTramite<ValidacionSuperficie>(`/solicitudes/${solicitud.id}/validacion-superficie/calcular`, {
+        method: 'POST', body: JSON.stringify({ comprobada: comprobada.trim() || null }),
+      }).then((fila) => { if (activa) setVista(fila); })
+        .catch((causa) => { if (activa) setErrorCalculo(causa instanceof Error ? causa.message : 'No se pudo calcular'); })
+        .finally(() => { if (activa) setCalculando(false); });
+    }, 300);
+    return () => { activa = false; window.clearTimeout(temporizador); };
+  }, [comprobada, editable, solicitud.id, validacion]);
+
+  const declarada = validacion?.declarada;
+  const resultados: Record<ValidacionSuperficie['resultado'], string> = {
+    coincidente: 'Coincidente', deficit: 'Déficit', excedente: 'Excedente',
+    pendiente: 'Pendiente de comprobación', no_comparable: 'No comparable',
+  };
+
+  async function subirEvidencia() {
+    if (!archivoVisita) return;
+    setOcupado(true);
+    setError('');
+    try {
+      const datos = new FormData();
+      datos.set('archivo', archivoVisita);
+      const fila = await apiTramite<Solicitud>(`/solicitudes/${solicitud.id}/validacion-superficie/evidencia`, { method: 'POST', body: datos });
+      setEvidencias(fila.archivos.filter((archivo) => archivo.clase === 'evidencia_visita'));
+      setArchivoVisita(null);
+    } catch (causa) { setError(causa instanceof Error ? causa.message : 'No se pudo subir la evidencia'); }
+    finally { setOcupado(false); }
+  }
+
+  async function guardar(evento: FormEvent) {
+    evento.preventDefault();
+    setError('');
+    setOcupado(true);
+    try {
+      const fila = await apiTramite<ValidacionSuperficie>(`/solicitudes/${solicitud.id}/validacion-superficie`, {
+        method: 'PUT', body: JSON.stringify({ comprobada: comprobada.trim() || null, observaciones }),
+      });
+      setValidacion({ ...fila, responsable_nombre: fila.responsable_nombre || validacion?.responsable_nombre });
+      setComprobada(fila.comprobada || '');
+      setObservaciones(fila.observaciones);
+    } catch (causa) {
+      setError(causa instanceof Error ? causa.message : 'No se pudo guardar la validación');
+    } finally { setOcupado(false); }
+  }
+
+  return <article className="review-card">
+    <div className="review-header"><h3>Validación técnica de superficie</h3></div>
+    <div className="review-body">
+      <dl>
+        <FilaLectura etiqueta="Superficie declarada por el interesado" valor={declarada != null ? `${declarada} ha` : 'No disponible'} />
+        <FilaLectura etiqueta="Superficie geográfica calculada" valor={validacion?.geografica != null ? `${validacion.geografica} ha` : 'No disponible'} />
+        <FilaLectura etiqueta="Diferencia" valor={vista?.diferencia != null ? `${vista.diferencia} ha` : 'No disponible'} />
+        <FilaLectura etiqueta="Diferencia porcentual" valor={vista?.porcentaje != null ? `${vista.porcentaje} %` : 'No disponible'} />
+        <FilaLectura etiqueta="Variación con signo" valor={vista?.variacion != null ? `${vista.variacion} ha` : 'No disponible'} />
+        <FilaLectura etiqueta="Variación porcentual con signo" valor={vista?.variacion_porcentual != null ? `${vista.variacion_porcentual} %` : 'No disponible'} />
+        <FilaLectura etiqueta="Resultado" valor={calculando ? 'Calculando…' : vista ? resultados[vista.resultado] : 'No disponible'} />
+      </dl>
+      {editable ? <form onSubmit={guardar}>
+        <label className="campo">Superficie comprobada (ha)<input type="number" min="0" step="any" value={comprobada} onChange={e => setComprobada(e.target.value)} /></label>
+        <label className="campo">Observaciones técnicas<textarea value={observaciones} required={vista?.resultado === 'deficit' || vista?.resultado === 'excedente'} onChange={e => setObservaciones(e.target.value)} /></label>
+        <button type="submit" className="btn btn-primary" disabled={ocupado || calculando || !!errorCalculo}>Guardar validación</button>
+        {errorCalculo ? <p className="aviso">{errorCalculo}</p> : null}
+        {error ? <p className="aviso">{error}</p> : null}
+      </form> : <dl>
+        <FilaLectura etiqueta="Comprobada" valor={validacion?.comprobada != null ? `${validacion.comprobada} ha` : 'No disponible'} />
+        <FilaLectura etiqueta="Observaciones" valor={validacion?.observaciones || 'Sin observaciones'} />
+      </dl>}
+      {evidencias.map((archivo) => <button key={archivo.id} type="button" className="btn btn-outline" onClick={() => abrirArchivo(`/api/tramite/v1/solicitudes/${solicitud.id}/archivos/${archivo.id}`)}>{archivo.nombre}</button>)}
+      {editable ? <div><label className="campo">Evidencia o diagnóstico de visita (PDF)<input type="file" accept="application/pdf,.pdf" onChange={e => setArchivoVisita(e.target.files?.[0] || null)} /></label><button type="button" className="btn btn-outline" disabled={!archivoVisita || ocupado} onClick={subirEvidencia}>Guardar evidencia</button></div> : null}
+      {validacion?.responsable_id ? <p className="nota">Responsable: {validacion.responsable_nombre || 'Nombre no disponible'} · Fecha: {validacion.fecha_validacion ? new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Mexico_City', timeZoneName: undefined }).format(new Date(validacion.fecha_validacion)) + ' (Ciudad de México)' : 'No disponible'}</p> : null}
+      {validacion?.historial?.length ? <details><summary>Historial de validaciones</summary>{validacion.historial.map((item, indice) => <p key={indice}>Superficie: {item.comprobada ?? 'No disponible'} ha · Observaciones: {item.observaciones || 'Sin observaciones'} · Responsable: {item.responsable_nombre || 'Nombre no disponible'} · {item.fecha_validacion ? new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Mexico_City' }).format(new Date(item.fecha_validacion)) + ' (Ciudad de México)' : 'Fecha no disponible'}</p>)}</details> : null}
+    </div>
+  </article>;
+}
+
 export function Lectura({ solicitud, convocatoria, marcas, onMarca, onNota }: { solicitud: Solicitud; convocatoria: Convocatoria; marcas?: Record<number, MarcaDoc>; onMarca?: (archivoId: number, correcto: boolean) => void; onNota?: (archivoId: number, nota: string) => void }) {
   const dictamen = esDictamen(leerCuenta()?.puesto);
   const etiqueta = ETIQUETAS.find((item) => item.id === solicitud.etiqueta)?.nombre || dato(solicitud.etiqueta);
@@ -1877,6 +1983,7 @@ export function Lectura({ solicitud, convocatoria, marcas, onMarca, onNota }: { 
   const personas = solicitud.personas.filter((persona) => persona.nombre.trim());
   return (
     <div className="review-grid">
+      <ValidacionDeSuperficie key={solicitud.id} solicitud={solicitud} />
       {solicitud.firma_codigo || (solicitud.formatos || []).length ? (
         <article className="review-card">
           <div className="review-header"><h3>Formatos de la solicitud</h3></div>
@@ -2038,6 +2145,12 @@ export function Lectura({ solicitud, convocatoria, marcas, onMarca, onNota }: { 
           <div className="review-header"><h3>Dictamen técnico</h3></div>
           <div className="review-body">
             <p className="nota">{solicitud.dictamen_tecnico === 'factible' ? 'Factible.' : 'No factible.'}</p>
+            {solicitud.dictamen_superficie ? <dl>
+              <FilaLectura etiqueta="Superficie técnicamente factible" valor={solicitud.dictamen_superficie.superficie_factible != null ? `${solicitud.dictamen_superficie.superficie_factible} ha` : 'No disponible'} />
+              <FilaLectura etiqueta="Justificación de ajustes" valor={solicitud.dictamen_superficie.justificacion || 'Sin ajustes registrados'} />
+              <FilaLectura etiqueta="Fundamentación" valor={solicitud.dictamen_superficie.fundamentacion || 'No disponible'} />
+              <FilaLectura etiqueta="Excepciones" valor={solicitud.dictamen_superficie.excepciones || 'Sin excepciones registradas'} />
+            </dl> : null}
             {solicitud.archivos.filter((archivo) => archivo.clase === 'dictamen_tecnico').map((archivo) => (
               <button key={archivo.id} type="button" className="btn btn-outline" style={{ marginTop: 12 }} onClick={() => abrirArchivo(`/api/tramite/v1/solicitudes/${solicitud.id}/archivos/${archivo.id}`)}>{archivo.nombre}</button>
             ))}

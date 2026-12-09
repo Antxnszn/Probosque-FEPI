@@ -24,7 +24,7 @@ MARCAS = {"otro_programa", "etf_maderable", "etf_no_maderable", "etf_pmf", "etf_
 
 def extraer_datos(fila: Solicitud) -> dict:
     """Extrae los valores almacenados sin añadir datos no proporcionados."""
-    personas = [(PAPELES.get(p.papel, p.papel.replace('_', ' ')), ' '.join(x for x in (p.nombre, p.primer_apellido, p.segundo_apellido) if x)) for p in sorted(fila.personas, key=lambda p: (p.papel, p.id or 0))]
+    personas = [(PAPELES.get(p.papel, p.papel.replace('_', ' ')), ' '.join(x for x in (p.nombre, p.primer_apellido, p.segundo_apellido) if x)) for p in sorted(fila.personas, key=lambda p: (p.papel, p.id or 0)) if not p.papel.startswith('anterior_')]
     return {
         "programa": fila.programa or "", "tipo": fila.tipo or "", "etiqueta": fila.etiqueta or "",
         "grupos": (fila.grupo or "").split(','), "personas": personas,

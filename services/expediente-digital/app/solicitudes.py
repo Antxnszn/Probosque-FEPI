@@ -261,7 +261,7 @@ def serializar(fila: Solicitud) -> dict:
                 **{campo: getattr(persona, campo) for campo in CAMPOS_PERSONA},
                 "fecha_nacimiento": persona.fecha_nacimiento.isoformat() if persona.fecha_nacimiento else None,
             }
-            for persona in fila.personas
+            for persona in fila.personas if not persona.papel.startswith("anterior_")
         ],
         "firma_codigo": fila.firma_codigo or "",
         "formatos": [
@@ -648,8 +648,10 @@ def consultar_requisitos(cuerpo: ConsultaRequisitosEntrada, db: Session = Depend
         fila = exigir_vista(carga(db, cuerpo.solicitud_id), quien)
         exigir_borrador(fila, quien)
         archivos = fila.documentos
-        ids = {p.papel: p.id for p in fila.personas}
-        personas = [{**p, "id": ids.get(p.get("papel"))} for p in personas if isinstance(p, dict)]
+        anteriores = {p.papel: p for p in fila.personas}
+        personas = [{**p, "id": anteriores[p["papel"]].id if p.get("papel") in anteriores
+                     and not _identidad_cambiada(anteriores[p["papel"]], p) else None}
+                    for p in personas if isinstance(p, dict)]
     return requisitos_documentales(cuerpo.solicitud, personas, archivos, cuerpo.documentos)
 
 
@@ -795,6 +797,12 @@ def _guardar_refrendos(db: Session, fila: Solicitud, refrendos: list[RefrendoEnt
             db.delete(existente)
 
 
+def _identidad_cambiada(anterior, nueva) -> bool:
+    def valor(obj, campo):
+        return str((obj.get(campo) if isinstance(obj, dict) else getattr(obj, campo, "")) or "").strip().casefold()
+    return any(valor(anterior, campo) != valor(nueva, campo) for campo in ("nombre", "primer_apellido", "segundo_apellido", "curp"))
+
+
 def _guardar_personas(db: Session, fila: Solicitud, personas: list[PersonaEntrada]) -> None:
     actuales = {persona.papel: persona for persona in fila.personas}
     vistos: set[str] = set()
@@ -814,6 +822,9 @@ def _guardar_personas(db: Session, fila: Solicitud, personas: list[PersonaEntrad
         if persona.grado_estudios.strip() and persona.grado_estudios.strip() not in GRADOS_ESTUDIO:
             raise HTTPException(status_code=422, detail="El grado de estudios se elige de la lista")
         existente = actuales.get(persona.papel)
+        if existente is not None and _identidad_cambiada(existente, persona) and any(d.persona_id == existente.id for d in fila.documentos):
+            existente.papel = f"anterior_{existente.id}"
+            existente = None
         if existente is None:
             existente = PersonaSolicitud(solicitud_id=fila.id, papel=persona.papel, nombre=nombre)
             db.add(existente)
