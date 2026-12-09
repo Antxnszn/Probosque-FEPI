@@ -21,7 +21,7 @@ type Fila = {
   fecha_visita?: string | null;
   correccion?: string;
   fecha_limite_subsanacion?: string | null;
-  revision_delegacion?: { archivo_id: number; correcto: boolean; nota: string; titulo?: string }[];
+  revision_delegacion?: { archivo_id: number; correcto?: boolean | null; nota?: string; titulo?: string }[];
   dictamen_juridico?: string;
   dictamen_tecnico?: string;
   revision_juridica?: { archivo_id: number; correcto: boolean; nota: string; titulo?: string }[];
@@ -43,7 +43,7 @@ function fechaDe(valor?: string | null) {
 }
 
 export function DetalleCorreccion({ correccion, revision, fecha }: { correccion?: string; revision?: Fila['revision_delegacion']; fecha?: string | null }) {
-  const documentos = (revision || []).filter((item) => !item.correcto);
+  const documentos = (revision || []).filter((item) => item.correcto === false);
   let general = (correccion || '').trim();
   for (const item of documentos) {
     general = general.split(`${item.titulo}: ${item.nota}`).join(' ');

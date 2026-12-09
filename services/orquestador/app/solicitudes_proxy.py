@@ -101,6 +101,13 @@ async def validar_superficie(solicitud_id: int, cuerpo: dict, cuenta: Cuenta = D
     return await pedir("PUT", f"/interno/v1/solicitudes/{solicitud_id}/validacion-superficie", cuenta, cuerpo)
 
 
+@router.put('/solicitudes/{solicitud_id}/visita')
+async def programar_visita(solicitud_id: int, cuerpo: dict, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {'area_tecnica'})
+    datos = {**cuerpo, 'responsable_nombre': cuenta.nombre}
+    return await pedir('PUT', f'/interno/v1/solicitudes/{solicitud_id}/visita', cuenta, datos)
+
+
 @router.post("/solicitudes/{solicitud_id}/validacion-superficie/calcular")
 async def calcular_superficie(solicitud_id: int, cuerpo: dict, cuenta: Cuenta = Depends(cuenta_actual)):
     exigir(cuenta, {"delegacion"})
@@ -422,6 +429,12 @@ async def dictamen_juridico(
         cuenta,
         archivos=[("procede", (None, procede)), ("documentos", (None, documentos)), (campo, carga)],
     )
+
+
+@router.put('/solicitudes/{solicitud_id}/revision-documental/borrador')
+async def revision_documental_borrador(solicitud_id: int, cuerpo: dict, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {'delegacion', 'unidad_juridica'})
+    return await pedir('PUT', f'/interno/v1/solicitudes/{solicitud_id}/revision-documental/borrador', cuenta, cuerpo)
 
 
 @router.post("/solicitudes/{solicitud_id}/dictamen-tecnico")

@@ -39,6 +39,7 @@ import { GuardaSesion } from './features/tramite/Cascaron';
 import { BandejaDelegacion, EntradaRecepcion, PuertaCuentas } from './features/tramite/PuertaCuentas';
 import { DetalleConvocatoria, FormularioConvocatoria, PaginaConvocatorias } from './features/tramite/Convocatorias';
 import { FormularioSolicitud } from './features/tramite/Solicitudes';
+import { VisitaTecnica } from './features/tramite/VisitaTecnica';
 import { AvisosSolicitante, ExpedienteSolicitante, NuevaCuenta, QuejaSolicitante, ResultadosConvocatoria } from './features/tramite/Pantallas';
 import { BandejaComite, ExpedienteComite, ResultadosComite } from './features/tramite/Comite';
 import { BandejaFinanzas, BandejaSeguimiento, ContratoFinanzas, ExpedienteSeguimiento } from './features/tramite/Formalizacion';
@@ -88,6 +89,7 @@ export function App() {
           <Route path="/tramite/convocatorias/:id" element={<DetalleConvocatoria />} />
           <Route path="/tramite/solicitudes/nueva" element={<FormularioSolicitud />} />
           <Route path="/tramite/solicitudes/:id" element={<FormularioSolicitud />} />
+          <Route path="/tramite/solicitudes/:id/visita" element={<VisitaTecnica />} />
 
           {/* Legacy Auth */}
           <Route path="/login" element={<LoginPage />} />

@@ -174,8 +174,7 @@ function Sesion({ cuenta }: { cuenta: CuentaTramite }) {
     return (
       <div className="space-y-6">
         <h1>Solicitudes</h1>
-        <p className="subtitle">Ves lo enviado en todas las delegaciones. Desde aquí no se recibe ni se corrige.</p>
-        <TablaSolicitudes encabezado="Solicitudes enviadas" texto="Abre una para consultar lo que se llenó." />
+        <TablaSolicitudes encabezado="" texto="" />
       </div>
     );
   }
@@ -227,7 +226,7 @@ function InicioTecnico() {
       <h1>Dictamen técnico</h1>
       <p className="subtitle">En esta pantalla se entra a las solicitudes con dictamen jurídico para registrar el dictamen técnico.</p>
       <section className="rejilla">
-        <Link className="card" to="/tramite/bandeja"><strong>Bandeja</strong><span>Solicitudes con dictamen jurídico. El técnico se guarda con un PDF y la marca factible o no factible.</span></Link>
+        <Link className="card" to="/tramite/bandeja"><strong>Bandeja</strong><span>Consulta las solicitudes recibidas y en dictaminación.</span></Link>
       </section>
     </>
   );
@@ -253,7 +252,7 @@ export function BandejaDelegacion() {
   return (
     <Cascaron>
       <h1>Bandeja</h1>
-      <p className="subtitle">{juridica ? 'En esta pantalla se consultan las solicitudes ya recibidas.' : tecnica ? 'En esta pantalla se consultan las solicitudes con dictamen jurídico.' : `Solicitudes enviadas a ${cuenta?.delegacion || 'tu delegación'}. Abre una para ver el predio, el mapa y el shapefile.`}</p>
+      {tecnica ? null : <p className="subtitle">{juridica ? 'En esta pantalla se consultan las solicitudes ya recibidas.' : `Solicitudes enviadas a ${cuenta?.delegacion || 'tu delegación'}. Abre una para ver el predio, el mapa y el shapefile.`}</p>}
       <TablaSolicitudes encabezado="" texto="" />
     </Cascaron>
   );
