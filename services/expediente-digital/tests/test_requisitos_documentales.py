@@ -1,0 +1,100 @@
+from app.requisitos_documentales import requisitos_documentales
+from app.modelos import DocumentoSolicitud, PersonaSolicitud, Solicitud
+from test_validacion_superficie import entorno, cabeceras
+
+
+def persona(papel, ident, curp='', sin_domicilio=False):
+    return {'papel': papel, 'id': ident, 'nombre': papel, 'curp': curp, 'sin_domicilio': sin_domicilio}
+
+
+def evaluar(tipo='persona_fisica', programa='CC', datos=None, personas=None, archivos=None, convocatoria=None, previo=False):
+    solicitud = {'tipo': tipo, 'programa': programa, 'datos_tecnicos': datos or {}, 'documentacion_en_probosque': previo}
+    return requisitos_documentales(solicitud, personas or [persona('titular', 1), persona('segunda', 2)], archivos or [], convocatoria or [])
+
+
+def claves(filas):
+    return {x['clave']: x for x in filas}
+
+
+def test_personas_y_domicilio():
+    filas = claves(evaluar(personas=[persona('titular', 1, sin_domicilio=True), persona('segunda', 2)]))
+    assert filas['comprobante:titular']['obligatorio']
+    assert 'comprobante:segunda' not in filas
+    assert filas['identificacion:segunda']['obligatorio'] and filas['curp:segunda']['obligatorio']
+    assert 'carta_poder' not in filas
+
+
+def test_representacion_y_papeles():
+    ps = [persona(x, i) for i, x in enumerate(['titular', 'segunda', 'otorgante', 'representante', 'testigo_1', 'testigo_2'], 1)]
+    filas = claves(evaluar(personas=ps, datos={'carta_poder_activa': 'si'}))
+    assert filas['carta_poder']['obligatorio'] and filas['identificacion:testigo_1']['obligatorio']
+    assert 'carta_poder' not in claves(evaluar(personas=ps, datos={'carta_poder_activa': 'no'}))
+
+
+def test_personas_juridicas_y_nucleos():
+    assert 'acta_constitutiva' in claves(evaluar(tipo='persona_juridica'))
+    filas = claves(evaluar(tipo='nucleo_agrario', personas=[persona('titular', 1), persona('secretaria', 2), persona('tesoreria', 3), persona('segunda', 4)]))
+    assert all(filas[x]['obligatorio'] for x in ('acta_eleccion', 'acta_predio', 'identificacion:secretaria', 'curp:tesoreria'))
+    assert 'identificacion:denominacion' not in filas
+
+
+def test_conceptos_y_documentos_convocatoria():
+    assert claves(evaluar(programa='RHF', datos={'modalidad_uno': '2'}))['proyecto_tecnico']['obligatorio']
+    assert not claves(evaluar(programa='RHF', datos={'modalidad_dos': '2'}))['proyecto_tecnico']['obligatorio']
+    assert claves(evaluar(programa='PS', datos={'superficie_navidad': '1'}))['constancia_plantacion']['obligatorio']
+    assert claves(evaluar(programa='PSA'))['certificado_manejo']['pendiente_normativo']
+    assert claves(evaluar(programa='MFS'))['certificado_fsc']['pendiente_normativo']
+    assert claves(evaluar(convocatoria=['Documento especial']))['pedido:Documento especial']['obligatorio']
+
+
+def test_previos_y_identidad_compartida():
+    misma = 'ABCD010101HDFXXX01'
+    ps = [persona('titular', 1, misma), persona('segunda', 2, misma)]
+    ps[1]['nombre'] = ps[0]['nombre']
+    archivos = [{'clase': 'identificacion', 'persona_id': 2, 'nombre': 'ine.pdf'}]
+    filas = claves(evaluar(programa='RHF', previo=True, personas=ps, archivos=archivos))
+    assert not filas['tenencia']['obligatorio']
+    assert filas['fo_pb_502']['obligatorio'] and filas['curp:titular']['obligatorio']
+    assert filas['identificacion:titular']['cargado'] and 'identificacion:segunda' not in filas
+
+
+def test_requisitos_y_envio_incompleto(entorno):
+    client, Session = entorno
+    with Session() as db:
+        fila = db.get(Solicitud, 1)
+        fila.estado = 'borrador'; fila.documentacion_en_probosque = True
+        db.add_all([PersonaSolicitud(solicitud_id=1, papel='titular', nombre='Titular'), PersonaSolicitud(solicitud_id=1, papel='segunda', nombre='Segunda')])
+        db.commit()
+    cuerpo = {'solicitud_id': 1, 'solicitud': {'tipo': 'persona_fisica', 'programa': 'CC', 'personas': [{'papel': 'titular', 'nombre': 'Titular'}, {'papel': 'segunda', 'nombre': 'Segunda'}]}, 'documentos': ['Requisito adicional']}
+    headers = cabeceras(puesto='', clase='solicitante', usuario='1')
+    requisitos = client.post('/interno/v1/solicitudes/requisitos-documentales', headers=headers, json=cuerpo)
+    assert requisitos.status_code == 200
+    assert any(r['clave'] == 'pedido:Requisito adicional' and r['obligatorio'] for r in requisitos.json())
+    envio = client.post('/interno/v1/solicitudes/1/enviar', headers=headers, json={'documentos': ['Requisito adicional']})
+    assert envio.status_code == 422 and 'Requisito adicional' in envio.json()['detail']
+    with Session() as db:
+        assert db.get(Solicitud, 1).estado == 'borrador'
+
+
+def test_envio_completo_y_poligono_obligatorio(entorno, monkeypatch):
+    from app import solicitudes
+    client, Session = entorno
+    with Session() as db:
+        fila = db.get(Solicitud, 1)
+        fila.estado = 'borrador'; fila.documentacion_en_probosque = True
+        fila.etiqueta = 'propietario'; fila.grupo = 'ninguno'
+        fila.declaratoria_sin_litigio = True; fila.aviso_privacidad = True; fila.nombre_predio = 'Predio'
+        p1 = PersonaSolicitud(solicitud_id=1, papel='titular', nombre='Titular')
+        p2 = PersonaSolicitud(solicitud_id=1, papel='segunda', nombre='Segunda')
+        db.add_all([p1, p2]); db.flush()
+        for clase, pid in [('identificacion', p1.id), ('curp', p1.id), ('identificacion', p2.id), ('curp', p2.id), ('fo_pb_502', None), ('tenencia', None), ('pedido', None)]:
+            db.add(DocumentoSolicitud(solicitud_id=1, clase=clase, persona_id=pid, nombre='Extra' if clase == 'pedido' else clase, ruta='prueba.pdf'))
+        fila.wkt = ''; db.commit()
+    headers = cabeceras(puesto='', clase='solicitante', usuario='1')
+    ruta = '/interno/v1/solicitudes/1/enviar'
+    r = client.post(ruta, headers=headers, json={'documentos': ['Extra']})
+    assert r.status_code == 422 and 'predio' in r.json()['detail']
+    with Session() as db:
+        db.get(Solicitud, 1).wkt = 'POLYGON((0 0,1 0,1 1,0 0))'; db.commit()
+    monkeypatch.setattr(solicitudes, '_marcar_enviada', lambda db, fila, quien: setattr(fila, 'estado', 'enviada'))
+    assert client.post(ruta, headers=headers, json={'documentos': ['Extra']}).status_code == 200
