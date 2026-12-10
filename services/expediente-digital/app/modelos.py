@@ -68,6 +68,7 @@ class Solicitud(Base):
     lugar_visita: Mapped[str] = mapped_column(String(200), default="")
     fecha_visita: Mapped[date | None] = mapped_column(Date)
     cita_visita: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    informe_visita: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     correccion: Mapped[str] = mapped_column(Text, default="")
     fecha_limite_subsanacion: Mapped[date | None] = mapped_column(Date)
     wkt: Mapped[str] = mapped_column(Text, default="")

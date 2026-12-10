@@ -108,6 +108,25 @@ async def programar_visita(solicitud_id: int, cuerpo: dict, cuenta: Cuenta = Dep
     return await pedir('PUT', f'/interno/v1/solicitudes/{solicitud_id}/visita', cuenta, datos)
 
 
+@router.get('/solicitudes/{solicitud_id}/informe-visita')
+async def consultar_informe_visita(solicitud_id: int, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {'delegacion', 'area_tecnica', 'coordinacion_delegaciones', 'unidad_juridica', 'comite', 'super_admin'})
+    return await pedir('GET', f'/interno/v1/solicitudes/{solicitud_id}/informe-visita', cuenta)
+
+
+@router.put('/solicitudes/{solicitud_id}/informe-visita')
+async def guardar_informe_visita(solicitud_id: int, cuerpo: dict, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {'delegacion'})
+    return await pedir('PUT', f'/interno/v1/solicitudes/{solicitud_id}/informe-visita', cuenta, cuerpo)
+
+
+@router.post('/solicitudes/{solicitud_id}/informe-visita/documentos')
+async def documento_informe_visita(solicitud_id: int, tipo: str = Form(...), archivo: UploadFile = File(...), cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {'delegacion'})
+    campo, carga = await empaquetar(archivo, 'archivo')
+    return await pedir('POST', f'/interno/v1/solicitudes/{solicitud_id}/informe-visita/documentos', cuenta, archivos=[(campo, carga), ('tipo', (None, tipo))])
+
+
 @router.post("/solicitudes/{solicitud_id}/validacion-superficie/calcular")
 async def calcular_superficie(solicitud_id: int, cuerpo: dict, cuenta: Cuenta = Depends(cuenta_actual)):
     exigir(cuenta, {"delegacion"})

@@ -21,6 +21,7 @@ from app.modelos import DELEGACIONES, ContratoExpediente, DocumentoSolicitud, Pe
 from app.superficie import numero_superficie, resumen_superficie, superficie_declarada
 from app.requisitos_documentales import requisitos_documentales
 from app.revision_documental import publico, comunicaciones, guardar_borradores, finalizar
+from app.informe_visita import validar as validar_informe_visita
 
 router = APIRouter(prefix="/interno/v1", tags=["solicitudes"])
 
@@ -160,6 +161,16 @@ class CitaVisitaEntrada(BaseModel):
     tecnico: str = ""
     indicaciones: str = ""
     responsable_nombre: str = ""
+
+
+class InformeVisitaEntrada(BaseModel):
+    version: int = Field(ge=0)
+    estado: str = 'borrador'
+    fecha_visita: date | None = None
+    tecnico: str = Field(default='', max_length=200)
+    observaciones: str = Field(default='', max_length=4000)
+    datos: dict = Field(default_factory=dict)
+    documentos: list[int] = Field(default_factory=list)
 
 
 class ValidacionSuperficieEntrada(BaseModel):
@@ -303,7 +314,7 @@ def serializar(fila: Solicitud, quien: dict | None = None) -> dict:
                 "titulo": archivo.titulo or titulo_de(archivo, {persona.id: persona for persona in fila.personas}),
                 "persona_id": archivo.persona_id,
             }
-            for archivo in fila.documentos if archivo.clase not in {"fo_pb_501_preliminar", "comprobante_visita", *CLASES_LLENADO, "acuerdo_comite", "contrato", "evidencia_compromiso", "comprobante_entrega", *CLASES_VERIFICACION, *CLASES_INFORME, *CLASES_CIERRE, *CLASES_ANEXO}
+            for archivo in fila.documentos if archivo.clase not in {"fo_pb_501_preliminar", "comprobante_visita", "informe_visita_diagnostico", "informe_visita_acta", *CLASES_LLENADO, "acuerdo_comite", "contrato", "evidencia_compromiso", "comprobante_entrega", *CLASES_VERIFICACION, *CLASES_INFORME, *CLASES_CIERRE, *CLASES_ANEXO} and not (archivo.clase == 'evidencia_visita' and quien and quien.get('clase') == 'solicitante')
         ],
     }
 
@@ -594,7 +605,7 @@ def _revision(fila: Solicitud, marcas: list[MarcaDocumento], mensaje_incorrecto:
         if documentos:
             raise HTTPException(status_code=422, detail="Falta marcar cada documento")
         return guardadas
-    fuera = {"fo_pb_501_preliminar", "evidencia_visita", "comprobante_visita", *CLASES_LLENADO, *(omitir or set())}
+    fuera = {"fo_pb_501_preliminar", "evidencia_visita", "informe_visita_diagnostico", "informe_visita_acta", "comprobante_visita", *CLASES_LLENADO, *(omitir or set())}
     ids = {documento.id for documento in fila.documentos if documento.clase not in fuera}
     if len(documentos) != len(ids) or {marca.archivo_id for marca in documentos} != ids:
         raise HTTPException(status_code=422, detail="Falta marcar cada documento")
@@ -641,7 +652,7 @@ def revision_borrador(solicitud_id: int, cuerpo: BorradorRevision, db: Session =
             raise HTTPException(status_code=409, detail='Solo se revisa una solicitud recibida')
         campo = 'revision_juridica'
         omitir = set()
-    ids = {0} | {d.id for d in fila.documentos if d.clase not in {'fo_pb_501_preliminar', 'evidencia_visita', 'comprobante_visita', *CLASES_LLENADO, *omitir}}
+    ids = {0} | {d.id for d in fila.documentos if d.clase not in {'fo_pb_501_preliminar', 'evidencia_visita', 'informe_visita_diagnostico', 'informe_visita_acta', 'comprobante_visita', *CLASES_LLENADO, *omitir}}
     setattr(fila, campo, guardar_borradores(getattr(fila, campo), cuerpo.documentos, area, quien['id'], ids))
     db.commit()
     return serializar(carga(db, solicitud_id), quien)
@@ -997,7 +1008,7 @@ def bajar(solicitud_id: int, archivo_id: int, db: Session = Depends(sesion), qui
     if fila is None:
         raise HTTPException(status_code=404, detail="La solicitud no existe")
     archivo = next((item for item in fila.documentos if item.id == archivo_id), None)
-    if archivo is None or not (puede_ver(fila, quien) or _baja_cierre(fila, archivo, quien)):
+    if archivo is None or (quien['clase'] != 'personal' and archivo.clase in {'evidencia_visita', 'informe_visita_diagnostico', 'informe_visita_acta'}) or not (puede_ver(fila, quien) or _baja_cierre(fila, archivo, quien)):
         raise HTTPException(status_code=404, detail="El archivo no está")
     return FileResponse(carpeta_solicitud(fila.id) / archivo.ruta, filename=archivo.nombre or "documento.pdf")
 
@@ -1182,6 +1193,57 @@ def _solicitud_para_validar_superficie(solicitud_id: int, db: Session, quien: di
     if fila.delegacion != quien["delegacion"] or fila.estado != "recibida":
         raise HTTPException(status_code=403, detail="Solo la delegación correspondiente puede validar una solicitud recibida")
     return fila
+
+
+def _consulta_informe_visita(solicitud_id: int, db: Session, quien: dict):
+    exige(quien, {'delegacion', 'area_tecnica', 'coordinacion_delegaciones', 'unidad_juridica', 'comite', 'super_admin'})
+    return exigir_vista(carga(db, solicitud_id), quien)
+
+
+@router.get('/solicitudes/{solicitud_id}/informe-visita')
+def consultar_informe_visita(solicitud_id: int, db: Session = Depends(sesion), quien: dict = Depends(actor)):
+    fila = _consulta_informe_visita(solicitud_id, db, quien)
+    return {'informe': fila.informe_visita, 'superficie': resumen_superficie(fila), 'documentos': [
+        {'id': doc.id, 'nombre': doc.nombre, 'clase': doc.clase, 'titulo': doc.titulo}
+        for doc in fila.documentos if doc.clase in {'evidencia_visita', 'informe_visita_diagnostico', 'informe_visita_acta'}]}
+
+
+@router.put('/solicitudes/{solicitud_id}/informe-visita')
+def guardar_informe_visita(solicitud_id: int, cuerpo: InformeVisitaEntrada, db: Session = Depends(sesion), quien: dict = Depends(actor)):
+    db.execute(select(Solicitud.id).where(Solicitud.id == solicitud_id).with_for_update()).first()
+    fila = _solicitud_para_validar_superficie(solicitud_id, db, quien)
+    previo = fila.informe_visita or {}
+    if cuerpo.version != previo.get('version', 0):
+        raise HTTPException(409, 'El informe fue modificado; recarga antes de guardar')
+    if cuerpo.estado not in {'borrador', 'finalizado'}:
+        raise HTTPException(422, 'Estado de informe inválido')
+    datos = validar_informe_visita(fila, cuerpo)
+    autorizados = {doc.id for doc in fila.documentos if doc.clase in {'evidencia_visita', 'informe_visita_diagnostico', 'informe_visita_acta'}}
+    if not set(cuerpo.documentos) <= autorizados:
+        raise HTTPException(422, 'El documento no corresponde al expediente')
+    if cuerpo.estado == 'finalizado' and (not cuerpo.tecnico.strip() or (fila.programa != 'MFS' and cuerpo.fecha_visita is None)):
+        raise HTTPException(422, 'Indica el técnico y la fecha efectiva para finalizar')
+    historial = list(previo.get('historial') or [])
+    if previo:
+        historial.append({k: v for k, v in previo.items() if k != 'historial'})
+    fila.informe_visita = {'version': cuerpo.version + 1, 'estado': cuerpo.estado, 'programa': fila.programa,
+        'modalidad': {k: v for k, v in (fila.datos_tecnicos or {}).items() if any(x in k for x in ('modalidad', 'preservacion', 'mantenimiento'))}, 'fecha_visita': cuerpo.fecha_visita.isoformat() if cuerpo.fecha_visita else None,
+        'tecnico': cuerpo.tecnico.strip(), 'observaciones': cuerpo.observaciones.strip(), 'datos': datos,
+        'documentos': list(dict.fromkeys(cuerpo.documentos)), 'capturista_id': quien['id'],
+        'registrado_en': datetime.now(timezone.utc).isoformat(), 'historial': historial}
+    db.commit()
+    return consultar_informe_visita(solicitud_id, db, quien)
+
+
+@router.post('/solicitudes/{solicitud_id}/informe-visita/documentos')
+def documento_informe_visita(solicitud_id: int, tipo: str = Form(...), archivo: UploadFile = File(...), db: Session = Depends(sesion), quien: dict = Depends(actor)):
+    fila = _solicitud_para_validar_superficie(solicitud_id, db, quien)
+    if tipo not in {'diagnostico', 'acta'}:
+        raise HTTPException(422, 'Tipo de documento inválido')
+    ruta, nombre = guardar_pdf(fila.id, archivo)
+    db.add(DocumentoSolicitud(solicitud_id=fila.id, clase=f'informe_visita_{tipo}', nombre=nombre, titulo='Diagnóstico técnico' if tipo == 'diagnostico' else 'Acta o minuta', subido_por=quien['id'], ruta=ruta))
+    db.commit()
+    return consultar_informe_visita(solicitud_id, db, quien)
 
 
 def _comprobada_valida(cuerpo: ValidacionSuperficieEntrada):

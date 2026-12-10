@@ -2202,6 +2202,7 @@ export function Lectura({ solicitud, convocatoria, marcas, onMarca, onNota, onNo
             <FilaLectura etiqueta="Fecha" valor={fechaDe(solicitud.fecha_recepcion)} />
             <FilaLectura etiqueta="Visita" valor={`${dato(solicitud.lugar_visita)} · ${fechaDe(solicitud.fecha_visita)}`} />
             <Link to={`/tramite/solicitudes/${solicitud.id}/visita`}>Consultar visita técnica</Link>
+            {leerCuenta()?.clase === 'personal' ? <Link to={`/tramite/solicitudes/${solicitud.id}/informe-visita`}>{solicitud.programa === 'MFS' ? 'Consultar revisión de gabinete' : 'Consultar informe de visita técnica'}</Link> : null}
             <FilaLectura etiqueta="Observaciones" valor={dato(solicitud.observaciones)} />
           </dl></div>
         </article>
