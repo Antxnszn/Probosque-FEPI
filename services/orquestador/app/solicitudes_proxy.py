@@ -117,7 +117,7 @@ async def consultar_informe_visita(solicitud_id: int, cuenta: Cuenta = Depends(c
 @router.put('/solicitudes/{solicitud_id}/informe-visita')
 async def guardar_informe_visita(solicitud_id: int, cuerpo: dict, cuenta: Cuenta = Depends(cuenta_actual)):
     exigir(cuenta, {'delegacion'})
-    return await pedir('PUT', f'/interno/v1/solicitudes/{solicitud_id}/informe-visita', cuenta, cuerpo)
+    return await pedir('PUT', f'/interno/v1/solicitudes/{solicitud_id}/informe-visita', cuenta, {**cuerpo, 'responsable_nombre': cuenta.nombre})
 
 
 @router.post('/solicitudes/{solicitud_id}/informe-visita/documentos')
@@ -125,6 +125,29 @@ async def documento_informe_visita(solicitud_id: int, tipo: str = Form(...), arc
     exigir(cuenta, {'delegacion'})
     campo, carga = await empaquetar(archivo, 'archivo')
     return await pedir('POST', f'/interno/v1/solicitudes/{solicitud_id}/informe-visita/documentos', cuenta, archivos=[(campo, carga), ('tipo', (None, tipo))])
+
+
+@router.post('/solicitudes/{solicitud_id}/informe-visita/shapefile')
+async def shapefile_visita(
+    solicitud_id: int,
+    shp: UploadFile = File(...),
+    shx: UploadFile = File(...),
+    dbf: UploadFile = File(...),
+    cuenta: Cuenta = Depends(cuenta_actual),
+):
+    exigir(cuenta, {'delegacion'})
+    return await pedir(
+        'POST',
+        f'/interno/v1/solicitudes/{solicitud_id}/informe-visita/shapefile',
+        cuenta,
+        archivos=[await empaquetar(shp, 'shp'), await empaquetar(shx, 'shx'), await empaquetar(dbf, 'dbf')],
+    )
+
+
+@router.post('/solicitudes/{solicitud_id}/informe-visita/poligono')
+async def poligono_visita(solicitud_id: int, cuerpo: dict, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {'delegacion'})
+    return await pedir('POST', f'/interno/v1/solicitudes/{solicitud_id}/informe-visita/poligono', cuenta, cuerpo)
 
 
 @router.post("/solicitudes/{solicitud_id}/validacion-superficie/calcular")
@@ -437,16 +460,14 @@ async def dictamen_juridico(
     solicitud_id: int,
     procede: str = Form(...),
     documentos: str = Form("[]"),
-    archivo: UploadFile = File(...),
     cuenta: Cuenta = Depends(cuenta_actual),
 ):
     exigir(cuenta, {"unidad_juridica"})
-    campo, carga = await empaquetar(archivo, "archivo")
     return await pedir(
         "POST",
         f"/interno/v1/solicitudes/{solicitud_id}/dictamen-juridico",
         cuenta,
-        archivos=[("procede", (None, procede)), ("documentos", (None, documentos)), (campo, carga)],
+        archivos=[("procede", (None, procede)), ("documentos", (None, documentos)), ("emisor", (None, cuenta.nombre))],
     )
 
 
@@ -460,7 +481,6 @@ async def revision_documental_borrador(solicitud_id: int, cuerpo: dict, cuenta: 
 async def dictamen_tecnico(
     solicitud_id: int,
     marca: str = Form(...),
-    archivo: UploadFile = File(...),
     superficie_factible: str = Form(""),
     justificacion_superficie: str = Form(""),
     fundamentacion: str = Form(""),
@@ -468,14 +488,13 @@ async def dictamen_tecnico(
     cuenta: Cuenta = Depends(cuenta_actual),
 ):
     exigir(cuenta, {"area_tecnica"})
-    campo, carga = await empaquetar(archivo, "archivo")
     return await pedir(
         "POST",
         f"/interno/v1/solicitudes/{solicitud_id}/dictamen-tecnico",
         cuenta,
         archivos=[("marca", (None, marca)), ("superficie_factible", (None, superficie_factible)),
                   ("justificacion_superficie", (None, justificacion_superficie)), ("fundamentacion", (None, fundamentacion)),
-                  ("excepciones", (None, excepciones)), (campo, carga)],
+                  ("excepciones", (None, excepciones)), ("emisor", (None, cuenta.nombre))],
     )
 
 
@@ -485,10 +504,32 @@ async def comprobante(solicitud_id: int, cuerpo: dict, cuenta: Cuenta = Depends(
     return await pedir("POST", f"/interno/v1/solicitudes/{solicitud_id}/comprobante", cuenta, {**cuerpo, "quien_recibio": cuenta.nombre})
 
 
+async def plazo_convocatoria(convocatoria_id: int, cuenta: Cuenta) -> str:
+    try:
+        async with httpx.AsyncClient(timeout=30) as cliente:
+            respuesta = await cliente.get(
+                f"{settings.convocatorias_url}/interno/v1/convocatorias/{convocatoria_id}",
+                headers=cabeceras(cuenta),
+            )
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail="Convocatorias no responde") from exc
+    if respuesta.status_code != 200:
+        raise HTTPException(status_code=404, detail="La convocatoria no está disponible")
+    fin = (respuesta.json() or {}).get("vigencia_fin")
+    if not fin:
+        raise HTTPException(status_code=422, detail="La convocatoria no tiene fecha de cierre")
+    return fin
+
+
 @router.post("/solicitudes/{solicitud_id}/correccion")
 async def correccion(solicitud_id: int, cuerpo: dict, cuenta: Cuenta = Depends(cuenta_actual)):
     exigir(cuenta, {"delegacion"})
-    return await pedir("POST", f"/interno/v1/solicitudes/{solicitud_id}/correccion", cuenta, cuerpo)
+    actual = await pedir("GET", f"/interno/v1/solicitudes/{solicitud_id}", cuenta)
+    if actual.status_code != 200:
+        return actual
+    datos = json.loads(actual.body)
+    plazo = await plazo_convocatoria(int(datos["convocatoria_id"]), cuenta)
+    return await pedir("POST", f"/interno/v1/solicitudes/{solicitud_id}/correccion", cuenta, {**cuerpo, "fecha_limite": plazo})
 
 
 @router.post("/solicitudes/{solicitud_id}/enviar")

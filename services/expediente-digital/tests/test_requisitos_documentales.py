@@ -78,7 +78,11 @@ def test_conceptos_y_documentos_convocatoria():
     assert claves(evaluar(programa='PS', datos={'superficie_navidad': '1'}))['constancia_plantacion']['obligatorio']
     assert claves(evaluar(programa='PSA'))['certificado_manejo']['pendiente_normativo']
     assert claves(evaluar(programa='MFS'))['certificado_fsc']['pendiente_normativo']
-    assert claves(evaluar(convocatoria=['Documento especial']))['pedido:Documento especial']['obligatorio']
+    nombres = {fila['clave'] for fila in evaluar(convocatoria=['Documento especial', 'FO-PB-502', 'FO-202A'])}
+    assert 'pedido:Documento especial' not in nombres
+    assert 'pedido:FO-PB-502' not in nombres
+    assert 'pedido:FO-202A' not in nombres
+    assert 'fo_pb_502' not in nombres
 
 
 def test_previos_y_identidad_compartida():
@@ -88,7 +92,7 @@ def test_previos_y_identidad_compartida():
     archivos = [{'clase': 'identificacion', 'persona_id': 2, 'nombre': 'ine.pdf'}]
     filas = claves(evaluar(programa='RHF', previo=True, personas=ps, archivos=archivos))
     assert not filas['tenencia']['obligatorio']
-    assert filas['fo_pb_502']['obligatorio'] and filas['curp:titular']['obligatorio']
+    assert 'fo_pb_502' not in filas and filas['curp:titular']['obligatorio']
     assert filas['identificacion:titular']['cargado'] and 'identificacion:segunda' not in filas
 
 
@@ -103,9 +107,9 @@ def test_requisitos_y_envio_incompleto(entorno):
     headers = cabeceras(puesto='', clase='solicitante', usuario='1')
     requisitos = client.post('/interno/v1/solicitudes/requisitos-documentales', headers=headers, json=cuerpo)
     assert requisitos.status_code == 200
-    assert any(r['clave'] == 'pedido:Requisito adicional' and r['obligatorio'] for r in requisitos.json())
+    assert all(not r['clave'].startswith('pedido:') for r in requisitos.json())
     envio = client.post('/interno/v1/solicitudes/1/enviar', headers=headers, json={'documentos': ['Requisito adicional']})
-    assert envio.status_code == 422 and 'Requisito adicional' in envio.json()['detail']
+    assert envio.status_code == 422 and 'Requisito adicional' not in envio.json()['detail']
     with Session() as db:
         assert db.get(Solicitud, 1).estado == 'borrador'
 
@@ -121,7 +125,7 @@ def test_envio_completo_y_poligono_obligatorio(entorno, monkeypatch):
         p1 = PersonaSolicitud(solicitud_id=1, papel='titular', nombre='Titular')
         p2 = PersonaSolicitud(solicitud_id=1, papel='segunda', nombre='Segunda')
         db.add_all([p1, p2]); db.flush()
-        for clase, pid in [('identificacion', p1.id), ('curp', p1.id), ('identificacion', p2.id), ('curp', p2.id), ('fo_pb_502', None), ('tenencia', None), ('pedido', None)]:
+        for clase, pid in [('identificacion', p1.id), ('curp', p1.id), ('identificacion', p2.id), ('curp', p2.id), ('tenencia', None), ('pedido', None)]:
             db.add(DocumentoSolicitud(solicitud_id=1, clase=clase, persona_id=pid, nombre='Extra' if clase == 'pedido' else clase, ruta='prueba.pdf'))
         fila.wkt = ''; db.commit()
     headers = cabeceras(puesto='', clase='solicitante', usuario='1')

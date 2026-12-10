@@ -283,8 +283,6 @@ def publicar(convocatoria_id: int, db: Session = Depends(sesion), quien: dict = 
         raise HTTPException(status_code=422, detail="Falta el PDF de la convocatoria")
     if not fila.texto.strip():
         raise HTTPException(status_code=422, detail="Falta el texto de la convocatoria")
-    if not fila.documentos:
-        raise HTTPException(status_code=422, detail="Falta al menos un documento requerido")
     fila.estado = "publicada"
     marcar(fila, quien)
     db.commit()

@@ -109,7 +109,7 @@ def _llenar_501_a(raiz: ET.Element, fila: Solicitud, firma: str) -> None:
     _valor(_celda(recepción, 2, 1), fila.prefolio or fila.folio or "")
     _llenar_recepcion(fila, _celda(tablas[0], 0, 0), _celda(recepción, 0, 2), _celda(recepción, 3, 0), _celda(tablas[11], 1, 2), _celda(tablas[11], 0, 4))
     _observaciones_en_lineas(raiz, fila.observaciones or "")
-    presentes = {documento.clase for documento in fila.documentos}
+    presentes = {documento.clase for documento in fila.documentos} | {"fo_pb_502"}
     for clase, renglon in {
         "identificacion": 1, "curp": 2, "fo_pb_502": 3, "tenencia": 4,
         "acta_predio": 5, "acta_eleccion": 6, "acta_constitutiva": 7, "carta_poder": 8,

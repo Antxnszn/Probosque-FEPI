@@ -210,6 +210,22 @@
 .pb .review-header h3 { margin: 0; font-size: 16px; }
 .pb .review-body { padding: 10px 14px 14px; }
 .pb .review-row { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px; padding: 6px 0; font-size: 14px; }
+.pb .validacion-superficie { grid-column: 1 / -1; }
+.pb .validacion-superficie .review-body { display: flex; flex-direction: column; gap: 22px; padding: 18px 20px 22px; }
+.pb .validacion-superficie .validacion-resumen { margin: 0; }
+.pb .validacion-superficie .review-row { grid-template-columns: minmax(240px, 320px) minmax(0, 1fr); align-items: baseline; gap: 24px; padding: 11px 0; border-bottom: 1px solid var(--border); }
+.pb .validacion-superficie .review-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.pb .validacion-superficie .review-row dt { line-height: 1.4; }
+.pb .validacion-superficie .validacion-forma,
+.pb .validacion-superficie .validacion-evidencia { display: flex; flex-direction: column; align-items: stretch; gap: 16px; width: 100%; }
+.pb .validacion-superficie .validacion-forma > .btn { align-self: flex-start; }
+.pb .validacion-superficie .correccion-visita { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; width: 100%; }
+.pb .validacion-superficie .correccion-visita .doc-fila,
+.pb .validacion-superficie .correccion-visita .campo { width: 100%; }
+.pb .validacion-superficie .campo,
+.pb .validacion-superficie .validacion-forma .part-heading,
+.pb .validacion-superficie .validacion-forma .mapa,
+.pb .validacion-superficie .validacion-forma .mapa-acciones { width: 100%; align-self: stretch; }
 .pb .review-row dt { color: var(--secondary); }
 .pb .footer-left { display: flex; align-items: center; gap: 12px; }
 .pb .btn svg { width: 18px; height: 18px; }

@@ -14,9 +14,9 @@ try {
   const { FormularioConvocatoria } = await vite.ssrLoadModule('/src/features/tramite/Convocatorias.tsx');
   const html = renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: ['/tramite/convocatorias/nueva'] },
     createElement(Routes, null, createElement(Route, { path: '/tramite/convocatorias/nueva', element: createElement(FormularioConvocatoria) }))));
-  assert.match(html, /Nombres de documentos requeridos, uno por línea/);
+  assert.doesNotMatch(html, /Nombres de documentos requeridos/);
   assert.match(html, /Agregar anexo/);
-  assert.equal((html.match(/type="checkbox" name="programa"/g) || []).length, 5);
+  assert.equal((html.match(/type="radio" name="programa"/g) || []).length, 5);
   console.log('Convocatorias: formulario de programas, documentos y anexos verificado.');
 } finally {
   await vite.close();

@@ -252,7 +252,7 @@ export function BandejaDelegacion() {
   return (
     <Cascaron>
       <h1>Bandeja</h1>
-      {tecnica ? null : <p className="subtitle">{juridica ? 'En esta pantalla se consultan las solicitudes ya recibidas.' : `Solicitudes enviadas a ${cuenta?.delegacion || 'tu delegación'}. Abre una para ver el predio, el mapa y el shapefile.`}</p>}
+      <p className="subtitle">{tecnica ? 'En esta pantalla se consultan las solicitudes con dictamen jurídico para registrar el dictamen técnico.' : juridica ? 'En esta pantalla se consultan las solicitudes ya recibidas.' : `Solicitudes enviadas a ${cuenta?.delegacion || 'tu delegación'}. Abre una para ver el predio, el mapa y el shapefile.`}</p>
       <TablaSolicitudes encabezado="" texto="" />
     </Cascaron>
   );

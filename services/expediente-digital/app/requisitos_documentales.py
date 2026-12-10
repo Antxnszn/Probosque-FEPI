@@ -7,7 +7,7 @@ def _valor(objeto, campo, defecto=None):
     return objeto.get(campo, defecto) if isinstance(objeto, dict) else getattr(objeto, campo, defecto)
 
 
-def requisitos_documentales(solicitud, personas, archivos, documentos_convocatoria):
+def requisitos_documentales(solicitud, personas, archivos, _documentos_convocatoria):
     tipo = _valor(solicitud, "tipo", "")
     programa = _valor(solicitud, "programa", "")
     datos = _valor(solicitud, "datos_tecnicos", {}) or {}
@@ -57,7 +57,6 @@ def requisitos_documentales(solicitud, personas, archivos, documentos_convocator
         if sin_domicilio:
             agregar(f"comprobante:{papel}", f"Comprobante de domicilio: {etiqueta}", "comprobante", persona=persona, condicion="Identificación sin domicilio")
 
-    agregar("fo_pb_502", "FO-PB-502", "fo_pb_502")
     documentacion_previa = programa == "RHF" and bool(_valor(solicitud, "documentacion_en_probosque", False))
     agregar("tenencia", "Acreditación de propiedad o posesión", "tenencia", obligatorio=not documentacion_previa,
             condicion="Documentación previa vigente" if documentacion_previa else "Siempre")
@@ -84,8 +83,4 @@ def requisitos_documentales(solicitud, personas, archivos, documentos_convocator
     if programa == "MFS":
         for clave, nombre in (("oficio_autorizacion", "Oficio de autorización o documento técnico unificado"), ("autorizacion_centro", "Autorización de funcionamiento"), ("carta_abastecimiento", "Carta de abastecimiento"), ("croquis_industria", "Croquis de la industria"), ("certificado_fsc", "Certificado FSC vigente")):
             agregar(clave, nombre, clave, obligatorio=False, pendiente=True, condicion="Modalidad por confirmar")
-    for nombre in dict.fromkeys(n.strip() for n in documentos_convocatoria if n.strip()):
-        if nombre.casefold() == "fo-pb-502":
-            continue
-        agregar(f"pedido:{nombre}", nombre, "pedido", condicion="Convocatoria")
     return resultado

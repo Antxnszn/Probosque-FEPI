@@ -100,7 +100,7 @@ def test_hu05_c2_c3_c4_c5_c6_borrador(entorno):
     assert entorno.get(ruta, headers=h).status_code == 404
 
 
-@pytest.mark.parametrize('faltante', ['texto', 'programas', 'pdf', 'documentos'])
+@pytest.mark.parametrize('faltante', ['texto', 'programas', 'pdf'])
 def test_hu06_c2_no_publica_si_falta_requisito(entorno, faltante):
     cambios = {'texto': '', 'programas': [], 'documentos': []}
     ident = crear(entorno, **({faltante: cambios[faltante]} if faltante != 'pdf' else {}))

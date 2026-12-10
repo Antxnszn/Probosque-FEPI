@@ -12,6 +12,27 @@ CAMPOS = {
     'PS': {'numero_poligonos', 'especies', 'sobrevivencia', 'area_natural'},
     'MFS': {'masa_arbolada', 'sobreposicion', 'compatibilidad_area'},
 }
+TITULOS = {
+    'zona_forestal': 'Zona forestal',
+    'densidad': 'Densidad de arbolado (%)',
+    'edad': 'Edad de establecimiento (años)',
+    'cobertura_bosque': 'Cobertura de bosque natural',
+    'compensacion_carbono': 'Otro mecanismo de compensación de carbono',
+    'cobertura_forestal': 'Cobertura forestal (%)',
+    'cuerpo_agua': 'Corriente o cuerpo de agua',
+    'tipo_cuerpo_agua': 'Tipo de corriente o cuerpo de agua',
+    'tala': 'Evidencia de tala',
+    'cambio_suelo': 'Cambio de uso de suelo',
+    'cobertura_copa': 'Cobertura de copa (%)',
+    'sobrevivencia': 'Sobrevivencia (%)',
+    'poligonos': 'Superficie de los polígonos (ha)',
+    'numero_poligonos': 'Número de polígonos',
+    'especies': 'Especies forestales',
+    'area_natural': 'Área natural protegida',
+    'masa_arbolada': 'Masa arbolada aprovechable',
+    'sobreposicion': 'Sobreposición',
+    'compatibilidad_area': 'Compatibilidad con el área natural',
+}
 PORCENTAJES = {'densidad', 'cobertura_forestal', 'cobertura_copa', 'sobrevivencia'}
 OPCIONES = {'compensacion_carbono', 'cuerpo_agua', 'tala', 'cambio_suelo', 'area_natural', 'masa_arbolada', 'sobreposicion', 'compatibilidad_area'}
 

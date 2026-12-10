@@ -394,7 +394,7 @@ export function AvisosSolicitante() {
               <p key={item.archivo_id}>{item.titulo || 'Apartado'}: {item.nota}</p>
             )) : null}
             {(fila.archivos || []).filter((archivo) => archivo.clase === 'fo_pb_505').map((archivo) => (
-              <button key={archivo.id} type="button" className="btn btn-outline" style={{ marginTop: 12 }} onClick={() => abrirArchivo(`/api/tramite/v1/solicitudes/${fila.id}/archivos/${archivo.id}`)}>FO-PB-505</button>
+              <button key={archivo.id} type="button" className="btn btn-outline" style={{ marginTop: 12 }} onClick={() => abrirArchivo(`/api/tramite/v1/solicitudes/${fila.id}/archivos/${archivo.id}`)}>Dictamen jurídico</button>
             ))}
           </article>
         ))}

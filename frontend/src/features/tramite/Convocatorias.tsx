@@ -39,7 +39,6 @@ function faltantesDe(fila: Convocatoria) {
   if (!fila.vigencia_inicio || !fila.vigencia_fin || fila.vigencia_fin < fila.vigencia_inicio) faltan.push('fechas de recepción válidas');
   if (fila.programas.length !== 1) faltan.push('un programa');
   if (!fila.tiene_pdf) faltan.push('el PDF');
-  if (!fila.documentos.some((nombre) => nombre.trim())) faltan.push('un documento requerido');
   return faltan;
 }
 
@@ -244,10 +243,6 @@ export function DetalleConvocatoria() {
             <p className="texto">{textoConvocatoria(fila.texto) || 'Esta convocatoria no tiene texto.'}</p>
           </section>
           <section className="consulta-bloque">
-            <h2>Documentos requeridos</h2>
-            {fila.documentos.length ? <ul>{fila.documentos.map((nombre) => <li key={nombre}>{nombre}</li>)}</ul> : <p className="nota">Sin documentos requeridos.</p>}
-          </section>
-          <section className="consulta-bloque">
             <h2>Documento de la convocatoria</h2>
             {fila.tiene_pdf ? (
               <button type="button" className={accion} onClick={() => abrirArchivo(`/api/tramite/v1/convocatorias/${fila.id}/pdf`).catch((causa) => setError(mensajeDe(causa)))}>Descargar PDF</button>
@@ -298,7 +293,6 @@ export function FormularioConvocatoria() {
   const cuenta = leerCuenta();
   const [fila, setFila] = useState<Convocatoria | null>(null);
   const [programas, setProgramas] = useState<string[]>([]);
-  const [documentos, setDocumentos] = useState('');
   const [anexosNuevos, setAnexosNuevos] = useState<AnexoNuevo[]>([]);
   const [pdfNombre, setPdfNombre] = useState('');
   const [reglasNombre, setReglasNombre] = useState('');
@@ -318,7 +312,6 @@ export function FormularioConvocatoria() {
     apiTramite<Convocatoria>(`/convocatorias/${id}`).then((cuerpo) => {
       setFila(cuerpo);
       setProgramas(cuerpo.programas.map((programa) => programa.clave));
-      setDocumentos(cuerpo.documentos.join('\n'));
     }).catch((causa) => setError(mensajeDe(causa)));
   }, [id]);
 
@@ -340,7 +333,7 @@ export function FormularioConvocatoria() {
       vigencia_fin: String(datos.get('vigencia_fin') || ''),
       tipo: 'individual',
       programas,
-      documentos: documentos.split('\n').map((nombre) => nombre.trim()).filter(Boolean),
+      documentos: [],
     };
   }
 
@@ -459,7 +452,6 @@ export function FormularioConvocatoria() {
             );
           })}
         </div>
-        <label className="campo">Nombres de documentos requeridos, uno por línea<textarea value={documentos} onChange={(evento) => setDocumentos(evento.target.value)} /></label>
         <div className="documentos">
           <section className="documento">
             <h2>Documento de la convocatoria</h2>
