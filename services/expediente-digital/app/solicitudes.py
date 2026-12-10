@@ -14,7 +14,7 @@ from app.actor import actor, exige
 from app.acuse import asignar_prefolio, completar_acuse, escribir_acuse, escribir_acuse_recepcion, texto_fecha, pdf_de_lineas, PROGRAMAS
 from app.nombres import titulo_de, uniformar_nombres
 from app.formato_501 import extraer_datos, renderizar_501
-from app.formato_llenado import CLASES as CLASES_LLENADO, escribir_formatos
+from app.formato_llenado import CLASES as CLASES_LLENADO, actualizar_501, escribir_formatos
 from app.db import sesion
 from app.geometria import a_wkt, anillo, carpeta_solicitud, escribir_shapefile, leer_shapefile, superficie_ha, vertices_de
 from app.modelos import DELEGACIONES, ContratoExpediente, DocumentoSolicitud, PersonaSolicitud, Refrendo, Solicitud
@@ -210,10 +210,10 @@ class BorradorRevision(BaseModel):
 
 class ComprobanteEntrada(BaseModel):
     folio: str = ""
-    quien_recibio: str
-    fecha_recepcion: date
+    quien_recibio: str = ""
+    fecha_recepcion: date | None = None
     observaciones: str = ""
-    lugar_visita: str
+    lugar_visita: str = ""
     fecha_visita: date
     documentos: list[MarcaDocumento] = []
 
@@ -605,7 +605,7 @@ def _revision(fila: Solicitud, marcas: list[MarcaDocumento], mensaje_incorrecto:
         if documentos:
             raise HTTPException(status_code=422, detail="Falta marcar cada documento")
         return guardadas
-    fuera = {"fo_pb_501_preliminar", "evidencia_visita", "informe_visita_diagnostico", "informe_visita_acta", "comprobante_visita", *CLASES_LLENADO, *(omitir or set())}
+    fuera = {"fo_pb_501_preliminar", "evidencia_visita", "informe_visita_diagnostico", "informe_visita_acta", "comprobante_visita", "acuse", "acuse_recepcion", *CLASES_LLENADO, *(omitir or set())}
     ids = {documento.id for documento in fila.documentos if documento.clase not in fuera}
     if len(documentos) != len(ids) or {marca.archivo_id for marca in documentos} != ids:
         raise HTTPException(status_code=422, detail="Falta marcar cada documento")
@@ -652,7 +652,7 @@ def revision_borrador(solicitud_id: int, cuerpo: BorradorRevision, db: Session =
             raise HTTPException(status_code=409, detail='Solo se revisa una solicitud recibida')
         campo = 'revision_juridica'
         omitir = set()
-    ids = {0} | {d.id for d in fila.documentos if d.clase not in {'fo_pb_501_preliminar', 'evidencia_visita', 'informe_visita_diagnostico', 'informe_visita_acta', 'comprobante_visita', *CLASES_LLENADO, *omitir}}
+    ids = {0} | {d.id for d in fila.documentos if d.clase not in {'fo_pb_501_preliminar', 'evidencia_visita', 'informe_visita_diagnostico', 'informe_visita_acta', 'comprobante_visita', 'acuse', 'acuse_recepcion', *CLASES_LLENADO, *omitir}}
     setattr(fila, campo, guardar_borradores(getattr(fila, campo), cuerpo.documentos, area, quien['id'], ids))
     db.commit()
     return serializar(carga(db, solicitud_id), quien)
@@ -1427,9 +1427,9 @@ def guardar_comprobante(
     fila = exigir_vista(carga(db, solicitud_id), quien)
     exigir_enviada(fila, quien)
     quien_recibio = cuerpo.quien_recibio.strip()
-    lugar = cuerpo.lugar_visita.strip()
+    lugar = (fila.nombre_predio or "").strip() or (fila.municipio or "").strip()
     if not quien_recibio or not lugar:
-        raise HTTPException(status_code=422, detail="Faltan quien recibió o el lugar de la revisión")
+        raise HTTPException(status_code=422, detail="Faltan quien recibió o el nombre del predio")
     folio = siguiente_folio(db, fila)
     _comprobar_versiones(fila.revision_delegacion, cuerpo.documentos)
     revisiones = _revision(
@@ -1441,13 +1441,14 @@ def guardar_comprobante(
     fila.revision_delegacion = finalizar(fila.revision_delegacion, revisiones, 'delegacion', quien['id'])
     fila.folio = folio
     fila.quien_recibio = quien_recibio
-    fila.fecha_recepcion = cuerpo.fecha_recepcion
+    fila.fecha_recepcion = date.today()
     fila.observaciones = cuerpo.observaciones.strip()
     fila.lugar_visita = lugar
     fila.fecha_visita = cuerpo.fecha_visita
     fila.estado = "recibida"
     marcar(fila, quien)
     escribir_acuse_recepcion(db, fila)
+    actualizar_501(db, fila)
     db.flush()
     db.expire(fila, ["documentos"])
     uniformar_nombres(fila)

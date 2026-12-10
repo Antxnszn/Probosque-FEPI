@@ -44,6 +44,31 @@ def escribir_formatos(db: Session, fila: Solicitud) -> None:
             temporal.unlink(missing_ok=True)
 
 
+def actualizar_501(db: Session, fila: Solicitud) -> None:
+    codigo = fila.firma_codigo or firma_de(db, fila.cuenta_id)
+    fila.firma_codigo = codigo
+    contenido = pdf_de_docx(docx_501(fila, codigo), carpeta_solicitud(fila.id) / "fo-pb-501.docx")
+    documento = next((item for item in fila.documentos if item.clase == CLASE_501), None)
+    if documento is None:
+        documento = DocumentoSolicitud(
+            solicitud_id=fila.id,
+            clase=CLASE_501,
+            titulo=_titulo_501(fila.programa),
+            nombre=f"{_titulo_501(fila.programa)}.pdf",
+            ruta=f"{uuid4().hex}.pdf",
+        )
+        db.add(documento)
+    else:
+        documento.titulo = _titulo_501(fila.programa)
+    carpeta = carpeta_solicitud(fila.id)
+    temporal = carpeta / f"{uuid4().hex}.tmp"
+    try:
+        temporal.write_bytes(contenido)
+        temporal.replace(carpeta / documento.ruta)
+    finally:
+        temporal.unlink(missing_ok=True)
+
+
 def _titulo_501(programa: str) -> str:
     if programa == "MFS":
         return "FO-PB-501 B. Manejo Forestal Sustentable"

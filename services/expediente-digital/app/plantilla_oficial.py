@@ -107,6 +107,8 @@ def _llenar_501_a(raiz: ET.Element, fila: Solicitud, firma: str) -> None:
     _valor(_celda(recepción, 0, 1), fila.nombre_predio or "")
     _valor(_celda(recepción, 1, 1), fila.municipio or "")
     _valor(_celda(recepción, 2, 1), fila.prefolio or fila.folio or "")
+    _llenar_recepcion(fila, _celda(tablas[0], 0, 0), _celda(recepción, 0, 2), _celda(recepción, 3, 0), _celda(tablas[11], 1, 2), _celda(tablas[11], 0, 4))
+    _observaciones_en_lineas(raiz, fila.observaciones or "")
     presentes = {documento.clase for documento in fila.documentos}
     for clase, renglon in {
         "identificacion": 1, "curp": 2, "fo_pb_502": 3, "tenencia": 4,
@@ -145,6 +147,9 @@ def _llenar_501_b(raiz: ET.Element, fila: Solicitud, firma: str) -> None:
     quien = next((persona for persona in _personas(fila) if persona.papel == "titular"), None)
     if len(tablas) > 7:
         _antefirma(_celda(tablas[7], 0, 0), [_nombre(quien), firma])
+    if len(tablas) > 9:
+        _llenar_recepcion(fila, _celda(tablas[0], 0, 0), _celda(tablas[4], 2, 2), None, _celda(tablas[9], 0, 0), None)
+        _observaciones_en_lineas(raiz, fila.observaciones or "")
 
 
 def _llenar_programa(tabla: ET.Element, fila: Solicitud) -> None:
@@ -443,6 +448,94 @@ def _valor(celda: ET.Element, texto: str = "", lineas: list[str] | None = None) 
     if alineacion is None:
         alineacion = ET.SubElement(propiedades, f"{W}vAlign")
     alineacion.set(f"{W}val", "center")
+
+
+def _anotar(celda: ET.Element, lineas: list[str]) -> None:
+    for linea in lineas:
+        if linea:
+            celda.append(_parrafo(linea))
+
+
+def _plano(nodo: ET.Element) -> str:
+    return "".join((item.text or "") for item in nodo.findall(f".//{W}t"))
+
+
+def _cortar(texto: str, ancho: int = 90) -> list[str]:
+    palabras = texto.split()
+    lineas: list[str] = []
+    actual = ""
+    for palabra in palabras:
+        propuesta = f"{actual} {palabra}".strip()
+        if actual and len(propuesta) > ancho:
+            lineas.append(actual)
+            actual = palabra
+        else:
+            actual = propuesta
+    if actual:
+        lineas.append(actual)
+    return lineas or [texto]
+
+
+def _escribir_en(parrafo: ET.Element, texto: str) -> None:
+    for hijo in list(parrafo):
+        if hijo.tag != f"{W}pPr":
+            parrafo.remove(hijo)
+    nuevo = _parrafo(texto)
+    for hijo in list(nuevo):
+        if hijo.tag != f"{W}pPr":
+            parrafo.append(hijo)
+
+
+def _observaciones_en_lineas(raiz: ET.Element, texto: str) -> None:
+    limpio = " ".join(texto.split())
+    if not limpio:
+        return
+    cuerpo = raiz.find(f"{W}body")
+    if cuerpo is None:
+        return
+    hijos = list(cuerpo)
+    inicio = next((indice for indice, hijo in enumerate(hijos) if hijo.tag == f"{W}p" and "Observaciones a los documentos" in _plano(hijo)), None)
+    if inicio is None:
+        return
+    destinos = []
+    for hijo in hijos[inicio:]:
+        if hijo.tag != f"{W}p":
+            if destinos:
+                break
+            continue
+        if "____" in _plano(hijo):
+            destinos.append(hijo)
+        elif destinos:
+            break
+    trozos = _cortar(limpio)
+    if len(trozos) > len(destinos) and destinos:
+        trozos = trozos[: len(destinos) - 1] + [" ".join(trozos[len(destinos) - 1 :])]
+    for parrafo, trozo in zip(destinos, trozos):
+        _escribir_en(parrafo, trozo)
+
+
+def _llenar_recepcion(fila: Solicitud, fecha_celda: ET.Element | None, recibio_celda: ET.Element | None, visita_celda: ET.Element | None, firma_celda: ET.Element | None, sello_celda: ET.Element | None = None) -> None:
+    recibido = (fila.quien_recibio or "").strip()
+    if not (recibido or fila.fecha_recepcion or fila.fecha_visita or (fila.observaciones or "").strip()):
+        return
+    if fila.fecha_recepcion and fecha_celda is not None:
+        _valor(fecha_celda, _dia(fila.fecha_recepcion))
+    delegacion = (fila.delegacion or "").strip()
+    oficina = f"Delegación {delegacion}" if delegacion else ""
+    firma = [linea for linea in (recibido, oficina, _dia(fila.fecha_recepcion)) if linea]
+    if firma and recibio_celda is not None:
+        _antefirma(recibio_celda, firma)
+    if recibido and firma_celda is not None:
+        _antefirma(firma_celda, [linea for linea in (recibido, oficina) if linea])
+    if firma and sello_celda is not None:
+        _anotar(sello_celda, firma)
+    visita = [linea for linea in ((fila.nombre_predio or fila.lugar_visita or "").strip(), _dia(fila.fecha_visita)) if linea]
+    if not visita:
+        return
+    if visita_celda is not None:
+        _anotar(visita_celda, visita)
+    elif recibio_celda is not None:
+        _anotar(recibio_celda, visita)
 
 
 def _antefirma(celda: ET.Element, lineas: list[str]) -> None:

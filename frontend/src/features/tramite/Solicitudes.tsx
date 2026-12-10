@@ -1770,12 +1770,7 @@ function DictamenJuridico({ solicitud, marcas, onCambio }: { solicitud: Solicitu
 }
 
 function ComprobanteRecepcion({ solicitud, marcas, onCambio }: { solicitud: Solicitud; marcas: Record<number, MarcaDoc>; onCambio: (fila: Solicitud) => void }) {
-  const cuenta = leerCuenta();
-  const hoy = new Date().toISOString().slice(0, 10);
-  const [quien, setQuien] = useState(cuenta?.nombre || '');
-  const [fecha, setFecha] = useState(hoy);
   const [observaciones, setObservaciones] = useState('');
-  const [lugar, setLugar] = useState('');
   const [visita, setVisita] = useState('');
   const [correccion, setCorreccion] = useState('');
   const [limite, setLimite] = useState('');
@@ -1786,8 +1781,8 @@ function ComprobanteRecepcion({ solicitud, marcas, onCambio }: { solicitud: Soli
   async function guardar(evento: FormEvent) {
     evento.preventDefault();
     const fallo = validarMarcas(solicitud, marcas, 'recibir');
-    if (fallo) {
-      setError(fallo);
+    if (fallo || !visita) {
+      setError(fallo || 'Falta la fecha de la visita.');
       return;
     }
     setError('');
@@ -1796,10 +1791,7 @@ function ComprobanteRecepcion({ solicitud, marcas, onCambio }: { solicitud: Soli
       onCambio(await apiTramite<Solicitud>(`/solicitudes/${solicitud.id}/comprobante`, {
         method: 'POST',
         body: JSON.stringify({
-          quien_recibio: quien,
-          fecha_recepcion: fecha,
           observaciones,
-          lugar_visita: lugar,
           fecha_visita: visita,
           documentos: cuerpoMarcas(solicitud, marcas),
         }),
@@ -1868,12 +1860,6 @@ function ComprobanteRecepcion({ solicitud, marcas, onCambio }: { solicitud: Soli
         <h2>Comprobante</h2>
         <p className="nota">Al guardarlo queda el folio del programa y del año. Quien solicitó ya solo consulta. No abre el dictamen jurídico.</p>
         <div className="grupo" style={{ marginTop: 14 }}>
-          <label className="campo">Predio<input value={solicitud.nombre_predio || '—'} readOnly /></label>
-          <label className="campo">Municipio<input value={solicitud.municipio || '—'} readOnly /></label>
-          <label className="campo">Folio<input value={solicitud.folio_propuesto || '—'} readOnly /></label>
-          <label className="campo">Quien recibe<input value={quien} onChange={(evento) => setQuien(evento.target.value)} required /></label>
-          <label className="campo">Fecha<input type="date" value={fecha} onChange={(evento) => setFecha(evento.target.value)} required /></label>
-          <label className="campo">Lugar de la visita<input value={lugar} onChange={(evento) => setLugar(evento.target.value)} placeholder="Oficina de la delegación" required /></label>
           <label className="campo">Fecha de la visita<input type="date" value={visita} onChange={(evento) => setVisita(evento.target.value)} required /></label>
           <label className="campo">Observaciones<textarea value={observaciones} onChange={(evento) => setObservaciones(evento.target.value)} /></label>
         </div>
@@ -1906,10 +1892,12 @@ function etiquetaPapel(papel: string) {
 }
 
 function archivosVisibles(solicitud: Solicitud) {
-  if (leerCuenta()?.puesto === 'delegacion') {
-    return solicitud.archivos.filter((archivo) => archivo.clase !== 'acuse' && archivo.clase !== 'evidencia_visita');
-  }
-  return solicitud.archivos.filter((archivo) => archivo.clase !== 'evidencia_visita');
+  const solicitante = leerCuenta()?.clase === 'solicitante';
+  return solicitud.archivos.filter((archivo) => {
+    if (archivo.clase === 'evidencia_visita') return false;
+    if (!solicitante && (archivo.clase === 'acuse' || archivo.clase === 'acuse_recepcion')) return false;
+    return true;
+  });
 }
 
 function hayTacheEn(solicitud: Solicitud, marcas: Record<number, MarcaDoc>) {
