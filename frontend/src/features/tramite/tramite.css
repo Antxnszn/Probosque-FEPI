@@ -70,6 +70,9 @@
 .pb .estado.espera { background: #FEF3C7; color: #92400E; }
 .pb .estado.no { background: #FDE8E8; color: #DC2626; }
 .pb .estado.vacio { background: #eef1f4; color: #5c6778; }
+.pb .bolsa-barra { height: 14px; border-radius: 999px; background: #e4eee6; overflow: hidden; margin: 10px 0 0; }
+.pb .bolsa-barra > span { display: block; height: 100%; background: #0f6938; }
+.pb tr.sub td { font-weight: 800; background: #f3f8f2; }
 .pb .compromisos-bloque { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
 .pb .compromisos-titulo { margin: 0; font-size: 13px; font-weight: 700; color: #5c6778; }
 .pb .compromisos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }

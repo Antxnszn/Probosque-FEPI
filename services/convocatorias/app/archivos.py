@@ -1,3 +1,4 @@
+import json
 import shutil
 from pathlib import Path
 from uuid import uuid4
@@ -14,6 +15,37 @@ def carpeta(convocatoria_id: int) -> Path:
     destino = Path(settings.archivos_dir) / str(convocatoria_id)
     destino.mkdir(parents=True, exist_ok=True)
     return destino
+
+
+def guardar_bytes(convocatoria_id: int, contenido: bytes, prefijo: str, sufijo: str) -> str:
+    if sufijo not in PERMITIDOS:
+        raise HTTPException(status_code=422, detail="El archivo tiene que ser PDF, documento, hoja, imagen, KML o ZIP")
+    if not contenido or len(contenido) > TOPE:
+        raise HTTPException(status_code=422, detail="El archivo de la lista no es válido")
+    relativo = f"{prefijo}-{uuid4().hex}{sufijo}"
+    (carpeta(convocatoria_id) / relativo).write_bytes(contenido)
+    return relativo
+
+
+def ruta_listas(convocatoria_id: int) -> Path:
+    return Path(settings.archivos_dir) / str(convocatoria_id) / "listas.json"
+
+
+def leer_listas(convocatoria_id: int) -> dict:
+    ruta = ruta_listas(convocatoria_id)
+    if not ruta.is_file():
+        return {}
+    try:
+        datos = json.loads(ruta.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return datos if isinstance(datos, dict) else {}
+
+
+def guardar_listas(convocatoria_id: int, datos: dict) -> None:
+    ruta = ruta_listas(convocatoria_id)
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    ruta.write_text(json.dumps(datos, ensure_ascii=False), encoding="utf-8")
 
 
 def guardar(convocatoria_id: int, archivo: UploadFile, prefijo: str) -> str:

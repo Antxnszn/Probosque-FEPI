@@ -1,3 +1,4 @@
+import base64
 from datetime import date, datetime
 from pathlib import Path
 
@@ -9,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.actor import actor, exige
-from app.archivos import borrar_carpeta, guardar, ruta_absoluta
+from app.archivos import borrar_carpeta, guardar, guardar_bytes, guardar_listas, leer_listas, ruta_absoluta
 from app.db import sesion
 from app.modelos import PROGRAMAS, Anexo, Convocatoria, ConvocatoriaPrograma, DocumentoPedido
 
@@ -24,6 +25,15 @@ class ConvocatoriaEntrada(BaseModel):
     vigencia_fin: date
     programas: list[str] = []
     documentos: list[str] = []
+
+
+class ListasPublicadasEntrada(BaseModel):
+    programa: str
+    nombre_programa: str = ""
+    beneficiarios: list[dict] = []
+    espera: list[dict] = []
+    no_factibles: list[dict] = []
+    pdf_base64: str
 
 
 class ConvocatoriaCambio(BaseModel):
@@ -80,14 +90,26 @@ def serializar(fila: Convocatoria) -> dict:
             if anexo.tipo == "material"
         ],
         "resultado": _resultado(fila),
+        "listas": _listas(fila),
     }
 
 
 def _resultado(fila: Convocatoria) -> dict | None:
-    anexo = next((item for item in reversed(list(fila.anexos)) if item.tipo == "resultado" and item.origen == "comite"), None)
+    anexo = next((item for item in reversed(list(fila.anexos)) if item.tipo == "resultado" and item.origen == "comite" and not item.programa), None)
     if anexo is None:
         return None
     return {"id": anexo.id, "nombre": anexo.nombre}
+
+
+def _listas(fila: Convocatoria) -> list[dict]:
+    orden = ["CC", "PSA", "RHF", "PS", "MFS"]
+    guardadas = leer_listas(fila.id)
+    listas = []
+    for clave in orden:
+        item = guardadas.get(clave)
+        if isinstance(item, dict):
+            listas.append(item)
+    return listas
 
 
 def administra(quien: dict) -> bool:
@@ -370,7 +392,7 @@ def publicar_resultado(
         raise HTTPException(status_code=422, detail="La lista tiene que ser un PDF")
     previos = []
     for anexo in list(fila.anexos):
-        if anexo.tipo != "resultado" or anexo.origen != "comite":
+        if anexo.tipo != "resultado" or anexo.origen != "comite" or anexo.programa:
             continue
         try:
             previos.append(ruta_absoluta(fila.id, anexo.ruta))
@@ -379,6 +401,66 @@ def publicar_resultado(
         db.delete(anexo)
     db.flush()
     db.add(Anexo(convocatoria_id=fila.id, nombre="Resultados del comité", tipo="resultado", origen="comite", ruta=guardar(fila.id, archivo, "resultado")))
+    marcar(fila, quien)
+    db.commit()
+    for ruta in previos:
+        ruta.unlink(missing_ok=True)
+    return serializar(carga(db, fila.id))
+
+
+@router.post("/convocatorias/{convocatoria_id}/listas")
+def guardar_listas_publicadas(
+    convocatoria_id: int,
+    cuerpo: ListasPublicadasEntrada,
+    db: Session = Depends(sesion),
+    quien: dict = Depends(actor),
+):
+    exige(quien, {"comite"})
+    fila = carga(db, convocatoria_id)
+    if fila is None:
+        raise HTTPException(status_code=404, detail="La convocatoria no existe")
+    if fila.estado != "publicada":
+        raise HTTPException(status_code=409, detail="La convocatoria todavía no está publicada")
+    programa = cuerpo.programa.strip().upper()
+    if programa not in {item.programa for item in fila.programas}:
+        raise HTTPException(status_code=422, detail="Ese programa no está en la convocatoria")
+    try:
+        contenido = base64.b64decode(cuerpo.pdf_base64)
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail="La lista no trae un PDF") from exc
+    if not contenido.startswith(b"%PDF-"):
+        raise HTTPException(status_code=422, detail="La lista tiene que ser un PDF")
+    previos = []
+    for anexo in list(fila.anexos):
+        if anexo.tipo != "resultado" or anexo.origen != "comite" or anexo.programa != programa:
+            continue
+        try:
+            previos.append(ruta_absoluta(fila.id, anexo.ruta))
+        except HTTPException:
+            pass
+        db.delete(anexo)
+    db.flush()
+    nombre = cuerpo.nombre_programa.strip() or PROGRAMAS.get(programa, programa)
+    anexo = Anexo(
+        convocatoria_id=fila.id,
+        nombre=f"Listas de {nombre}",
+        tipo="resultado",
+        origen="comite",
+        programa=programa,
+        ruta=guardar_bytes(fila.id, contenido, "listas", ".pdf"),
+    )
+    db.add(anexo)
+    db.flush()
+    guardadas = leer_listas(fila.id)
+    guardadas[programa] = {
+        "programa": programa,
+        "nombre_programa": nombre,
+        "pdf_id": anexo.id,
+        "beneficiarios": cuerpo.beneficiarios,
+        "espera": cuerpo.espera,
+        "no_factibles": cuerpo.no_factibles,
+    }
+    guardar_listas(fila.id, guardadas)
     marcar(fila, quien)
     db.commit()
     for ruta in previos:

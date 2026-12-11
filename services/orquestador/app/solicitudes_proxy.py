@@ -163,6 +163,18 @@ async def evidencia_visita(solicitud_id: int, archivo: UploadFile = File(...), c
     return await pedir("POST", f"/interno/v1/solicitudes/{solicitud_id}/validacion-superficie/evidencia", cuenta, archivos=[(campo, carga)])
 
 
+@router.get("/listas/solicitudes")
+async def listar_listas(cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"area_tecnica", "comite"})
+    return await pedir("GET", "/interno/v1/listas/solicitudes", cuenta)
+
+
+@router.put("/listas/solicitudes/{solicitud_id}/superficie")
+async def asignar_superficie(solicitud_id: int, cuerpo: dict, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"area_tecnica", "comite"})
+    return await pedir("PUT", f"/interno/v1/listas/solicitudes/{solicitud_id}/superficie", cuenta, cuerpo)
+
+
 @router.get("/comite/solicitudes")
 async def bandeja_comite(cuenta: Cuenta = Depends(cuenta_actual)):
     exigir(cuenta, {"comite"})
@@ -193,6 +205,46 @@ async def resolver_comite(solicitud_id: int, resultado: str = Form(...), numero_
 async def lista_comite(convocatoria_id: int, cuenta: Cuenta = Depends(cuenta_actual)):
     exigir(cuenta, {"comite"})
     return await pedir("GET", f"/interno/v1/comite/convocatorias/{convocatoria_id}/lista", cuenta)
+
+
+@router.post("/comite/convocatorias/{convocatoria_id}/listas")
+async def publicar_listas_convocatoria(convocatoria_id: int, cuerpo: dict, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"comite"})
+    programa = str((cuerpo or {}).get("programa") or "").strip().upper()
+    try:
+        async with httpx.AsyncClient(timeout=60) as cliente:
+            consulta = await cliente.get(
+                f"{settings.convocatorias_url}/interno/v1/convocatorias/{convocatoria_id}",
+                headers=cabeceras(cuenta),
+            )
+    except httpx.HTTPError:
+        return JSONResponse(status_code=503, content={"detail": "Convocatorias no responde"})
+    if consulta.status_code != 200:
+        detalle = "La convocatoria no existe"
+        if "application/json" in consulta.headers.get("content-type", ""):
+            detalle = consulta.json().get("detail") or detalle
+        return JSONResponse(status_code=consulta.status_code, content={"detail": detalle})
+    fila = consulta.json()
+    if fila.get("estado") != "publicada":
+        return JSONResponse(status_code=409, content={"detail": "La convocatoria todavía no está publicada"})
+    claves = {item.get("clave") for item in fila.get("programas") or []}
+    if programa not in claves:
+        return JSONResponse(status_code=422, content={"detail": "Ese programa no está en la convocatoria"})
+    try:
+        async with httpx.AsyncClient(timeout=60) as cliente:
+            hecha = await cliente.post(
+                f"{settings.expediente_digital_url}/interno/v1/comite/convocatorias/{convocatoria_id}/publicar-listas",
+                headers=cabeceras(cuenta),
+                json=cuerpo,
+            )
+    except httpx.HTTPError:
+        return JSONResponse(status_code=503, content={"detail": "Expediente digital no responde"})
+    if hecha.status_code >= 300:
+        detalle = "No se pudo publicar la lista"
+        if "application/json" in hecha.headers.get("content-type", ""):
+            detalle = hecha.json().get("detail") or detalle
+        return JSONResponse(status_code=hecha.status_code, content={"detail": detalle})
+    return await reenviar("POST", f"/interno/v1/convocatorias/{convocatoria_id}/listas", cuenta, hecha.json())
 
 
 @router.post("/comite/convocatorias/{convocatoria_id}/publicar")

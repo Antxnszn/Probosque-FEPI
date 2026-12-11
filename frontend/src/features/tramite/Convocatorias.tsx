@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { abrirArchivo, apiTramite, leerCuenta } from './cliente';
 import { Cascaron, accion, campo, secundario } from './Cascaron';
@@ -14,6 +14,8 @@ const PROGRAMAS = [
 
 type Programa = { clave: string; nombre: string };
 type Anexo = { id: number; nombre: string; tipo: string; programa: string | null; nombre_programa: string | null };
+type RenglonPublicado = { folio: string; municipio: string; delegacion: string; modalidad: string; superficie: string | null; monto: string | null; motivo: string; lugar: number | null };
+type ListaPublicada = { programa: string; nombre_programa: string; pdf_id: number | null; beneficiarios: RenglonPublicado[]; espera: RenglonPublicado[]; no_factibles: RenglonPublicado[] };
 type Convocatoria = {
   id: number;
   titulo: string;
@@ -29,7 +31,108 @@ type Convocatoria = {
   documentos: string[];
   anexos: Anexo[];
   resultado?: { id: number; nombre: string } | null;
+  listas?: ListaPublicada[];
 };
+
+function monedaPublica(valor: string | null) {
+  if (valor == null || valor === '') return '—';
+  const numero = Number(valor);
+  if (Number.isNaN(numero)) return '—';
+  return numero.toLocaleString('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 });
+}
+
+function hectareasPublicas(valor: string | null) {
+  if (valor == null || valor === '') return '—';
+  const numero = Number(valor);
+  if (Number.isNaN(numero)) return '—';
+  return `${numero.toLocaleString('es-MX', { maximumFractionDigits: 2 })} ha`;
+}
+
+function ListasAnidadas({ fila, onError }: { fila: Convocatoria; onError: (texto: string) => void }) {
+  const listas = fila.listas || [];
+  if (listas.length === 0 && !fila.resultado) {
+    return <section className="consulta-bloque"><h2>Listas publicadas</h2><p className="nota">El comité todavía no publica las listas de esta convocatoria.</p></section>;
+  }
+  return (
+    <>
+      {listas.map((lista) => {
+        const grupos = new Map<string, RenglonPublicado[]>();
+        lista.beneficiarios.forEach((item) => {
+          const delegacion = item.delegacion || 'Sin delegación';
+          grupos.set(delegacion, [...(grupos.get(delegacion) || []), item]);
+        });
+        const totalHa = lista.beneficiarios.reduce((total, item) => total + (Number(item.superficie) || 0), 0);
+        const totalMonto = lista.beneficiarios.reduce((total, item) => total + (Number(item.monto) || 0), 0);
+        return (
+          <section key={lista.programa} className="consulta-bloque">
+            <h2>Listas de {lista.nombre_programa}</h2>
+            <h3>Personas beneficiarias</h3>
+            <div className="tabla" style={{ overflowX: 'auto' }}>
+              <table>
+                <thead><tr><th>Delegación</th><th>Folio</th><th>Municipio</th><th>Modalidad</th><th>Superficie asignada</th><th>Monto</th></tr></thead>
+                <tbody>
+                  {[...grupos.entries()].map(([delegacion, items]) => {
+                    const ha = items.reduce((total, item) => total + (Number(item.superficie) || 0), 0);
+                    const monto = items.reduce((total, item) => total + (Number(item.monto) || 0), 0);
+                    return (
+                      <Fragment key={delegacion}>
+                        {items.map((item, indice) => (
+                          <tr key={`${lista.programa}-${delegacion}-${indice}`}>
+                            <td>{delegacion}</td>
+                            <td>{item.folio}</td>
+                            <td>{item.municipio || '—'}</td>
+                            <td>{item.modalidad || 'N/A'}</td>
+                            <td>{hectareasPublicas(item.superficie)}</td>
+                            <td>{monedaPublica(item.monto)}</td>
+                          </tr>
+                        ))}
+                        <tr className="sub"><td>{delegacion}</td><td colSpan={3}>Subtotal</td><td>{hectareasPublicas(String(ha))}</td><td>{monedaPublica(String(monto))}</td></tr>
+                      </Fragment>
+                    );
+                  })}
+                  {lista.beneficiarios.length ? <tr className="sub"><td>Estado</td><td colSpan={3}>Total</td><td>{hectareasPublicas(String(totalHa))}</td><td>{monedaPublica(String(totalMonto))}</td></tr> : null}
+                </tbody>
+              </table>
+              {lista.beneficiarios.length === 0 ? <p className="nota">No hay personas beneficiarias en esta lista.</p> : null}
+            </div>
+            <h3>Lista de espera</h3>
+            <div className="tabla" style={{ overflowX: 'auto' }}>
+              <table>
+                <thead><tr><th>Lugar</th><th>Folio</th><th>Municipio</th><th>Monto</th><th>Por qué quedó aquí</th></tr></thead>
+                <tbody>
+                  {lista.espera.map((item) => (
+                    <tr key={`${lista.programa}-espera-${item.folio}`}><td>{item.lugar || '—'}</td><td>{item.folio}</td><td>{item.municipio || '—'}</td><td>{monedaPublica(item.monto)}</td><td>{item.motivo || '—'}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+              {lista.espera.length === 0 ? <p className="nota">No hay solicitudes en espera.</p> : null}
+            </div>
+            <h3>No factibles</h3>
+            <div className="tabla" style={{ overflowX: 'auto' }}>
+              <table>
+                <thead><tr><th>Folio</th><th>Municipio</th><th>Motivo</th></tr></thead>
+                <tbody>
+                  {lista.no_factibles.map((item) => (
+                    <tr key={`${lista.programa}-no-${item.folio}`}><td>{item.folio}</td><td>{item.municipio || '—'}</td><td>{item.motivo || '—'}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+              {lista.no_factibles.length === 0 ? <p className="nota">No hay solicitudes no factibles.</p> : null}
+            </div>
+            {lista.pdf_id ? <button type="button" className={accion} onClick={() => abrirArchivo(`/api/tramite/v1/convocatorias/${fila.id}/anexos/${lista.pdf_id}/archivo`).catch((causa) => onError(mensajeDe(causa)))}>Descargar PDF</button> : null}
+          </section>
+        );
+      })}
+      {fila.resultado ? (
+        <section className="consulta-bloque">
+          <h2>Resultados del comité</h2>
+          <p className="nota">Quien quedó con asignación de recursos firma el contrato en persona, en los diez días hábiles siguientes a la publicación de esta lista.</p>
+          <button type="button" className={accion} onClick={() => abrirArchivo(`/api/tramite/v1/convocatorias/${fila.id}/anexos/${fila.resultado?.id}/archivo`).catch((causa) => onError(mensajeDe(causa)))}>Descargar PDF</button>
+        </section>
+      ) : null}
+    </>
+  );
+}
 type AnexoNuevo = { nombre: string; tipo: 'material' | 'resultado'; programa: string; archivo: File | null };
 
 function faltantesDe(fila: Convocatoria) {
@@ -254,15 +357,7 @@ export function DetalleConvocatoria() {
               <button type="button" className={accion} onClick={() => abrirArchivo(`/api/tramite/v1/convocatorias/${fila.id}/reglas`).catch((causa) => setError(mensajeDe(causa)))}>Descargar documento</button>
             ) : <p className="nota">Esta convocatoria no tiene documento de reglas de negocio.</p>}
           </section>
-          <section className="consulta-bloque">
-            <h2>Resultados del comité</h2>
-            {fila.resultado ? (
-              <>
-                <p className="nota">Quien quedó con asignación de recursos firma el contrato en persona, en los diez días hábiles siguientes a la publicación de esta lista.</p>
-                <button type="button" className={accion} onClick={() => abrirArchivo(`/api/tramite/v1/convocatorias/${fila.id}/anexos/${fila.resultado?.id}/archivo`).catch((causa) => setError(mensajeDe(causa)))}>Descargar PDF</button>
-              </>
-            ) : <p className="nota">El comité todavía no envía la lista.</p>}
-          </section>
+          <ListasAnidadas fila={fila} onError={setError} />
           <section className="consulta-bloque">
             <h2>Anexos</h2>
             {anexos.length === 0 ? <p className="nota">Esta convocatoria no tiene anexos.</p> : anexos.map((anexo) => (

@@ -347,6 +347,18 @@ def serializar(fila: Solicitud, quien: dict | None = None) -> dict:
     }
 
 
+ESTADOS_LISTA = {"recibida", "dictaminada_juridico", "dictaminada_tecnico", "resuelta", "formalizada", "seguimiento", "cerrada", "archivada"}
+
+
+def exige_lista(quien: dict) -> None:
+    if quien.get("clase") != "personal" or quien.get("puesto") not in {"area_tecnica", "comite"}:
+        raise HTTPException(status_code=403, detail="Esta lista es del área técnica y del comité")
+
+
+class SuperficieAsignadaEntrada(BaseModel):
+    superficie: str | None = None
+
+
 def puede_ver(fila: Solicitud, quien: dict) -> bool:
     if quien["clase"] == "solicitante":
         return fila.cuenta_id == quien["id"]
@@ -778,6 +790,45 @@ def listar(db: Session = Depends(sesion), quien: dict = Depends(actor)):
         db.commit()
         visibles = [carga(db, fila.id) for fila in visibles]
     return [serializar(fila, quien) for fila in visibles if fila]
+
+
+@router.get("/listas/solicitudes")
+def listar_listas(db: Session = Depends(sesion), quien: dict = Depends(actor)):
+    exige_lista(quien)
+    filas = db.scalars(
+        select(Solicitud)
+        .options(selectinload(Solicitud.personas), selectinload(Solicitud.documentos), selectinload(Solicitud.refrendos), selectinload(Solicitud.resolucion), selectinload(Solicitud.contrato).selectinload(ContratoExpediente.compromisos), selectinload(Solicitud.entregas), selectinload(Solicitud.quejas))
+        .order_by(Solicitud.id.desc())
+    ).all()
+    return [serializar(fila, quien) for fila in filas if fila.estado in ESTADOS_LISTA]
+
+
+@router.put("/listas/solicitudes/{solicitud_id}/superficie")
+def asignar_superficie(solicitud_id: int, cuerpo: SuperficieAsignadaEntrada, db: Session = Depends(sesion), quien: dict = Depends(actor)):
+    exige_lista(quien)
+    fila = carga(db, solicitud_id)
+    if fila is None or fila.estado not in ESTADOS_LISTA:
+        raise HTTPException(status_code=404, detail="La solicitud no está en la lista del ejercicio")
+    registro = dict(fila.validacion_superficie or {})
+    actual = dict(registro.get("dictamen_superficie") or {})
+    texto = (cuerpo.superficie or "").strip()
+    if not texto:
+        actual["superficie_asignada"] = None
+    else:
+        numero = numero_superficie(texto.replace(",", "."))
+        if numero is None:
+            raise HTTPException(status_code=422, detail="La superficie asignada no es un número")
+        tope = numero_superficie(actual.get("superficie_factible"))
+        if tope is None and fila.superficie_ha is not None:
+            tope = numero_superficie(fila.superficie_ha)
+        if tope is not None and numero > tope:
+            raise HTTPException(status_code=422, detail="La superficie asignada no puede subir del dictamen")
+        actual["superficie_asignada"] = str(numero)
+    registro["dictamen_superficie"] = actual
+    fila.validacion_superficie = registro
+    marcar(fila, quien)
+    db.commit()
+    return serializar(carga(db, fila.id), quien)
 
 
 @router.post("/solicitudes/requisitos-documentales")
@@ -1264,8 +1315,13 @@ def _lineas_visita(fila: Solicitud, informe: dict, titulo: str, conclusion: str,
     ]
     if not datos:
         crudas.append((11, "Sin datos del terreno."))
-    nombres_terreno = {"maderable": "Plantación maderable", "navideno": "Plantación navideña", "reforestacion": "Reforestación"}
-    nombres_zona = {"templada": "zona templada", "semiarida": "zona semiárida", "tropical": "bosque tropical caducifolio"}
+    nombres_terreno = {
+        "maderable": "Plantación maderable", "navideno": "Plantación navideña", "reforestacion": "Reforestación",
+        "templado": "Bosque templado", "tropical": "Bosque tropical caducifolio", "semiarida": "Vegetación semiárida",
+        "preservacion_2023": "Preservación 2023", "preservacion_2024": "Preservación 2024", "preservacion_2025": "Preservación 2025",
+        "mantenimiento_2023": "Mantenimiento 2023", "mantenimiento_2024": "Mantenimiento 2024", "mantenimiento_2025": "Mantenimiento 2025",
+    }
+    nombres_zona = {"templada": "zona templada", "semiarida": "zona semiárida", "tropical": "bosque tropical caducifolio", "calida": "zona cálida"}
     for clave, valor in datos.items():
         if clave == "tramos" and isinstance(valor, list):
             for tramo in valor:
@@ -1277,10 +1333,13 @@ def _lineas_visita(fila: Solicitud, informe: dict, titulo: str, conclusion: str,
                 if tramo.get("edad") not in (None, ""):
                     medidas.append(f"edad {tramo['edad']} años")
                 if tramo.get("cobertura") not in (None, ""):
-                    medidas.append(f"cobertura de bosque natural {tramo['cobertura']} %")
+                    nombre_cobertura = "cobertura arbolada" if tramo.get("concepto") in {"templado", "tropical", "semiarida"} else "cobertura de bosque natural"
+                    medidas.append(f"{nombre_cobertura} {tramo['cobertura']} %")
+                if tramo.get("sobrevivencia") not in (None, ""):
+                    medidas.append(f"sobrevivencia {tramo['sobrevivencia']} %")
                 terreno = nombres_terreno.get(tramo.get("concepto"), tramo.get("concepto"))
-                zona = nombres_zona.get(tramo.get("zona"), tramo.get("zona"))
-                crudas.append((11, f"{terreno}, {zona}: {', '.join(medidas) or 'sin medidas'}"))
+                zona = nombres_zona.get(tramo.get("zona") or "")
+                crudas.append((11, f"{terreno}, {zona}: {', '.join(medidas) or 'sin medidas'}" if zona else f"{terreno}: {', '.join(medidas) or 'sin medidas'}"))
             continue
         texto = ", ".join(str(parte) for parte in valor) if isinstance(valor, list) else str(valor)
         crudas.append((11, f"{TITULOS_VISITA.get(clave, clave)}: {texto}"))

@@ -163,7 +163,7 @@ function Sesion({ cuenta }: { cuenta: CuentaTramite }) {
   if (cuenta.puesto === 'delegacion') return <InicioDelegacion />;
   if (cuenta.puesto === 'unidad_juridica') return <InicioJuridico />;
   if (cuenta.puesto === 'area_tecnica') return <InicioTecnico />;
-  if (cuenta.puesto === 'comite') return <><h1>Comité de Admisión y Seguimiento</h1><p className="subtitle">En esta pantalla se consultan los expedientes y se registran las resoluciones del comité.</p><div className="rejilla"><Link className="card" to="/tramite/comite"><h2>Bandeja</h2><p>Solicitudes con folio y su resolución.</p></Link><Link className="card" to="/tramite/comite/resultados"><h2>Resultados</h2><p>Las tres listas y el PDF de la convocatoria.</p></Link></div></>;
+  if (cuenta.puesto === 'comite') return <><h1>Comité de Admisión y Seguimiento</h1><p className="subtitle">En esta pantalla se consultan los expedientes y se registran las resoluciones del comité.</p><div className="rejilla"><Link className="card" to="/tramite/comite"><h2>Bandeja</h2><p>Solicitudes con folio y su resolución.</p></Link><Link className="card" to="/tramite/comite/sesion"><h2>Sesión</h2><p>El cálculo de cada programa y sus criterios de priorización.</p></Link><Link className="card" to="/tramite/comite/resultados"><h2>Publicación</h2><p>Las tres listas de cada programa, después del acta.</p></Link></div></>;
   if (cuenta.puesto === 'administracion_finanzas') return <><h1>Formalización</h1><p className="subtitle">En esta pantalla se guarda el contrato ya firmado y el aviso de una entrega ya realizada.</p><div className="rejilla"><Link className="card" to="/tramite/finanzas"><h2>Contratos</h2><p>La versión firmada y los compromisos en renglones.</p></Link><Link className="card" to="/tramite/finanzas/entregas"><h2>Entregas</h2><p>Fecha, concepto, monto y comprobante. El sistema no paga.</p></Link></div></>;
   if (cuenta.puesto === 'fiduciaria') return <><h1>FIPASAHEM</h1><p className="subtitle">En esta pantalla se guarda el aviso del cheque nominativo de una entrega ya realizada.</p><div className="rejilla"><Link className="card" to="/tramite/fiduciaria"><h2>Entregas</h2><p>Cheque nominativo. Sin enlace al fideicomiso ni a un banco.</p></Link></div></>;
   if (cuenta.puesto === 'seguimiento') return <><h1>Seguimiento</h1><p className="subtitle">En esta pantalla están los contratos ya formalizados. Cada expediente muestra los compromisos, la verificación, el informe y el cierre del apoyo.</p><div className="rejilla"><Link className="card" to="/tramite/seguimiento"><h2>Expedientes</h2><p>Los compromisos, la verificación, el informe y el cierre.</p></Link></div></>;
@@ -227,6 +227,7 @@ function InicioTecnico() {
       <p className="subtitle">En esta pantalla se entra a las solicitudes con dictamen jurídico para registrar el dictamen técnico.</p>
       <section className="rejilla">
         <Link className="card" to="/tramite/bandeja"><strong>Bandeja</strong><span>Consulta las solicitudes recibidas y en dictaminación.</span></Link>
+        <Link className="card" to="/tramite/listas"><strong>Listas</strong><span>Factibles y no factibles de los cinco programas, con los criterios de priorización.</span></Link>
       </section>
     </>
   );

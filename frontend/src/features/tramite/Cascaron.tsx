@@ -82,7 +82,8 @@ function menuDe(cuenta: CuentaTramite | null, ruta: string) {
   if (cuenta.puesto === 'comite') return [
     { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
     { id: 'bandeja', nombre: 'Bandeja', to: '/tramite/comite' },
-    { id: 'resultados', nombre: 'Resultados', to: '/tramite/comite/resultados' },
+    { id: 'sesion', nombre: 'Sesión', to: '/tramite/comite/sesion' },
+    { id: 'resultados', nombre: 'Publicación', to: '/tramite/comite/resultados' },
   ];
   if (cuenta.puesto === 'delegacion') {
     return [
@@ -91,7 +92,15 @@ function menuDe(cuenta: CuentaTramite | null, ruta: string) {
       { id: 'recepcion', nombre: 'Recepción', to: ruta.startsWith('/tramite/solicitudes/') ? ruta : '/tramite/recepcion' },
     ];
   }
-  if (cuenta.puesto === 'unidad_juridica' || cuenta.puesto === 'area_tecnica') {
+  if (cuenta.puesto === 'area_tecnica') {
+    return [
+      { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
+      { id: 'bandeja', nombre: 'Bandeja', to: '/tramite/bandeja' },
+      { id: 'listas', nombre: 'Listas', to: '/tramite/listas' },
+      ...(ruta.startsWith('/tramite/solicitudes/') ? [{ id: 'dictamen', nombre: 'Dictamen', to: ruta }] : []),
+    ];
+  }
+  if (cuenta.puesto === 'unidad_juridica') {
     return [
       { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
       { id: 'bandeja', nombre: 'Bandeja', to: '/tramite/bandeja' },
@@ -114,8 +123,18 @@ function activoDe(ruta: string, cuenta: CuentaTramite | null) {
     return ruta.startsWith('/tramite/archivo') ? 'expedientes' : 'inicio';
   }
   if (cuenta?.puesto === 'organo_control') return ruta.startsWith('/tramite/quejas') ? 'quejas' : 'inicio';
-  if (cuenta?.puesto === 'comite') return ruta.startsWith('/tramite/comite/resultados') ? 'resultados' : ruta.startsWith('/tramite/comite') ? 'bandeja' : 'inicio';
-  if (cuenta?.puesto === 'unidad_juridica' || cuenta?.puesto === 'area_tecnica') {
+  if (cuenta?.puesto === 'comite') {
+    if (ruta.startsWith('/tramite/comite/resultados')) return 'resultados';
+    if (ruta.startsWith('/tramite/comite/sesion')) return 'sesion';
+    return ruta.startsWith('/tramite/comite') ? 'bandeja' : 'inicio';
+  }
+  if (cuenta?.puesto === 'area_tecnica') {
+    if (ruta.startsWith('/tramite/listas')) return 'listas';
+    if (ruta.startsWith('/tramite/solicitudes')) return 'dictamen';
+    if (ruta.startsWith('/tramite/bandeja')) return 'bandeja';
+    return 'inicio';
+  }
+  if (cuenta?.puesto === 'unidad_juridica') {
     if (ruta.startsWith('/tramite/solicitudes')) return 'dictamen';
     if (ruta.startsWith('/tramite/bandeja')) return 'bandeja';
     return 'inicio';
