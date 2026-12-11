@@ -2,9 +2,9 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { PROGRAMAS, PUESTOS, abrirArchivo, apiTramite, leerCuenta, pesosDe } from './cliente';
 import { Cascaron } from './Cascaron';
-
 type Fila = {
   id: number;
+  fo_pb_501_preliminar?: { id: number; nombre: string } | null;
   programa: string;
   nombre_predio?: string;
   municipio: string;
@@ -21,7 +21,7 @@ type Fila = {
   fecha_visita?: string | null;
   correccion?: string;
   fecha_limite_subsanacion?: string | null;
-  revision_delegacion?: { archivo_id: number; correcto: boolean; nota: string; titulo?: string }[];
+  revision_delegacion?: { archivo_id: number; correcto?: boolean | null; nota?: string; titulo?: string }[];
   dictamen_juridico?: string;
   dictamen_tecnico?: string;
   revision_juridica?: { archivo_id: number; correcto: boolean; nota: string; titulo?: string }[];
@@ -43,7 +43,7 @@ function fechaDe(valor?: string | null) {
 }
 
 export function DetalleCorreccion({ correccion, revision, fecha }: { correccion?: string; revision?: Fila['revision_delegacion']; fecha?: string | null }) {
-  const documentos = (revision || []).filter((item) => !item.correcto);
+  const documentos = (revision || []).filter((item) => item.correcto === false);
   let general = (correccion || '').trim();
   for (const item of documentos) {
     general = general.split(`${item.titulo}: ${item.nota}`).join(' ');
@@ -394,7 +394,7 @@ export function AvisosSolicitante() {
               <p key={item.archivo_id}>{item.titulo || 'Apartado'}: {item.nota}</p>
             )) : null}
             {(fila.archivos || []).filter((archivo) => archivo.clase === 'fo_pb_505').map((archivo) => (
-              <button key={archivo.id} type="button" className="btn btn-outline" style={{ marginTop: 12 }} onClick={() => abrirArchivo(`/api/tramite/v1/solicitudes/${fila.id}/archivos/${archivo.id}`)}>FO-PB-505</button>
+              <button key={archivo.id} type="button" className="btn btn-outline" style={{ marginTop: 12 }} onClick={() => abrirArchivo(`/api/tramite/v1/solicitudes/${fila.id}/archivos/${archivo.id}`)}>Dictamen jurídico</button>
             ))}
           </article>
         ))}

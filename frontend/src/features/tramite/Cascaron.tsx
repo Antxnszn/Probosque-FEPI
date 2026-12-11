@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
-import { RUTA_PUBLICA, irAConvocatoriasPublicas, leerCuenta, tokenVencido, type CuentaTramite } from './cliente';
+import { PROGRAMAS, RUTA_PUBLICA, irAConvocatoriasPublicas, leerCuenta, tokenVencido, type CuentaTramite } from './cliente';
 import { marcasMenu } from './notificaciones';
 import './tramite.css';
 
@@ -82,7 +82,8 @@ function menuDe(cuenta: CuentaTramite | null, ruta: string) {
   if (cuenta.puesto === 'comite') return [
     { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
     { id: 'bandeja', nombre: 'Bandeja', to: '/tramite/comite' },
-    { id: 'resultados', nombre: 'Resultados', to: '/tramite/comite/resultados' },
+    { id: 'sesion', nombre: 'Sesión', to: '/tramite/comite/sesion' },
+    { id: 'resultados', nombre: 'Publicación', to: '/tramite/comite/resultados' },
   ];
   if (cuenta.puesto === 'delegacion') {
     return [
@@ -91,7 +92,15 @@ function menuDe(cuenta: CuentaTramite | null, ruta: string) {
       { id: 'recepcion', nombre: 'Recepción', to: ruta.startsWith('/tramite/solicitudes/') ? ruta : '/tramite/recepcion' },
     ];
   }
-  if (cuenta.puesto === 'unidad_juridica' || cuenta.puesto === 'area_tecnica') {
+  if (cuenta.puesto === 'area_tecnica') {
+    return [
+      { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
+      { id: 'bandeja', nombre: 'Bandeja', to: '/tramite/bandeja' },
+      { id: 'listas', nombre: 'Listas', to: '/tramite/listas' },
+      ...(ruta.startsWith('/tramite/solicitudes/') ? [{ id: 'dictamen', nombre: 'Dictamen', to: ruta }] : []),
+    ];
+  }
+  if (cuenta.puesto === 'unidad_juridica') {
     return [
       { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
       { id: 'bandeja', nombre: 'Bandeja', to: '/tramite/bandeja' },
@@ -114,8 +123,18 @@ function activoDe(ruta: string, cuenta: CuentaTramite | null) {
     return ruta.startsWith('/tramite/archivo') ? 'expedientes' : 'inicio';
   }
   if (cuenta?.puesto === 'organo_control') return ruta.startsWith('/tramite/quejas') ? 'quejas' : 'inicio';
-  if (cuenta?.puesto === 'comite') return ruta.startsWith('/tramite/comite/resultados') ? 'resultados' : ruta.startsWith('/tramite/comite') ? 'bandeja' : 'inicio';
-  if (cuenta?.puesto === 'unidad_juridica' || cuenta?.puesto === 'area_tecnica') {
+  if (cuenta?.puesto === 'comite') {
+    if (ruta.startsWith('/tramite/comite/resultados')) return 'resultados';
+    if (ruta.startsWith('/tramite/comite/sesion')) return 'sesion';
+    return ruta.startsWith('/tramite/comite') ? 'bandeja' : 'inicio';
+  }
+  if (cuenta?.puesto === 'area_tecnica') {
+    if (ruta.startsWith('/tramite/listas')) return 'listas';
+    if (ruta.startsWith('/tramite/solicitudes')) return 'dictamen';
+    if (ruta.startsWith('/tramite/bandeja')) return 'bandeja';
+    return 'inicio';
+  }
+  if (cuenta?.puesto === 'unidad_juridica') {
     if (ruta.startsWith('/tramite/solicitudes')) return 'dictamen';
     if (ruta.startsWith('/tramite/bandeja')) return 'bandeja';
     return 'inicio';
@@ -154,13 +173,14 @@ function rolDe(cuenta: CuentaTramite) {
   return 'Personal de PROBOSQUE';
 }
 
-function Chip({ cuenta }: { cuenta: CuentaTramite | null }) {
+function Chip({ cuenta, programa }: { cuenta: CuentaTramite | null; programa?: string }) {
   if (!cuenta) return <div className="document-chip">Trámite de apoyos 2026</div>;
   const rol = rolDe(cuenta);
   return (
-    <div className="document-chip" title={`${cuenta.nombre}. ${rol}`}>
+    <div className="document-chip" title={[cuenta.nombre, rol, programa].filter(Boolean).join('. ')}>
       <strong>{cuenta.nombre}</strong>
       <small>{rol}</small>
+      {programa ? <small>{programa}</small> : null}
     </div>
   );
 }
@@ -208,8 +228,9 @@ function usarPuntos(cuenta: CuentaTramite | null, ruta: string) {
   return puntos;
 }
 
-export function Cascaron({ children, publico = false }: { children: ReactNode; chip?: string; publico?: boolean }) {
+export function Cascaron({ children, publico = false, programa }: { children: ReactNode; chip?: string; publico?: boolean; programa?: string }) {
   const cuenta = leerCuenta();
+  const nombrePrograma = programa ? PROGRAMAS[programa] : undefined;
   const ruta = useLocation().pathname;
   const puntos = usarPuntos(publico ? null : cuenta, ruta);
 
@@ -218,7 +239,7 @@ export function Cascaron({ children, publico = false }: { children: ReactNode; c
       <div className="state-logo"><div className="crest" aria-hidden="true">✥</div><span>GOBIERNO DEL<br />ESTADO DE MÉXICO</span></div>
       <div className="topbar-divider" />
       <Link to={cuenta ? '/tramite' : RUTA_PUBLICA} className="probosque">PROB<span className="brand-o">◉</span>SQUE<small>Estado de México</small></Link>
-      <Chip cuenta={publico ? null : cuenta} />
+      <Chip cuenta={publico ? null : cuenta} programa={nombrePrograma} />
       <Bosque />
     </header>
   );
@@ -235,7 +256,7 @@ export function Cascaron({ children, publico = false }: { children: ReactNode; c
         <aside>
           <div className="sidebar-brand">
             <div className="sidebar-logo" aria-hidden="true">♣</div>
-            <div><strong>{cuenta.nombre}</strong><small>{rolDe(cuenta)}</small></div>
+            <div><strong>{cuenta.nombre}</strong><small>{rolDe(cuenta)}</small>{nombrePrograma ? <small className="sidebar-programa">{nombrePrograma}</small> : null}</div>
           </div>
           <nav>
             {menuDe(cuenta, ruta).map((item) => (

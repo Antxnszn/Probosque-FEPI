@@ -6,6 +6,9 @@ import unicodedata
 from app.modelos import DocumentoSolicitud, PersonaSolicitud, Solicitud
 
 TITULOS = {
+    "fo_pb_501_preliminar": "FO-PB-501 preliminar",
+    "fo_pb_501_llenado": "FO-PB-501",
+    "fo_pb_502_llenado": "FO-PB-502",
     "identificacion": "Identificación oficial",
     "curp": "CURP",
     "comprobante": "Comprobante de domicilio",
@@ -25,8 +28,9 @@ TITULOS = {
     "certificado_fsc": "Certificado FSC",
     "acuse": "Acuse de envío",
     "acuse_recepcion": "Acuse de recepción",
-    "fo_pb_505": "FO-PB-505",
+    "fo_pb_505": "Dictamen jurídico",
     "dictamen_tecnico": "Dictamen técnico",
+    "minuta_visita": "Minuta de visita técnica",
     "acuerdo_comite": "Acuerdo del Comité",
     "contrato": "Contrato firmado",
     "evidencia_compromiso": "Evidencia del compromiso",

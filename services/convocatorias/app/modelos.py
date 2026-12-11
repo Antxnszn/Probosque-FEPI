@@ -43,7 +43,10 @@ class Convocatoria(Base):
 
 class ConvocatoriaPrograma(Base):
     __tablename__ = "convocatoria_programa"
-    __table_args__ = (UniqueConstraint("convocatoria_id", "programa"),)
+    __table_args__ = (
+        UniqueConstraint("convocatoria_id", "programa"),
+        UniqueConstraint("programa", name="uq_programa_una_convocatoria"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     convocatoria_id: Mapped[int] = mapped_column(ForeignKey("convocatoria.id"), nullable=False)

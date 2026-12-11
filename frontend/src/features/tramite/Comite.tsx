@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
 import { Cascaron } from './Cascaron';
 import { abrirArchivo, apiTramite, leerCuenta, PROGRAMAS } from './cliente';
+import { PublicacionListas } from './ListasVista';
 import { Lectura, type Convocatoria, type Solicitud } from './Solicitudes';
 
 type Resultado = 'aprobada' | 'lista_espera' | 'no_aprobada';
@@ -41,59 +42,8 @@ export function BandejaComite() {
   return <Permitido><h1>Bandeja del Comité</h1><p className="subtitle">En esta pantalla se consultan los expedientes con folio y se registra la resolución del comité.</p>{error ? <p className="aviso">{error}</p> : cargando ? <p>Cargando solicitudes...</p> : <Tabla filas={filas} />}</Permitido>;
 }
 
-function porConvocatoria(filas: Expediente[]) {
-  const grupos = new Map<number, Expediente[]>();
-  for (const fila of filas) {
-    grupos.set(fila.convocatoria_id, [...(grupos.get(fila.convocatoria_id) || []), fila]);
-  }
-  return [...grupos.entries()];
-}
-
-function PublicarListas({ filas }: { filas: Expediente[] }) {
-  const [titulos, setTitulos] = useState<Record<number, string>>({});
-  const [error, setError] = useState('');
-  const [ocupado, setOcupado] = useState(0);
-  const grupos = porConvocatoria(filas);
-
-  useEffect(() => {
-    for (const [id] of grupos) {
-      apiTramite<Convocatoria>(`/convocatorias/${id}`).then((dato) => {
-        setTitulos((previo) => ({ ...previo, [id]: dato.titulo }));
-      }).catch(() => undefined);
-    }
-  }, [filas]);
-
-  async function publicar(id: number) {
-    setOcupado(id);
-    setError('');
-    try {
-      await apiTramite(`/comite/convocatorias/${id}/publicar`, { method: 'POST' });
-    } catch (causa) {
-      setError(mensaje(causa));
-    } finally {
-      setOcupado(0);
-    }
-  }
-
-  return (
-    <>
-      {grupos.map(([id]) => (
-        <section className="bloque" key={id}>
-          <h2>{titulos[id] || `Convocatoria ${id}`}</h2>
-          <div className="acciones" style={{ marginTop: 14 }}>
-            <button type="button" className="btn btn-outline" onClick={() => abrirArchivo(`/api/tramite/v1/comite/convocatorias/${id}/lista`).catch((causa) => setError(mensaje(causa)))}>Descargar PDF</button>
-            <button type="button" className="btn btn-primary" disabled={ocupado === id} onClick={() => publicar(id)}>{ocupado === id ? 'Enviando...' : 'Publicar en la convocatoria'}</button>
-          </div>
-        </section>
-      ))}
-      {error ? <p className="aviso">{error}</p> : null}
-    </>
-  );
-}
-
 export function ResultadosComite() {
-  const { filas, error, cargando } = usarBandeja();
-  return <Permitido><h1>Resultados del Comité</h1><p className="subtitle">En esta pantalla se leen las tres listas y el PDF que se envía a la convocatoria.</p>{error ? <p className="aviso">{error}</p> : cargando ? <p>Cargando resultados...</p> : <><PublicarListas filas={filas} />{(Object.keys(nombres) as Resultado[]).map(r => <section className="bloque" key={r}><h2>{nombres[r]}</h2><Tabla filas={filas.filter(f => f.resolucion?.resultado === r)} /></section>)}</>}</Permitido>;
+  return <Permitido><h1>Publicación del ejercicio</h1><p className="subtitle">En esta pantalla, con el acta firmada, las tres listas del programa quedan en su convocatoria publicada. Quien solicitó lee en Avisos si quedó como persona beneficiaria, en espera o sin aprobación.</p><PublicacionListas /></Permitido>;
 }
 
 export function ExpedienteComite() {

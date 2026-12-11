@@ -109,7 +109,7 @@ def registrar_cierre(solicitud_id: int, tipo: str = Form(...), db: Session = Dep
     db.expire(fila, ["documentos"])
     fila = fila_de(db, fila.id)
     uniformar_nombres(fila)
-    respuesta = {**serializar(fila), "nombre_solicitante": fila.nombre_solicitante}
+    respuesta = {**serializar(fila, quien), "nombre_solicitante": fila.nombre_solicitante}
     db.commit()
     return respuesta
 

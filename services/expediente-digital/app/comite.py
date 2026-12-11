@@ -1,7 +1,10 @@
+import base64
 from datetime import date
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -13,7 +16,8 @@ from app.db import sesion
 from app.geometria import carpeta_solicitud
 from app.modelos import DocumentoSolicitud, ResolucionComite, Solicitud
 from app.nombres import uniformar_nombres
-from app.solicitudes import carga, marcar, puede_ver, serializar
+from app.solicitudes import ESTADOS_LISTA, carga, marcar, puede_ver, serializar
+from app.superficie import numero_superficie
 
 router = APIRouter(prefix="/interno/v1/comite", tags=["comite"])
 RESULTADOS = {"aprobada", "lista_espera", "no_aprobada"}
@@ -44,6 +48,29 @@ def datos_resolucion(fila: ResolucionComite | None):
             "creado_en": fila.creado_en.isoformat()}
 
 
+class RenglonLista(BaseModel):
+    solicitud_id: int
+    corte: str
+    modalidad: str = ""
+    superficie: str | None = None
+    monto: str | None = None
+    motivo: str = ""
+    lugar: int | None = None
+
+
+class PublicarListasEntrada(BaseModel):
+    programa: str
+    renglones: list[RenglonLista] = []
+
+
+CORTES = {"beneficiario": "aprobada", "espera": "lista_espera", "no_factible": "no_aprobada"}
+AVISO = {
+    "aprobada": "incluye esta solicitud como persona beneficiaria",
+    "lista_espera": "deja esta solicitud en espera",
+    "no_aprobada": "no aprueba esta solicitud",
+}
+
+
 def acceso(quien: dict):
     exige(quien, {"comite"})
     if not quien["id"]:
@@ -55,7 +82,7 @@ def bandeja(db: Session = Depends(sesion), quien: dict = Depends(actor)):
     acceso(quien)
     filas = db.scalars(select(Solicitud).order_by(Solicitud.id.desc())).all()
     resoluciones = {r.solicitud_id: r for r in db.scalars(select(ResolucionComite)).all()}
-    return [{**serializar(f), "nombre_solicitante": f.nombre_solicitante,
+    return [{**serializar(f, quien), "nombre_solicitante": f.nombre_solicitante,
              "resolucion": datos_resolucion(resoluciones.get(f.id)),
              "resultados_permitidos": sorted(resultados_permitidos(f.dictamen_juridico, f.dictamen_tecnico))}
             for f in filas if puede_ver(f, quien)]
@@ -68,7 +95,7 @@ def detalle(solicitud_id: int, db: Session = Depends(sesion), quien: dict = Depe
     if fila is None or not puede_ver(fila, quien):
         raise HTTPException(status_code=404, detail="La solicitud no existe")
     resolucion = db.scalar(select(ResolucionComite).where(ResolucionComite.solicitud_id == solicitud_id))
-    return {**serializar(fila), "nombre_solicitante": fila.nombre_solicitante,
+    return {**serializar(fila, quien), "nombre_solicitante": fila.nombre_solicitante,
             "resolucion": datos_resolucion(resolucion),
             "resultados_permitidos": sorted(resultados_permitidos(fila.dictamen_juridico, fila.dictamen_tecnico))}
 
@@ -104,6 +131,188 @@ def lista_pdf(convocatoria_id: int, db: Session = Depends(sesion), quien: dict =
         lineas.append((12, ""))
     contenido = pdf_de_lineas(lineas)
     return Response(content=contenido, media_type="application/pdf", headers={"Content-Disposition": "inline; filename=resultados-comite.pdf"})
+
+
+def _texto_corto(texto: str, tope: int = 90) -> str:
+    limpio = " ".join((texto or "").split())
+    return (limpio[:tope] + "...") if len(limpio) > tope else limpio
+
+
+def _numero_lista(texto: str | None):
+    if texto is None or not str(texto).strip():
+        return None
+    return numero_superficie(str(texto).strip().replace(",", "."))
+
+
+def _renglon_publico(fila: Solicitud, renglon: RenglonLista) -> dict:
+    return {
+        "folio": fila.folio or "Sin folio",
+        "municipio": fila.municipio or "",
+        "delegacion": fila.delegacion or "Sin delegación",
+        "modalidad": _texto_corto(renglon.modalidad or "N/A", 120),
+        "superficie": None if _numero_lista(renglon.superficie) is None else str(_numero_lista(renglon.superficie)),
+        "monto": None if _numero_lista(renglon.monto) is None else str(_numero_lista(renglon.monto)),
+        "motivo": _texto_corto(renglon.motivo, 500),
+        "lugar": renglon.lugar,
+    }
+
+
+def _pdf_publicacion(convocatoria_id: int, programa: str, beneficiarios: list[dict], espera: list[dict], no_factibles: list[dict]) -> bytes:
+    nombre = NOMBRES_PROGRAMA.get(programa, programa)
+    lineas: list[tuple[int, str]] = [
+        (18, "PROBOSQUE"),
+        (14, "Listas publicadas"),
+        (12, f"Convocatoria {convocatoria_id}. Programa: {nombre}"),
+        (12, ""),
+        (13, "Personas beneficiarias"),
+    ]
+    if not beneficiarios:
+        lineas.append((11, "Sin solicitudes."))
+    for item in beneficiarios:
+        lineas.append((11, _texto_corto(f"{item['delegacion']}  {item['folio']}  {item['municipio']}  {item['modalidad']}")))
+        lineas.append((11, _texto_corto(f"Superficie {item['superficie'] or '—'} ha. Monto {item['monto'] or '—'}.")))
+    lineas.append((12, ""))
+    lineas.append((13, "Lista de espera"))
+    if not espera:
+        lineas.append((11, "Sin solicitudes."))
+    for item in espera:
+        lineas.append((11, _texto_corto(f"{item['lugar'] or '—'}  {item['folio']}  {item['municipio']}  {item['monto'] or '—'}")))
+        if item["motivo"]:
+            lineas.append((11, _texto_corto(item["motivo"])))
+    lineas.append((12, ""))
+    lineas.append((13, "No factibles"))
+    if not no_factibles:
+        lineas.append((11, "Sin solicitudes."))
+    for item in no_factibles:
+        lineas.append((11, _texto_corto(f"{item['folio']}  {item['municipio']}")))
+        if item["motivo"]:
+            lineas.append((11, _texto_corto(item["motivo"])))
+    return pdf_de_lineas(lineas)
+
+
+@router.post("/convocatorias/{convocatoria_id}/publicar-listas")
+def publicar_listas(
+    convocatoria_id: int,
+    cuerpo: PublicarListasEntrada,
+    db: Session = Depends(sesion),
+    quien: dict = Depends(actor),
+):
+    acceso(quien)
+    programa = cuerpo.programa.strip().upper()
+    if programa not in NOMBRES_PROGRAMA:
+        raise HTTPException(status_code=422, detail="El programa no es uno de los cinco")
+    vistos: set[int] = set()
+    for renglon in cuerpo.renglones:
+        if renglon.solicitud_id in vistos:
+            raise HTTPException(status_code=422, detail="La lista repite una solicitud")
+        vistos.add(renglon.solicitud_id)
+        if renglon.corte not in CORTES:
+            raise HTTPException(status_code=422, detail="El resultado de la lista no es válido")
+    filas = {
+        fila.id: fila
+        for fila in db.scalars(select(Solicitud).where(Solicitud.id.in_(vistos)).with_for_update()).all()
+    } if vistos else {}
+    if len(filas) != len(vistos):
+        raise HTTPException(status_code=404, detail="Una solicitud de la lista no existe")
+    resoluciones = {
+        item.solicitud_id: item
+        for item in db.scalars(select(ResolucionComite).where(ResolucionComite.solicitud_id.in_(vistos))).all()
+    } if vistos else {}
+    nombre = NOMBRES_PROGRAMA[programa]
+    preparados = []
+    for renglon in cuerpo.renglones:
+        fila = filas[renglon.solicitud_id]
+        if fila.convocatoria_id != convocatoria_id or (fila.programa or "").upper() != programa:
+            raise HTTPException(status_code=422, detail="Hay una solicitud que no es de esta convocatoria")
+        if fila.estado not in ESTADOS_LISTA:
+            raise HTTPException(status_code=422, detail="Hay una solicitud que todavía no entra a la lista")
+        resultado = CORTES[renglon.corte]
+        if resultado not in resultados_permitidos(fila.dictamen_juridico, fila.dictamen_tecnico):
+            raise HTTPException(status_code=409, detail="Los dictámenes no permiten publicar esa solicitud en ese lugar")
+        superficie = _numero_lista(renglon.superficie)
+        dictamen = (fila.validacion_superficie or {}).get("dictamen_superficie") or {}
+        tope = numero_superficie(dictamen.get("superficie_factible"))
+        if tope is None and fila.superficie_ha is not None:
+            tope = numero_superficie(fila.superficie_ha)
+        if superficie is not None and tope is not None and superficie > tope:
+            raise HTTPException(status_code=422, detail="La superficie publicada no puede subir del dictamen")
+        previa = resoluciones.get(fila.id)
+        if previa is not None and previa.resultado != resultado:
+            raise HTTPException(status_code=409, detail="Esta solicitud ya tiene una resolución distinta")
+        motivo_lista = _texto_corto(renglon.motivo, 500)
+        aviso = f"La lista publicada de {nombre} {AVISO[resultado]}."
+        if motivo_lista and resultado != "aprobada":
+            aviso = f"{aviso} {motivo_lista}"
+        preparados.append((fila, renglon, resultado, aviso, previa))
+    creados = []
+    try:
+        for fila, _renglon, resultado, aviso, previa in preparados:
+            if previa is not None:
+                continue
+            contenido = pdf_de_lineas([
+                (16, "PROBOSQUE"),
+                (13, "Resolución del comité"),
+                (12, f"Folio: {fila.folio or 'Sin folio'}"),
+                (12, f"Programa: {nombre}"),
+                (12, f"Convocatoria: {convocatoria_id}"),
+                (12, aviso),
+            ])
+            nombre_archivo = f"{uuid4().hex}.pdf"
+            ruta = carpeta_solicitud(fila.id) / nombre_archivo
+            ruta.write_bytes(contenido)
+            creados.append(ruta)
+            doc = DocumentoSolicitud(
+                solicitud_id=fila.id,
+                clase="acuerdo_comite",
+                nombre="Resolucion de la lista.pdf",
+                titulo="Acuerdo del Comité",
+                subido_por=quien["id"],
+                ruta=nombre_archivo,
+            )
+            db.add(doc)
+            db.flush()
+            db.add(ResolucionComite(
+                solicitud_id=fila.id,
+                documento_id=doc.id,
+                resultado=resultado,
+                sesion=f"Lista {programa}",
+                acuerdo="Lista publicada",
+                fecha_resolucion=date.today(),
+                motivo=aviso[:4000],
+                observaciones="",
+                usuario_id=quien["id"],
+            ))
+            if fila.estado in {"recibida", "dictaminada_juridico", "dictaminada_tecnico"}:
+                fila.estado = "resuelta"
+            marcar(fila, quien)
+        beneficiarios = [_renglon_publico(fila, renglon) for fila, renglon, resultado, _aviso, _previa in preparados if resultado == "aprobada"]
+        espera = [_renglon_publico(fila, renglon) for fila, renglon, resultado, _aviso, _previa in preparados if resultado == "lista_espera"]
+        no_factibles = [_renglon_publico(fila, renglon) for fila, renglon, resultado, _aviso, _previa in preparados if resultado == "no_aprobada"]
+        pdf = _pdf_publicacion(convocatoria_id, programa, beneficiarios, espera, no_factibles)
+        db.commit()
+    except HTTPException:
+        db.rollback()
+        for ruta in creados:
+            ruta.unlink(missing_ok=True)
+        raise
+    except IntegrityError as exc:
+        db.rollback()
+        for ruta in creados:
+            ruta.unlink(missing_ok=True)
+        raise HTTPException(status_code=409, detail="Una solicitud ya tiene resolución") from exc
+    except Exception:
+        db.rollback()
+        for ruta in creados:
+            ruta.unlink(missing_ok=True)
+        raise
+    return {
+        "programa": programa,
+        "nombre_programa": nombre,
+        "beneficiarios": beneficiarios,
+        "espera": espera,
+        "no_factibles": no_factibles,
+        "pdf_base64": base64.b64encode(pdf).decode("ascii"),
+    }
 
 
 @router.post("/solicitudes/{solicitud_id}/resolucion", status_code=201)
