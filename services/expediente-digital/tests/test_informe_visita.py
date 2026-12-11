@@ -126,6 +126,38 @@ def test_tramos_de_carbono(entorno):
     assert client.put(RUTA, headers=cabeceras(), json=cuerpo(version=1, datos={'tramos': [{'concepto': 'maderable', 'zona': 'templada'}, {'concepto': 'maderable', 'zona': 'templada'}]})).status_code == 422
 
 
+def test_tramos_de_los_otros_programas(entorno):
+    client, Session = entorno
+    casos = [
+        ('PSA', {'tramos': [{'concepto': 'templado', 'cobertura': '55'}, {'concepto': 'semiarida', 'cobertura': '40'}]}, None),
+        ('RHF', {'cobertura_copa': '38', 'tramos': [{'concepto': 'preservacion_2023', 'zona': 'templada', 'sobrevivencia': '70'}, {'concepto': 'preservacion_2025', 'zona': 'calida', 'sobrevivencia': '40'}]}, {'preservacion_2023': '1', 'preservacion_2025': '2'}),
+        ('PS', {'numero_poligonos': '2', 'tramos': [{'concepto': 'mantenimiento_2024', 'sobrevivencia': '50'}]}, {'mantenimiento_2024': '3'}),
+    ]
+    for programa, datos, tecnicos in casos:
+        with Session() as db:
+            fila = db.get(Solicitud, 1)
+            fila.programa = programa
+            fila.informe_visita = None
+            fila.datos_tecnicos = tecnicos or {}
+            db.commit()
+        r = client.put(RUTA, headers=cabeceras(), json=cuerpo(datos=datos))
+        assert r.status_code == 200, r.text
+        assert r.json()['informe']['datos'] == datos
+    with Session() as db:
+        fila = db.get(Solicitud, 1)
+        fila.programa = 'RHF'
+        fila.informe_visita = None
+        fila.datos_tecnicos = {}
+        db.commit()
+    assert client.put(RUTA, headers=cabeceras(), json=cuerpo(datos={'tramos': [{'concepto': 'preservacion_2024', 'sobrevivencia': '70'}]})).status_code == 422
+    with Session() as db:
+        fila = db.get(Solicitud, 1)
+        fila.programa = 'PSA'
+        fila.informe_visita = None
+        db.commit()
+    assert client.put(RUTA, headers=cabeceras(), json=cuerpo(datos={'tramos': [{'concepto': 'templado'}, {'concepto': 'templado'}]})).status_code == 422
+
+
 def test_fecha_futura_y_etapa_no_autorizada(entorno):
     client, Session = entorno
     assert client.put(RUTA, headers=cabeceras(), json=cuerpo(fecha_visita='2999-01-01')).status_code == 422

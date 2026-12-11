@@ -7,9 +7,9 @@ from fastapi import HTTPException
 
 CAMPOS = {
     'CC': {'zona_forestal', 'densidad', 'edad', 'cobertura_bosque', 'cobertura_natural', 'cobertura_comercial', 'incendio', 'compensacion_carbono', 'tramos'},
-    'PSA': {'zona_forestal', 'cobertura_forestal', 'cuenca_alta', 'cuenca_media', 'cuerpo_agua', 'tipo_cuerpo_agua', 'clase_agua', 'tala', 'plagas', 'incendio', 'cambio_suelo'},
-    'RHF': {'cobertura_copa', 'cambio_suelo', 'tipo_vegetacion', 'zona_climatica', 'sobrevivencia', 'poligonos'},
-    'PS': {'numero_poligonos', 'especies', 'sobrevivencia', 'area_natural', 'preparacion_terreno', 'pinus_patula', 'comercializacion', 'siniestro'},
+    'PSA': {'zona_forestal', 'cobertura_forestal', 'cuenca_alta', 'cuenca_media', 'cuerpo_agua', 'tipo_cuerpo_agua', 'clase_agua', 'tala', 'plagas', 'incendio', 'cambio_suelo', 'tramos'},
+    'RHF': {'cobertura_copa', 'cambio_suelo', 'tipo_vegetacion', 'zona_climatica', 'sobrevivencia', 'poligonos', 'tramos'},
+    'PS': {'numero_poligonos', 'especies', 'sobrevivencia', 'area_natural', 'preparacion_terreno', 'pinus_patula', 'comercializacion', 'siniestro', 'tramos'},
     'MFS': {'masa_arbolada', 'sobreposicion', 'compatibilidad_area'},
 }
 TITULOS = {
@@ -63,6 +63,41 @@ def _numero(valor, maximo=None, entero=False):
     return str(numero)
 
 
+def _hectareas(fila, clave):
+    return str((fila.datos_tecnicos or {}).get(clave, '')).strip() not in ('', '0', '0.0')
+
+
+def _tramos(programa, valor, fila):
+    esquemas = {
+        'CC': {'conceptos': {'maderable', 'navideno', 'reforestacion'}, 'zonas': {'templada', 'semiarida', 'tropical'}, 'zona': True, 'medidas': {'densidad': 100, 'edad': None, 'cobertura': 100}, 'claves': {'concepto', 'zona', 'densidad', 'edad', 'cobertura'}},
+        'PSA': {'conceptos': {'templado', 'tropical', 'semiarida'}, 'zonas': set(), 'zona': False, 'medidas': {'cobertura': 100}, 'claves': {'concepto', 'cobertura'}},
+        'RHF': {'conceptos': {'preservacion_2023', 'preservacion_2024', 'preservacion_2025'}, 'zonas': {'templada', 'calida'}, 'zona': False, 'medidas': {'sobrevivencia': 100}, 'claves': {'concepto', 'zona', 'sobrevivencia'}},
+        'PS': {'conceptos': {'mantenimiento_2023', 'mantenimiento_2024', 'mantenimiento_2025'}, 'zonas': set(), 'zona': False, 'medidas': {'sobrevivencia': 100}, 'claves': {'concepto', 'sobrevivencia'}},
+    }
+    esquema = esquemas.get(programa)
+    if esquema is None or not isinstance(valor, list) or len(valor) > 9:
+        raise HTTPException(422, 'La medición por tipo de terreno es inválida')
+    vistos = set()
+    limpio = []
+    for tramo in valor:
+        if not isinstance(tramo, dict) or set(tramo) - esquema['claves']:
+            raise HTTPException(422, 'La medición por tipo de terreno es inválida')
+        concepto, zona = tramo.get('concepto'), tramo.get('zona')
+        if concepto not in esquema['conceptos'] or (concepto, zona) in vistos or (esquema['zona'] and zona not in esquema['zonas']) or (zona not in (None, '') and zona not in esquema['zonas']):
+            raise HTTPException(422, 'La medición por tipo de terreno es inválida')
+        if programa in {'RHF', 'PS'} and not _hectareas(fila, concepto):
+            raise HTTPException(422, 'La sobrevivencia corresponde a preservación o mantenimiento')
+        vistos.add((concepto, zona))
+        item = {'concepto': concepto}
+        if zona not in (None, ''):
+            item['zona'] = zona
+        for medida, maximo in esquema['medidas'].items():
+            if tramo.get(medida) not in (None, ''):
+                item[medida] = _numero(tramo[medida], maximo)
+        limpio.append(item)
+    return limpio
+
+
 def validar(fila, cuerpo):
     datos = cuerpo.datos
     if fila.programa not in CAMPOS or set(datos) - CAMPOS[fila.programa]:
@@ -86,26 +121,7 @@ def validar(fila, cuerpo):
             if valor not in {'si', 'no', 'no_aplica', 'sin_determinar'}:
                 raise HTTPException(422, 'Selecciona una opción válida')
         elif clave == 'tramos':
-            if not isinstance(valor, list) or len(valor) > 9:
-                raise HTTPException(422, 'La medición por tipo de terreno es inválida')
-            vistos = set()
-            limpio = []
-            for tramo in valor:
-                if not isinstance(tramo, dict) or set(tramo) - {'concepto', 'zona', 'densidad', 'edad', 'cobertura'}:
-                    raise HTTPException(422, 'La medición por tipo de terreno es inválida')
-                concepto, zona = tramo.get('concepto'), tramo.get('zona')
-                if concepto not in {'maderable', 'navideno', 'reforestacion'} or zona not in {'templada', 'semiarida', 'tropical'} or (concepto, zona) in vistos:
-                    raise HTTPException(422, 'La medición por tipo de terreno es inválida')
-                vistos.add((concepto, zona))
-                item = {'concepto': concepto, 'zona': zona}
-                if tramo.get('densidad') not in (None, ''):
-                    item['densidad'] = _numero(tramo['densidad'], 100)
-                if tramo.get('edad') not in (None, ''):
-                    item['edad'] = _numero(tramo['edad'])
-                if tramo.get('cobertura') not in (None, ''):
-                    item['cobertura'] = _numero(tramo['cobertura'], 100)
-                limpio.append(item)
-            valor = limpio
+            valor = _tramos(fila.programa, valor, fila)
         elif clave == 'poligonos':
             if not isinstance(valor, list) or len(valor) > 500:
                 raise HTTPException(422, 'Lista de polígonos inválida')

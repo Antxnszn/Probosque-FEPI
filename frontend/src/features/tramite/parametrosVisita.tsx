@@ -53,7 +53,7 @@ function siNo(valor: string | undefined) {
   return '';
 }
 
-type Tramo = { concepto?: string; zona?: string; densidad?: string; edad?: string; cobertura?: string };
+type Tramo = { concepto?: string; zona?: string; densidad?: string; edad?: string; cobertura?: string; sobrevivencia?: string };
 
 const CONCEPTOS_CARBONO = [
   { clave: 'maderable', nombre: 'Plantación maderable', campo: 'maderable' },
@@ -65,6 +65,13 @@ const ZONAS_CARBONO = [
   { valor: 'semiarida', nombre: 'Semiárida', texto: 'zona semiárida' },
   { valor: 'tropical', nombre: 'Bosque tropical caducifolio', texto: 'bosque tropical caducifolio' },
 ];
+const FORMACIONES = [
+  { valor: 'templado', nombre: 'Bosque templado', texto: 'bosque templado', minimo: 50 },
+  { valor: 'tropical', nombre: 'Bosque tropical caducifolio', texto: 'bosque tropical caducifolio', minimo: 40 },
+  { valor: 'semiarida', nombre: 'Vegetación semiárida', texto: 'vegetación semiárida', minimo: 40 },
+];
+const ZONAS_CLIMA = [{ valor: 'templada', nombre: 'Templada' }, { valor: 'calida', nombre: 'Cálida' }];
+const ANIOS = ['2023', '2024', '2025'];
 
 function conceptosDeclarados(datos: Record<string, string>) {
   return CONCEPTOS_CARBONO.filter((concepto) => (declarado(datos, concepto.campo) || 0) > 0);
@@ -75,6 +82,33 @@ function zonasDelConcepto(medicion: Record<string, string>, concepto: string) {
   if (clave in medicion) return medicion[clave].split(',').map((zona) => zona.trim()).filter((zona) => ZONAS_CARBONO.some((item) => item.valor === zona));
   const legado = medicion.zona_forestal;
   return ZONAS_CARBONO.some((zona) => zona.valor === legado) ? [legado] : [];
+}
+
+function aniosDeclarados(datos: Record<string, string>, prefijo: 'preservacion' | 'mantenimiento') {
+  return ANIOS.filter((anio) => (declarado(datos, `${prefijo}_${anio}`) || 0) > 0);
+}
+
+function formacionesDe(medicion: Record<string, string>) {
+  if ('psa_formaciones' in medicion) return medicion.psa_formaciones.split(',').map((valor) => valor.trim()).filter((valor) => FORMACIONES.some((item) => item.valor === valor));
+  return FORMACIONES.some((item) => item.valor === medicion.zona_forestal) ? [medicion.zona_forestal] : [];
+}
+
+function coberturaFormacion(medicion: Record<string, string>, formacion: string) {
+  const clave = `psa_${formacion}_cobertura`;
+  if (clave in medicion) return medicion[clave] || '';
+  return medicion.zona_forestal === formacion ? medicion.cobertura_forestal || '' : '';
+}
+
+function zonaPreservacion(medicion: Record<string, string>, anio: string) {
+  const clave = `rhf_${anio}_zona`;
+  if (clave in medicion) return medicion[clave] || '';
+  return medicion.zona_climatica || '';
+}
+
+function sobrevivenciaAnio(medicion: Record<string, string>, prefijo: 'rhf' | 'ps', anio: string) {
+  const clave = `${prefijo}_${anio}_sobrevivencia`;
+  if (clave in medicion) return medicion[clave] || '';
+  return medicion.sobrevivencia || '';
 }
 
 function medidaTramo(medicion: Record<string, string>, concepto: string, zona: string, campo: 'densidad' | 'edad' | 'cobertura') {
@@ -91,17 +125,35 @@ export function medicionInicial(datos: Record<string, string | string[] | Tramo[
   Object.entries(datos || {}).forEach(([clave, valor]) => {
     if (clave === 'tramos' && Array.isArray(valor)) {
       const porConcepto: Record<string, string[]> = {};
+      const formaciones: string[] = [];
       valor.forEach((parte) => {
         if (!parte || typeof parte !== 'object' || Array.isArray(parte)) return;
         const tramo = parte as Tramo;
         const concepto = tramo.concepto || '';
         const zona = tramo.zona || '';
+        if (FORMACIONES.some((item) => item.valor === concepto)) {
+          formaciones.push(concepto);
+          if (tramo.cobertura != null && String(tramo.cobertura).trim()) plano[`psa_${concepto}_cobertura`] = String(tramo.cobertura);
+          return;
+        }
+        const preservacion = concepto.match(/^preservacion_(2023|2024|2025)$/);
+        if (preservacion) {
+          if (ZONAS_CLIMA.some((item) => item.valor === zona)) plano[`rhf_${preservacion[1]}_zona`] = zona;
+          if (tramo.sobrevivencia != null && String(tramo.sobrevivencia).trim()) plano[`rhf_${preservacion[1]}_sobrevivencia`] = String(tramo.sobrevivencia);
+          return;
+        }
+        const mantenimiento = concepto.match(/^mantenimiento_(2023|2024|2025)$/);
+        if (mantenimiento) {
+          if (tramo.sobrevivencia != null && String(tramo.sobrevivencia).trim()) plano[`ps_${mantenimiento[1]}_sobrevivencia`] = String(tramo.sobrevivencia);
+          return;
+        }
         if (!CONCEPTOS_CARBONO.some((item) => item.clave === concepto) || !ZONAS_CARBONO.some((item) => item.valor === zona)) return;
         porConcepto[concepto] = [...(porConcepto[concepto] || []), zona];
         (['densidad', 'edad', 'cobertura'] as const).forEach((campo) => {
           if (tramo[campo] != null && String(tramo[campo]).trim()) plano[`tramo_${concepto}_${zona}_${campo}`] = String(tramo[campo]);
         });
       });
+      if (formaciones.length) plano.psa_formaciones = formaciones.join(',');
       Object.entries(porConcepto).forEach(([concepto, zonas]) => { plano[`tramo_${concepto}_zonas`] = zonas.join(','); });
       return;
     }
@@ -117,9 +169,9 @@ export function medicionInicial(datos: Record<string, string | string[] | Tramo[
 export function datosInforme(programa: string, medicion: Record<string, string>, tecnicos: Record<string, string>): Record<string, string | string[] | Tramo[]> {
   const claves: Record<string, string[]> = {
     CC: ['incendio', 'compensacion_carbono'],
-    PSA: ['zona_forestal', 'cobertura_forestal', 'cuenca_alta', 'cuenca_media', 'tala', 'plagas', 'incendio', 'cambio_suelo', 'clase_agua'],
-    RHF: ['cobertura_copa', 'cambio_suelo', 'tipo_vegetacion', 'zona_climatica', 'sobrevivencia'],
-    PS: ['numero_poligonos', 'preparacion_terreno', 'area_natural', 'pinus_patula', 'sobrevivencia', 'comercializacion', 'siniestro', 'especies'],
+    PSA: ['cuenca_alta', 'cuenca_media', 'tala', 'plagas', 'incendio', 'cambio_suelo', 'clase_agua'],
+    RHF: ['cobertura_copa', 'cambio_suelo', 'tipo_vegetacion'],
+    PS: ['numero_poligonos', 'preparacion_terreno', 'area_natural', 'pinus_patula', 'comercializacion', 'siniestro', 'especies'],
   };
   const salida: Record<string, string | string[] | Tramo[]> = {};
   (claves[programa] || []).forEach((clave) => {
@@ -137,6 +189,35 @@ export function datosInforme(programa: string, medicion: Record<string, string>,
         });
         tramos.push(tramo);
       });
+    });
+    if (tramos.length) salida.tramos = tramos;
+  }
+  if (programa === 'PSA') {
+    const tramos: Tramo[] = formacionesDe(medicion).map((formacion) => {
+      const tramo: Tramo = { concepto: formacion };
+      const cobertura = coberturaFormacion(medicion, formacion).trim();
+      if (cobertura) tramo.cobertura = cobertura;
+      return tramo;
+    });
+    if (tramos.length) salida.tramos = tramos;
+  }
+  if (programa === 'RHF') {
+    const tramos: Tramo[] = aniosDeclarados(tecnicos, 'preservacion').map((anio) => {
+      const tramo: Tramo = { concepto: `preservacion_${anio}` };
+      const zona = zonaPreservacion(medicion, anio);
+      const sobrevivencia = sobrevivenciaAnio(medicion, 'rhf', anio).trim();
+      if (zona) tramo.zona = zona;
+      if (sobrevivencia) tramo.sobrevivencia = sobrevivencia;
+      return tramo;
+    });
+    if (tramos.length) salida.tramos = tramos;
+  }
+  if (programa === 'PS') {
+    const tramos: Tramo[] = aniosDeclarados(tecnicos, 'mantenimiento').map((anio) => {
+      const tramo: Tramo = { concepto: `mantenimiento_${anio}` };
+      const sobrevivencia = sobrevivenciaAnio(medicion, 'ps', anio).trim();
+      if (sobrevivencia) tramo.sobrevivencia = sobrevivencia;
+      return tramo;
     });
     if (tramos.length) salida.tramos = tramos;
   }
@@ -186,18 +267,20 @@ function evaluarCarbono(ctx: ContextoParametros): FilaParametro[] {
 }
 
 function evaluarPsa(ctx: ContextoParametros): FilaParametro[] {
-  const zona = ctx.medicion.zona_forestal;
-  const cobertura = numero(ctx.medicion.cobertura_forestal);
-  const minimo = zona === 'templado' ? 50 : zona === 'tropical' || zona === 'semiarida' ? 40 : null;
-  const zonaTexto = zona === 'templado' ? 'bosque templado' : zona === 'tropical' ? 'bosque tropical caducifolio' : zona === 'semiarida' ? 'vegetación semiárida' : 'la formación medida';
-  const umbralCobertura = minimo == null ? 'De 50 a 100 % en bosque templado. En tropical o semiárida, de 40 a 100 %' : `De ${minimo} a 100 % en ${zonaTexto}`;
+  const formaciones = formacionesDe(ctx.medicion);
   const alta = numero(ctx.medicion.cuenca_alta);
   const media = numero(ctx.medicion.cuenca_media);
   const prioridad = alta != null && alta > 50 ? 1 : media != null && media > 50 ? 2 : null;
   const superficie = declarado(ctx.datosTecnicos, 'superficie_estatal');
   const maximo = prioridad === 2 ? 300 : ctx.certificado ? 450 : 400;
   const filas: FilaParametro[] = [];
-  filas.push(cobertura == null || minimo == null ? pendiente('Cobertura arbolada', umbralCobertura) : fila('Cobertura arbolada', `${cobertura} %`, umbralCobertura, cobertura >= minimo && cobertura <= 100 ? 'cumple' : 'no_cumple'));
+  if (!formaciones.length) filas.push(pendiente('Formación forestal', 'De 50 a 100 % en bosque templado. En tropical o semiárida, de 40 a 100 %'));
+  formaciones.forEach((formacion) => {
+    const info = FORMACIONES.find((item) => item.valor === formacion);
+    const cobertura = numero(coberturaFormacion(ctx.medicion, formacion));
+    const umbral = info ? `De ${info.minimo} a 100 % en ${info.texto}` : 'De 50 a 100 % en bosque templado. En tropical o semiárida, de 40 a 100 %';
+    filas.push(cobertura == null || !info ? pendiente(`Cobertura en ${info?.texto || formacion}`, umbral) : fila(`Cobertura en ${info.texto}`, `${cobertura} %`, umbral, cobertura >= info.minimo && cobertura <= 100 ? 'cumple' : 'no_cumple'));
+  });
   const umbralSuperficie = `Mínimo 20 ha. Máximo ${maximo} ha${prioridad === 2 ? ' en cuenca media o baja' : ctx.certificado ? ' en cuenca alta con certificado' : ' en cuenca alta'}`;
   filas.push(superficie == null ? pendiente('Superficie', umbralSuperficie) : fila('Superficie', `${superficie} ha`, umbralSuperficie, superficie >= 20 && superficie <= maximo ? 'cumple' : 'no_cumple'));
   filas.push(alta == null || media == null ? pendiente('Cuenca', 'Si una parte supera 50 %, esa prioridad domina') : fila('Cuenca', `${alta} % alta y ${media} % media o baja`, 'Si una parte supera 50 %, esa prioridad domina', prioridad ? 'prioridad' : 'registra', prioridad ? `Prioridad ${prioridad}` : 'Sin parte dominante'));
@@ -237,15 +320,15 @@ function evaluarRestauracion(ctx: ContextoParametros): FilaParametro[] {
     const vegetacion = (ctx.medicion.tipo_vegetacion || '').trim();
     filas.push(!vegetacion ? pendiente('Tipo de vegetación', 'En modalidad dos y Bosques de agua define la planta del diagnóstico') : fila('Tipo de vegetación', vegetacion, 'En modalidad dos y Bosques de agua define la planta del diagnóstico', 'registra'));
   }
-  const anios = ['preservacion_2023', 'preservacion_2024', 'preservacion_2025'].filter((clave) => (declarado(ctx.datosTecnicos, clave) || 0) > 0);
-  if (anios.length) {
-    const sobrevivencia = numero(ctx.medicion.sobrevivencia);
-    const zona = ctx.medicion.zona_climatica;
+  aniosDeclarados(ctx.datosTecnicos, 'preservacion').forEach((anio) => {
+    const hectareas = declarado(ctx.datosTecnicos, `preservacion_${anio}`);
+    const zona = zonaPreservacion(ctx.medicion, anio);
+    const sobrevivencia = numero(sobrevivenciaAnio(ctx.medicion, 'rhf', anio));
     const minimo = zona === 'templada' ? 70 : zona === 'calida' ? 40 : null;
-    const umbral = 'Mínimo 70 % en zona templada y 40 % en zona cálida';
-    const medido = sobrevivencia == null ? 'Sin registrar' : `${sobrevivencia} %${zona === 'templada' ? ' en zona templada' : zona === 'calida' ? ' en zona cálida' : ''}`;
-    filas.push(sobrevivencia == null || minimo == null ? pendiente(`Sobrevivencia, preservación ${anios.map((clave) => clave.slice(-4)).join(', ')}`, umbral) : fila(`Sobrevivencia, preservación ${anios.map((clave) => clave.slice(-4)).join(', ')}`, medido, umbral, sobrevivencia >= minimo ? 'cumple' : 'no_cumple'));
-  }
+    const umbral = minimo == null ? 'Mínimo 70 % en zona templada y 40 % en zona cálida' : `Mínimo ${minimo} % en zona ${zona === 'templada' ? 'templada' : 'cálida'}`;
+    const titulo = `Sobrevivencia de la preservación ${anio} (${hectareas} ha)`;
+    filas.push(sobrevivencia == null || minimo == null ? pendiente(titulo, umbral) : fila(titulo, `${sobrevivencia} %`, umbral, sobrevivencia >= minimo ? 'cumple' : 'no_cumple'));
+  });
   const modalidadUno = declarado(ctx.datosTecnicos, 'modalidad_uno') || 0;
   filas.push(fila('Modalidad uno', modalidadUno > 0 ? `${modalidadUno} ha` : '0 ha', 'La visita valida el PTRFI solo cuando se solicita. No hay lista publicada de obras de suelo', modalidadUno > 0 ? 'registra' : 'no_aplica', modalidadUno > 0 ? 'Se valida el PTRFI' : 'No aplica'));
   return filas;
@@ -274,8 +357,12 @@ function evaluarPlantaciones(ctx: ContextoParametros): FilaParametro[] {
   }
   if (conceptoII > 0) {
     filas.push(fila('Superficie del concepto II', `${conceptoII} ha`, 'De 0.5 a 150 ha', conceptoII >= 0.5 && conceptoII <= 150 ? 'cumple' : 'no_cumple'));
-    const sobrevivencia = numero(ctx.medicion.sobrevivencia);
-    filas.push(sobrevivencia == null ? pendiente('Sobrevivencia del mantenimiento', 'Mínimo 50 %') : fila('Sobrevivencia del mantenimiento', `${sobrevivencia} %`, 'Mínimo 50 %', sobrevivencia >= 50 ? 'cumple' : 'no_cumple'));
+    aniosDeclarados(ctx.datosTecnicos, 'mantenimiento').forEach((anio) => {
+      const hectareas = declarado(ctx.datosTecnicos, `mantenimiento_${anio}`);
+      const sobrevivencia = numero(sobrevivenciaAnio(ctx.medicion, 'ps', anio));
+      const titulo = `Sobrevivencia del mantenimiento ${anio} (${hectareas} ha)`;
+      filas.push(sobrevivencia == null ? pendiente(titulo, 'Mínimo 50 %') : fila(titulo, `${sobrevivencia} %`, 'Mínimo 50 %', sobrevivencia >= 50 ? 'cumple' : 'no_cumple'));
+    });
   }
   if (navidad > 0) {
     filas.push(fila('Superficie navideña', `${navidad} ha`, 'Mínimo 0.5 ha. Este concepto no paga recurso económico', navidad >= 0.5 ? 'cumple' : 'no_cumple'));
@@ -319,7 +406,7 @@ const NOTAS: Record<string, string> = {
   CC: 'Los umbrales salen de la convocatoria de Capturando Carbono. La delegación no escribe el 60 %, el 50 %, el 30 %, el 20 % ni los 4 años. Si un parámetro no cumple, esa parte queda fuera de la superficie factible.',
   PSA: 'ANP, índice INECC, APCRMA, acuífero, certificado, vulnerabilidad, apoyos del año anterior y otro pago por servicios ambientales se califican en gabinete. No se capturan en esta visita.',
   RHF: 'La modalidad uno solo valida el proyecto técnico cuando se solicita. Las reglas no publican una lista de obras de suelo.',
-  PS: 'Cada concepto se evalúa con las hectáreas que ya trae la solicitud. La especie navideña preferente no está prohibida.',
+  PS: 'Cada año de mantenimiento tiene su sobrevivencia. La especie navideña preferente no está prohibida.',
   MFS: 'Los rangos de puntaje, la primera cosecha, la zona de alto potencial, la comunidad indígena y la sanción de PROFEPA se califican en gabinete con el expediente. No forman un recorrido de campo.',
 };
 
@@ -417,8 +504,6 @@ export function MedicionCampos({ programa, medicion, datosTecnicos, onChange }: 
   function poner(clave: string, valor: string) {
     onChange({ ...medicion, [clave]: valor });
   }
-  const preservacion = alguno(datosTecnicos, ['preservacion_2023', 'preservacion_2024', 'preservacion_2025']);
-  const mantenimiento = alguno(datosTecnicos, ['mantenimiento_2023', 'mantenimiento_2024', 'mantenimiento_2025']);
   const navidad = (declarado(datosTecnicos, 'superficie_navidad') || 0) > 0;
   const conceptoI = (declarado(datosTecnicos, 'comercial') || 0) > 0 || suma(datosTecnicos, ['maderable', 'navideno', 'agave', 'celulosico', 'dendroenergeticos', 'follaje', 'biocombustible', 'agroforestal', 'otros']) > 0;
   const poligonos = Object.keys(medicion).filter((clave) => /^poligono_\d+$/.test(clave)).sort((a, b) => Number(a.split('_')[1]) - Number(b.split('_')[1]));
@@ -458,8 +543,29 @@ export function MedicionCampos({ programa, medicion, datosTecnicos, onChange }: 
         <Lista etiqueta="Otro pago por captura de carbono" valor={medicion.compensacion_carbono || ''} opciones={SI_NO} onChange={(valor) => poner('compensacion_carbono', valor)} />
       </> : null}
       {programa === 'PSA' ? <>
-        <Lista etiqueta="Formación forestal" valor={medicion.zona_forestal || ''} opciones={[{ valor: 'templado', nombre: 'Bosque templado' }, { valor: 'tropical', nombre: 'Bosque tropical caducifolio' }, { valor: 'semiarida', nombre: 'Vegetación de zona semiárida' }]} onChange={(valor) => poner('zona_forestal', valor)} />
-        <Numero etiqueta="Cobertura arbolada (%)" valor={medicion.cobertura_forestal || ''} onChange={(valor) => poner('cobertura_forestal', valor)} />
+        <section className="tramo">
+          <h3>Formación forestal</h3>
+          <div className="tramo-zonas">
+            {FORMACIONES.map((formacion) => {
+              const marcadas = formacionesDe(medicion);
+              return (
+                <label className="declaration-line" key={formacion.valor}>
+                  <input type="checkbox" checked={marcadas.includes(formacion.valor)} onChange={() => {
+                    const siguiente = marcadas.includes(formacion.valor) ? marcadas.filter((valor) => valor !== formacion.valor) : [...marcadas, formacion.valor];
+                    poner('psa_formaciones', FORMACIONES.map((item) => item.valor).filter((valor) => siguiente.includes(valor)).join(','));
+                  }} />
+                  {formacion.nombre}
+                </label>
+              );
+            })}
+          </div>
+          {formacionesDe(medicion).map((formacion) => (
+            <div className="tramo-zona" key={formacion}>
+              <strong>{FORMACIONES.find((item) => item.valor === formacion)?.nombre}</strong>
+              <Numero etiqueta="Cobertura arbolada (%)" valor={coberturaFormacion(medicion, formacion)} onChange={(valor) => poner(`psa_${formacion}_cobertura`, valor)} />
+            </div>
+          ))}
+        </section>
         <Numero etiqueta="Superficie en cuenca alta (%)" valor={medicion.cuenca_alta || ''} onChange={(valor) => poner('cuenca_alta', valor)} />
         <Numero etiqueta="Superficie en cuenca media o baja (%)" valor={medicion.cuenca_media || ''} onChange={(valor) => poner('cuenca_media', valor)} />
         <Lista etiqueta="Tala clandestina" valor={medicion.tala || ''} opciones={SI_NO} onChange={(valor) => poner('tala', valor)} />
@@ -474,10 +580,13 @@ export function MedicionCampos({ programa, medicion, datosTecnicos, onChange }: 
         <Lista etiqueta="Tipo de vegetación" valor={medicion.tipo_vegetacion || ''} opciones={[{ valor: 'Bosque templado', nombre: 'Bosque templado' }, { valor: 'Bosque tropical', nombre: 'Bosque tropical' }, { valor: 'Otra vegetación forestal', nombre: 'Otra vegetación forestal' }]} onChange={(valor) => poner('tipo_vegetacion', valor)} />
         {clavesPoligono.map((clave, indice) => <Numero key={clave} etiqueta={`Polígono ${indice + 1} (ha)`} valor={medicion[clave] || ''} onChange={(valor) => poner(clave, valor)} />)}
         <button type="button" className="btn btn-outline" onClick={() => poner(`poligono_${clavesPoligono.length + 1}`, '')}>Agregar polígono</button>
-        {preservacion ? <>
-          <Lista etiqueta="Zona climática de la preservación" valor={medicion.zona_climatica || ''} opciones={[{ valor: 'templada', nombre: 'Templada' }, { valor: 'calida', nombre: 'Cálida' }]} onChange={(valor) => poner('zona_climatica', valor)} />
-          <Numero etiqueta="Sobrevivencia de la preservación (%)" valor={medicion.sobrevivencia || ''} onChange={(valor) => poner('sobrevivencia', valor)} />
-        </> : null}
+        {aniosDeclarados(datosTecnicos, 'preservacion').map((anio) => (
+          <section className="tramo" key={anio}>
+            <h3>Preservación {anio} ({declarado(datosTecnicos, `preservacion_${anio}`)} ha)</h3>
+            <Lista etiqueta="Zona climática" valor={zonaPreservacion(medicion, anio)} opciones={ZONAS_CLIMA} onChange={(valor) => poner(`rhf_${anio}_zona`, valor)} />
+            <Numero etiqueta="Sobrevivencia (%)" valor={sobrevivenciaAnio(medicion, 'rhf', anio)} onChange={(valor) => poner(`rhf_${anio}_sobrevivencia`, valor)} />
+          </section>
+        ))}
       </> : null}
       {programa === 'PS' ? <>
         {conceptoI ? <>
@@ -486,7 +595,12 @@ export function MedicionCampos({ programa, medicion, datosTecnicos, onChange }: 
           <Lista etiqueta="ANP federal" valor={medicion.area_natural || ''} opciones={SI_NO} onChange={(valor) => poner('area_natural', valor)} />
           <Lista etiqueta="Especie Pinus patula" valor={medicion.pinus_patula || ''} opciones={SI_NO} onChange={(valor) => poner('pinus_patula', valor)} />
         </> : null}
-        {mantenimiento ? <Numero etiqueta="Sobrevivencia del mantenimiento (%)" valor={medicion.sobrevivencia || ''} onChange={(valor) => poner('sobrevivencia', valor)} /> : null}
+        {aniosDeclarados(datosTecnicos, 'mantenimiento').map((anio) => (
+          <section className="tramo" key={anio}>
+            <h3>Mantenimiento {anio} ({declarado(datosTecnicos, `mantenimiento_${anio}`)} ha)</h3>
+            <Numero etiqueta="Sobrevivencia (%)" valor={sobrevivenciaAnio(medicion, 'ps', anio)} onChange={(valor) => poner(`ps_${anio}_sobrevivencia`, valor)} />
+          </section>
+        ))}
         {navidad ? <>
           <Lista etiqueta="Navideña en comercialización" valor={medicion.comercializacion || ''} opciones={SI_NO} onChange={(valor) => poner('comercializacion', valor)} />
           <Lista etiqueta="Siniestro con baja de densidad" valor={medicion.siniestro || ''} opciones={SI_NO} onChange={(valor) => poner('siniestro', valor)} />
