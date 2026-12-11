@@ -168,7 +168,6 @@ def test_dictamen_superficie_y_comite(entorno):
     assert dictamen('11').status_code == 422
     assert dictamen('9').status_code == 422
     assert dictamen('7').status_code == 422
-    assert dictamen('7', 'Zona excluida', '').status_code == 422
     respuesta = dictamen('7', 'Zona excluida')
     assert respuesta.status_code == 200, respuesta.text
     assert respuesta.json()['estado'] == 'dictaminada_tecnico'

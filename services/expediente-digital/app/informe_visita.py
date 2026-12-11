@@ -6,10 +6,10 @@ from zoneinfo import ZoneInfo
 from fastapi import HTTPException
 
 CAMPOS = {
-    'CC': {'zona_forestal', 'densidad', 'edad', 'cobertura_bosque', 'compensacion_carbono'},
-    'PSA': {'zona_forestal', 'cobertura_forestal', 'cuerpo_agua', 'tipo_cuerpo_agua', 'tala', 'cambio_suelo'},
-    'RHF': {'cobertura_copa', 'sobrevivencia', 'poligonos'},
-    'PS': {'numero_poligonos', 'especies', 'sobrevivencia', 'area_natural'},
+    'CC': {'zona_forestal', 'densidad', 'edad', 'cobertura_bosque', 'cobertura_natural', 'cobertura_comercial', 'incendio', 'compensacion_carbono', 'tramos'},
+    'PSA': {'zona_forestal', 'cobertura_forestal', 'cuenca_alta', 'cuenca_media', 'cuerpo_agua', 'tipo_cuerpo_agua', 'clase_agua', 'tala', 'plagas', 'incendio', 'cambio_suelo'},
+    'RHF': {'cobertura_copa', 'cambio_suelo', 'tipo_vegetacion', 'zona_climatica', 'sobrevivencia', 'poligonos'},
+    'PS': {'numero_poligonos', 'especies', 'sobrevivencia', 'area_natural', 'preparacion_terreno', 'pinus_patula', 'comercializacion', 'siniestro'},
     'MFS': {'masa_arbolada', 'sobreposicion', 'compatibilidad_area'},
 }
 TITULOS = {
@@ -17,24 +17,38 @@ TITULOS = {
     'densidad': 'Densidad de arbolado (%)',
     'edad': 'Edad de establecimiento (años)',
     'cobertura_bosque': 'Cobertura de bosque natural',
+    'cobertura_natural': 'Cobertura de bosque natural en la reforestación (%)',
+    'cobertura_comercial': 'Cobertura de bosque natural en la plantación comercial (%)',
+    'incendio': 'Incendio esta temporada o la anterior',
     'compensacion_carbono': 'Otro mecanismo de compensación de carbono',
-    'cobertura_forestal': 'Cobertura forestal (%)',
+    'cobertura_forestal': 'Cobertura arbolada (%)',
+    'cuenca_alta': 'Superficie en cuenca alta (%)',
+    'cuenca_media': 'Superficie en cuenca media o baja (%)',
     'cuerpo_agua': 'Corriente o cuerpo de agua',
     'tipo_cuerpo_agua': 'Tipo de corriente o cuerpo de agua',
-    'tala': 'Evidencia de tala',
+    'clase_agua': 'Clase de corriente o cuerpo de agua',
+    'tala': 'Tala clandestina',
+    'plagas': 'Plagas o enfermedades',
     'cambio_suelo': 'Cambio de uso de suelo',
-    'cobertura_copa': 'Cobertura de copa (%)',
+    'cobertura_copa': 'Cobertura arbórea (%)',
+    'tipo_vegetacion': 'Tipo de vegetación',
+    'zona_climatica': 'Zona climática',
     'sobrevivencia': 'Sobrevivencia (%)',
     'poligonos': 'Superficie de los polígonos (ha)',
     'numero_poligonos': 'Número de polígonos',
     'especies': 'Especies forestales',
-    'area_natural': 'Área natural protegida',
+    'preparacion_terreno': 'Preparación del terreno antes de plantar',
+    'pinus_patula': 'Especie Pinus patula',
+    'comercializacion': 'Plantación navideña en comercialización',
+    'siniestro': 'Siniestro con baja de densidad',
+    'area_natural': 'Área natural protegida federal',
     'masa_arbolada': 'Masa arbolada aprovechable',
     'sobreposicion': 'Sobreposición',
     'compatibilidad_area': 'Compatibilidad con el área natural',
 }
-PORCENTAJES = {'densidad', 'cobertura_forestal', 'cobertura_copa', 'sobrevivencia'}
-OPCIONES = {'compensacion_carbono', 'cuerpo_agua', 'tala', 'cambio_suelo', 'area_natural', 'masa_arbolada', 'sobreposicion', 'compatibilidad_area'}
+PORCENTAJES = {'densidad', 'cobertura_forestal', 'cobertura_natural', 'cobertura_comercial', 'cobertura_copa', 'sobrevivencia', 'cuenca_alta', 'cuenca_media'}
+OPCIONES = {'compensacion_carbono', 'cuerpo_agua', 'tala', 'plagas', 'incendio', 'cambio_suelo', 'area_natural', 'preparacion_terreno', 'pinus_patula', 'comercializacion', 'siniestro', 'masa_arbolada', 'sobreposicion', 'compatibilidad_area'}
+CERRADAS = {'clase_agua': {'permanente', 'intermitente', 'ninguno'}, 'zona_climatica': {'templada', 'calida'}}
 
 
 def _numero(valor, maximo=None, entero=False):
@@ -65,9 +79,33 @@ def validar(fila, cuerpo):
             valor = _numero(valor, 100)
         elif clave in {'edad', 'numero_poligonos'}:
             valor = _numero(valor, entero=clave == 'numero_poligonos')
+        elif clave in CERRADAS:
+            if valor not in CERRADAS[clave]:
+                raise HTTPException(422, 'Selecciona una opción válida')
         elif clave in OPCIONES:
             if valor not in {'si', 'no', 'no_aplica', 'sin_determinar'}:
                 raise HTTPException(422, 'Selecciona una opción válida')
+        elif clave == 'tramos':
+            if not isinstance(valor, list) or len(valor) > 9:
+                raise HTTPException(422, 'La medición por tipo de terreno es inválida')
+            vistos = set()
+            limpio = []
+            for tramo in valor:
+                if not isinstance(tramo, dict) or set(tramo) - {'concepto', 'zona', 'densidad', 'edad', 'cobertura'}:
+                    raise HTTPException(422, 'La medición por tipo de terreno es inválida')
+                concepto, zona = tramo.get('concepto'), tramo.get('zona')
+                if concepto not in {'maderable', 'navideno', 'reforestacion'} or zona not in {'templada', 'semiarida', 'tropical'} or (concepto, zona) in vistos:
+                    raise HTTPException(422, 'La medición por tipo de terreno es inválida')
+                vistos.add((concepto, zona))
+                item = {'concepto': concepto, 'zona': zona}
+                if tramo.get('densidad') not in (None, ''):
+                    item['densidad'] = _numero(tramo['densidad'], 100)
+                if tramo.get('edad') not in (None, ''):
+                    item['edad'] = _numero(tramo['edad'])
+                if tramo.get('cobertura') not in (None, ''):
+                    item['cobertura'] = _numero(tramo['cobertura'], 100)
+                limpio.append(item)
+            valor = limpio
         elif clave == 'poligonos':
             if not isinstance(valor, list) or len(valor) > 500:
                 raise HTTPException(422, 'Lista de polígonos inválida')

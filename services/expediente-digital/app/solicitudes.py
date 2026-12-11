@@ -1264,7 +1264,24 @@ def _lineas_visita(fila: Solicitud, informe: dict, titulo: str, conclusion: str,
     ]
     if not datos:
         crudas.append((11, "Sin datos del terreno."))
+    nombres_terreno = {"maderable": "Plantación maderable", "navideno": "Plantación navideña", "reforestacion": "Reforestación"}
+    nombres_zona = {"templada": "zona templada", "semiarida": "zona semiárida", "tropical": "bosque tropical caducifolio"}
     for clave, valor in datos.items():
+        if clave == "tramos" and isinstance(valor, list):
+            for tramo in valor:
+                if not isinstance(tramo, dict):
+                    continue
+                medidas = []
+                if tramo.get("densidad") not in (None, ""):
+                    medidas.append(f"densidad {tramo['densidad']} %")
+                if tramo.get("edad") not in (None, ""):
+                    medidas.append(f"edad {tramo['edad']} años")
+                if tramo.get("cobertura") not in (None, ""):
+                    medidas.append(f"cobertura de bosque natural {tramo['cobertura']} %")
+                terreno = nombres_terreno.get(tramo.get("concepto"), tramo.get("concepto"))
+                zona = nombres_zona.get(tramo.get("zona"), tramo.get("zona"))
+                crudas.append((11, f"{terreno}, {zona}: {', '.join(medidas) or 'sin medidas'}"))
+            continue
         texto = ", ".join(str(parte) for parte in valor) if isinstance(valor, list) else str(valor)
         crudas.append((11, f"{TITULOS_VISITA.get(clave, clave)}: {texto}"))
     if informe.get("observaciones"):
@@ -1509,6 +1526,10 @@ def dictamen_tecnico(
     justificacion_superficie: str = Form(""),
     fundamentacion: str = Form(""),
     excepciones: str = Form(""),
+    superficie_arbolada: str = Form(""),
+    anp_federal: str = Form(""),
+    aprovechamiento_permitido: str = Form(""),
+    sobreposicion_gabinete: str = Form(""),
     emisor: str = Form(""),
     db: Session = Depends(sesion),
     quien: dict = Depends(actor),
@@ -1535,6 +1556,18 @@ def dictamen_tecnico(
     referencia = comprobada if comprobada is not None else declarada
     if superficie is not None and referencia is not None and superficie < referencia and not justificacion_superficie.strip():
         raise HTTPException(status_code=422, detail="Justifica las superficies excluidas o los ajustes")
+    gabinete = {}
+    if superficie_arbolada.strip():
+        arbolada = numero_superficie(superficie_arbolada)
+        if arbolada is None:
+            raise HTTPException(status_code=422, detail="La superficie arbolada debe ser un número finito no negativo")
+        gabinete["superficie_arbolada"] = str(arbolada)
+    for clave, texto in (("anp_federal", anp_federal), ("aprovechamiento_permitido", aprovechamiento_permitido), ("sobreposicion", sobreposicion_gabinete)):
+        if texto.strip():
+            marca_gabinete = texto.strip().lower()
+            if marca_gabinete not in {"si", "no"}:
+                raise HTTPException(status_code=422, detail="La revisión de gabinete usa sí o no")
+            gabinete[clave] = marca_gabinete
     for documento in list(fila.documentos):
         if documento.clase == "dictamen_tecnico":
             db.delete(documento)
@@ -1563,7 +1596,7 @@ def dictamen_tecnico(
     registro = dict(fila.validacion_superficie or {})
     registro["dictamen_superficie"] = {"superficie_factible": str(superficie) if superficie is not None else None,
         "justificacion": justificacion_superficie.strip(), "fundamentacion": fundamentacion.strip(),
-        "excepciones": excepciones.strip(), "responsable_id": quien["id"], "fecha_dictamen": datetime.now(timezone.utc).isoformat()}
+        "excepciones": excepciones.strip(), "responsable_id": quien["id"], "fecha_dictamen": datetime.now(timezone.utc).isoformat(), **gabinete}
     fila.validacion_superficie = registro
     fila.estado = "dictaminada_tecnico"
     marcar(fila, quien)

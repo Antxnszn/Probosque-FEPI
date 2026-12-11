@@ -485,6 +485,10 @@ async def dictamen_tecnico(
     justificacion_superficie: str = Form(""),
     fundamentacion: str = Form(""),
     excepciones: str = Form(""),
+    superficie_arbolada: str = Form(""),
+    anp_federal: str = Form(""),
+    aprovechamiento_permitido: str = Form(""),
+    sobreposicion_gabinete: str = Form(""),
     cuenta: Cuenta = Depends(cuenta_actual),
 ):
     exigir(cuenta, {"area_tecnica"})
@@ -494,7 +498,9 @@ async def dictamen_tecnico(
         cuenta,
         archivos=[("marca", (None, marca)), ("superficie_factible", (None, superficie_factible)),
                   ("justificacion_superficie", (None, justificacion_superficie)), ("fundamentacion", (None, fundamentacion)),
-                  ("excepciones", (None, excepciones)), ("emisor", (None, cuenta.nombre))],
+                  ("excepciones", (None, excepciones)), ("superficie_arbolada", (None, superficie_arbolada)),
+                  ("anp_federal", (None, anp_federal)), ("aprovechamiento_permitido", (None, aprovechamiento_permitido)),
+                  ("sobreposicion_gabinete", (None, sobreposicion_gabinete)), ("emisor", (None, cuenta.nombre))],
     )
 
 

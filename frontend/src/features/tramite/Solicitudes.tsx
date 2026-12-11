@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { PROGRAMAS, abrirArchivo, apiTramite, leerCuenta } from './cliente';
 import { DetalleCorreccion } from './Pantallas';
 import { Marco } from './Convocatorias';
-import { CAMPOS as CAMPOS_VISITA } from './InformeVisita';
+import { HectareasSolicitud, MedicionCampos, TablaParametros, datosInforme, evaluarManejo, evaluarParametros, medicionInicial } from './parametrosVisita';
 import { MapaPoligono } from './MapaPoligono';
 import { accion, secundario } from './Cascaron';
 const POR_PAGINA = 5;
@@ -288,7 +288,7 @@ const CLASES_JURIDICAS = new Set(ORDEN_JURIDICO);
 export type Solicitud = {
   id: number;
   validacion_superficie?: ValidacionSuperficie | null;
-  dictamen_superficie?: { superficie_factible: string | null; justificacion: string; fundamentacion: string; excepciones: string } | null;
+  dictamen_superficie?: { superficie_factible: string | null; justificacion: string; fundamentacion: string; excepciones: string; superficie_arbolada?: string; anp_federal?: string; aprovechamiento_permitido?: string; sobreposicion?: string } | null;
   fo_pb_501_preliminar?: { id: number; nombre: string } | null;
   firma_codigo?: string;
   formatos?: { id: number; nombre: string; titulo: string }[];
@@ -323,7 +323,7 @@ export type Solicitud = {
   lugar_visita?: string;
   fecha_visita?: string | null;
   cita_visita?: { hora?: string; tecnico?: string; indicaciones?: string; responsable_nombre?: string; comprobante_id?: number; historial?: { fecha?: string; lugar?: string; comprobante_id?: number }[] } | null;
-  informe_visita?: { version?: number; tecnico?: string; fecha_visita?: string | null; observaciones?: string; datos?: Record<string, string | string[]>; documentos?: number[] } | null;
+  informe_visita?: { version?: number; tecnico?: string; fecha_visita?: string | null; observaciones?: string; datos?: Record<string, string | string[] | { concepto?: string; zona?: string; densidad?: string; edad?: string; cobertura?: string }[]>; documentos?: number[] } | null;
   minuta_visita?: { id: number; nombre: string; titulo?: string } | null;
   diagnostico_visita?: { id: number; nombre: string; titulo?: string }[];
   poligono_solicitante?: { superficie_ha: string | null; vertices: { lat: number; lng: number }[] } | null;
@@ -1162,7 +1162,7 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
                 : cuenta?.puesto === 'unidad_juridica'
                   ? 'En esta pantalla se revisan la Solicitud Única, el registro de la persona y la documentación legal de la solicitud.'
                   : cuenta?.puesto === 'area_tecnica'
-                    ? 'En esta pantalla se revisan el polígono propuesto y el de la visita, la superficie comprobada, los datos del terreno, el diagnóstico y la minuta de la delegación.'
+                    ? (programa === 'MFS' ? 'En esta pantalla se revisan el polígono del estudio, la superficie arbolada, el área natural protegida y la sobreposición.' : 'En esta pantalla se revisan el polígono propuesto y el de la visita, la superficie comprobada, los datos del terreno, el diagnóstico y la minuta de la delegación.')
                     : `${PROGRAMAS[programa] || programa} · ${municipio || 'Sin municipio'}. Ya se envió y aquí solo se consulta.`}
           </p>
         </div>
@@ -1640,8 +1640,14 @@ function marcaJuridica(valor?: string) {
 function DictamenTecnico({ solicitud, onCambio }: { solicitud: Solicitud; onCambio: (fila: Solicitud) => void }) {
   const [marca, setMarca] = useState('factible');
   const [superficie, setSuperficie] = useState('');
+  const [arbolada, setArbolada] = useState('');
+  const [anp, setAnp] = useState('');
+  const [permitido, setPermitido] = useState('');
+  const [sobreposicion, setSobreposicion] = useState('');
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
+  const manejo = solicitud.programa === 'MFS';
+  const certificadoFsc = ['fsc_grupal', 'fsc_cadena', 'fsc_mantenimiento_grupal', 'fsc_mantenimiento_cadena', 'fsc_ecosistemicos'].some((clave) => solicitud.datos_tecnicos?.[clave] === 'si');
   const guardado = solicitud.archivos.find((item) => item.clase === 'dictamen_tecnico');
   const factible = hectarea(superficie);
   const referencia = hectarea(solicitud.validacion_superficie?.comprobada) ?? hectarea(solicitud.validacion_superficie?.declarada);
@@ -1656,6 +1662,12 @@ function DictamenTecnico({ solicitud, onCambio }: { solicitud: Solicitud; onCamb
       datos.set('marca', marca);
       datos.set('superficie_factible', superficie);
       datos.set('justificacion_superficie', excluidas != null ? String(excluidas) : '');
+      if (manejo) {
+        datos.set('superficie_arbolada', arbolada);
+        datos.set('anp_federal', anp);
+        datos.set('aprovechamiento_permitido', permitido);
+        datos.set('sobreposicion_gabinete', sobreposicion);
+      }
       onCambio(await apiTramite<Solicitud>(`/solicitudes/${solicitud.id}/dictamen-tecnico`, { method: 'POST', body: datos }));
     } catch (causa) {
       setError(causa instanceof Error ? causa.message : 'No se pudo guardar el dictamen');
@@ -1670,6 +1682,7 @@ function DictamenTecnico({ solicitud, onCambio }: { solicitud: Solicitud; onCamb
         <h2>Dictamen técnico</h2>
         <p className="nota">{solicitud.dictamen_tecnico === 'factible' ? 'Factible.' : 'No factible.'}</p>
         {solicitud.dictamen_superficie ? <dl><FilaLectura etiqueta="Superficie técnicamente factible" valor={solicitud.dictamen_superficie.superficie_factible != null ? `${solicitud.dictamen_superficie.superficie_factible} ha` : 'No disponible'} /><FilaLectura etiqueta="Fundamentación" valor={solicitud.dictamen_superficie.fundamentacion || 'No disponible'} /><FilaLectura etiqueta="Ajustes y exclusiones" valor={solicitud.dictamen_superficie.justificacion || 'Sin ajustes registrados'} /><FilaLectura etiqueta="Excepciones" valor={solicitud.dictamen_superficie.excepciones || 'Sin excepciones registradas'} /></dl> : null}
+        {manejo && solicitud.dictamen_superficie ? <TablaParametros programa="MFS" filas={evaluarManejo(solicitud.dictamen_superficie.superficie_arbolada || '', solicitud.dictamen_superficie.anp_federal || '', solicitud.dictamen_superficie.aprovechamiento_permitido || '', solicitud.dictamen_superficie.sobreposicion || '', certificadoFsc)} /> : null}
         {guardado ? <button type="button" className="btn btn-outline" style={{ marginTop: 12 }} onClick={() => abrirArchivo(`/api/tramite/v1/solicitudes/${solicitud.id}/archivos/${guardado.id}`)}>Dictamen técnico</button> : null}
         <p className="nota" style={{ marginTop: 12 }}>La lista de espera la registra el comité.</p>
       </section>
@@ -1688,7 +1701,14 @@ function DictamenTecnico({ solicitud, onCambio }: { solicitud: Solicitud; onCamb
   return (
     <form className="bloque" onSubmit={guardar}>
       <h2>Dictamen técnico</h2>
-      <p className="nota">El dictamen se genera al registrar la factibilidad. La superficie factible sale del polígono de la visita, de la superficie comprobada y del diagnóstico de la delegación.</p>
+      <p className="nota">{manejo ? 'En esta pantalla se revisan la superficie arbolada, el área natural protegida y la sobreposición del estudio. El dictamen se genera al registrar la factibilidad.' : 'El dictamen se genera al registrar la factibilidad. La superficie factible sale del polígono de la visita, de la superficie comprobada y del diagnóstico de la delegación.'}</p>
+      {manejo ? <div className="medicion" style={{ marginTop: 14 }}>
+        <label className="campo">Superficie arbolada factible (ha)<input type="number" min="0" step="any" value={arbolada} onChange={(evento) => setArbolada(evento.target.value)} /></label>
+        <label className="campo">ANP federal<select value={anp} onChange={(evento) => setAnp(evento.target.value)}><option value="">Sin registrar</option><option value="no">No</option><option value="si">Sí</option></select></label>
+        <label className="campo">El aprovechamiento está permitido<select value={permitido} onChange={(evento) => setPermitido(evento.target.value)}><option value="">Sin registrar</option><option value="no">No</option><option value="si">Sí</option></select></label>
+        <label className="campo">Sobreposición con otro predio o programa<select value={sobreposicion} onChange={(evento) => setSobreposicion(evento.target.value)}><option value="">Sin registrar</option><option value="no">No</option><option value="si">Sí</option></select></label>
+        <TablaParametros programa="MFS" filas={evaluarManejo(arbolada, anp, permitido, sobreposicion, certificadoFsc)} />
+      </div> : null}
       <div className="grupo" style={{ marginTop: 14 }}>
         <label className="campo">Superficie técnicamente factible (ha)<input type="number" min="0" step="any" value={superficie} onChange={(evento) => setSuperficie(evento.target.value)} required={marca === 'factible'} /></label>
         {excluidas != null ? <label className="campo">Superficies excluidas (ha)<input type="number" min="0" step="any" value={excluidas} readOnly /></label> : null}
@@ -1957,6 +1977,7 @@ function ValidacionDeSuperficie({ solicitud, fechaCierre, onCambio }: { solicitu
   const [pideCorreccion, setPideCorreccion] = useState(false);
   const [correccion, setCorreccion] = useState('');
   const [errorCorreccion, setErrorCorreccion] = useState('');
+  const [medicion, setMedicion] = useState(() => medicionInicial(solicitud.informe_visita?.datos));
 
   useEffect(() => {
     if (!editable || comprobada.trim() === (validacion?.comprobada || '')) {
@@ -2035,7 +2056,7 @@ function ValidacionDeSuperficie({ solicitud, fechaCierre, onCambio }: { solicitu
           fecha_visita: solicitud.programa === 'MFS' ? null : new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()),
           tecnico: cuenta?.nombre || '',
           observaciones,
-          datos: solicitud.informe_visita?.datos || {},
+          datos: datosInforme(solicitud.programa, medicion, solicitud.datos_tecnicos || {}),
           documentos,
         }),
       });
@@ -2081,7 +2102,13 @@ function ValidacionDeSuperficie({ solicitud, fechaCierre, onCambio }: { solicitu
         <FilaLectura etiqueta="Variación porcentual con signo" valor={vista?.variacion_porcentual != null ? `${vista.variacion_porcentual} %` : 'No disponible'} />
         <FilaLectura etiqueta="Resultado" valor={calculando ? 'Calculando…' : vista ? resultados[vista.resultado] : 'No disponible'} />
       </dl>
+      {solicitud.programa === 'MFS' ? <p className="nota">Manejo Forestal Sustentable no tiene visita presencial. El polígono del estudio lo entrega quien solicita con el técnico externo. El área técnica lo revisa en gabinete al dictaminar.</p> : <>
+      <HectareasSolicitud programa={solicitud.programa} datos={solicitud.datos_tecnicos || {}} tipo={solicitud.tipo} geografica={validacion?.geografica || (solicitud.tiene_poligono ? String(solicitud.superficie_ha) : null)} />
       {editable ? <form className="validacion-forma" onSubmit={guardar}>
+        <div className="part-heading"><strong>Medición de la visita</strong></div>
+        <p className="nota">La delegación mide la densidad, la edad y la cobertura de bosque natural en cada tipo de terreno que declaró la solicitud y en cada zona forestal de ese tipo. El shapefile solo aporta el contorno y las hectáreas geográficas.</p>
+        <MedicionCampos programa={solicitud.programa} medicion={medicion} datosTecnicos={solicitud.datos_tecnicos || {}} onChange={setMedicion} />
+        <TablaParametros programa={solicitud.programa} filas={evaluarParametros({ programa: solicitud.programa, tipo: solicitud.tipo, datosTecnicos: solicitud.datos_tecnicos || {}, medicion, certificado: Boolean(solicitud.tiene_certificado) })} />
         <label className="campo">Superficie comprobada (ha)<input type="number" min="0" step="any" value={comprobada} onChange={e => setComprobada(e.target.value)} /></label>
         <label className="campo">Observaciones técnicas<textarea value={observaciones} required={vista?.resultado === 'deficit' || vista?.resultado === 'excedente'} onChange={e => setObservaciones(e.target.value)} /></label>
         <div className="part-heading"><strong>Polígono de la visita</strong></div>
@@ -2098,7 +2125,9 @@ function ValidacionDeSuperficie({ solicitud, fechaCierre, onCambio }: { solicitu
         <FilaLectura etiqueta="Comprobada" valor={validacion?.comprobada != null ? `${validacion.comprobada} ha` : 'No disponible'} />
         <FilaLectura etiqueta="Observaciones" valor={validacion?.observaciones || 'Sin observaciones'} />
       </dl>}
-      {editable && !solicitud.dictamen_juridico ? (
+      {editable ? null : <TablaParametros programa={solicitud.programa} filas={evaluarParametros({ programa: solicitud.programa, tipo: solicitud.tipo, datosTecnicos: solicitud.datos_tecnicos || {}, medicion, certificado: Boolean(solicitud.tiene_certificado) })} />}
+      </>}
+      {editable && solicitud.programa !== 'MFS' && !solicitud.dictamen_juridico ? (
         <div className="correccion-visita">
           <div className="doc-fila">
             <p className="nombre-doc">Corrección de la visita</p>
@@ -2134,11 +2163,24 @@ export function Lectura({ solicitud, convocatoria, marcas, onMarca, onNota, onCa
   if (alcance === 'tecnico') {
     const informe = solicitud.informe_visita;
     const datos = informe?.datos || {};
-    const campos = (CAMPOS_VISITA[solicitud.programa] || []).filter((campo) => !campo.condicion || Object.entries(solicitud.datos_tecnicos || {}).some(([clave, valor]) => clave.startsWith(campo.condicion || '') && valor && Number(valor) > 0));
+    const medicionTecnica = medicionInicial(datos);
     const propuesto = solicitud.poligono_solicitante || (solicitud.tiene_poligono ? { superficie_ha: String(solicitud.superficie_ha), vertices: solicitud.vertices || [] } : null);
     const visita = solicitud.poligono_visita || null;
     const diagnosticos = solicitud.diagnostico_visita || [];
     const mapaDe = (vertices: { lat: number; lng: number }[] | undefined) => (vertices || []).length >= 3 ? <MapaPoligono className="mapa" lectura vertices={vertices || []} municipio={solicitud.municipio} /> : <p className="nota">Sin polígono</p>;
+    if (solicitud.programa === 'MFS') {
+      return (
+        <div className="review-grid">
+          <article className="review-card" style={{ gridColumn: '1 / -1' }}>
+            <div className="review-header"><h3>Polígono del estudio</h3></div>
+            <div className="review-body">
+              <p className="nota">Superficie del estudio: {propuesto?.superficie_ha ? `${propuesto.superficie_ha} ha` : 'Sin polígono'}. El área técnica revisa en gabinete la superficie arbolada, el área natural protegida y la sobreposición.</p>
+              {mapaDe(propuesto?.vertices)}
+            </div>
+          </article>
+        </div>
+      );
+    }
     return (
       <div className="review-grid">
         <article className="review-card">
@@ -2165,8 +2207,8 @@ export function Lectura({ solicitud, convocatoria, marcas, onMarca, onNota, onCa
               <FilaLectura etiqueta="Técnico" valor={informe?.tecnico || 'Sin registrar'} />
               <FilaLectura etiqueta="Fecha de la visita" valor={informe?.fecha_visita || 'Sin fecha'} />
               <FilaLectura etiqueta="Observaciones" valor={informe?.observaciones || 'Sin observaciones'} />
-              {campos.map((campo) => <FilaLectura key={campo.clave} etiqueta={campo.titulo} larga valor={datos[campo.clave] == null || datos[campo.clave] === '' ? 'Sin registrar' : Array.isArray(datos[campo.clave]) ? (datos[campo.clave] as string[]).join(', ') : String(datos[campo.clave])} />)}
             </dl>
+            <TablaParametros programa={solicitud.programa} filas={evaluarParametros({ programa: solicitud.programa, tipo: solicitud.tipo, datosTecnicos: solicitud.datos_tecnicos || {}, medicion: medicionTecnica, certificado: Boolean(solicitud.tiene_certificado) })} />
             <p className="nota">Diagnóstico de la delegación</p>
             {diagnosticos.length ? diagnosticos.map((archivo) => <button key={archivo.id} type="button" className="btn btn-outline" onClick={() => abrirArchivo(`/api/tramite/v1/solicitudes/${solicitud.id}/archivos/${archivo.id}`)}>{archivo.titulo || archivo.nombre}</button>) : <p className="nota">Sin diagnóstico</p>}
             <p className="nota">Minuta de la visita</p>

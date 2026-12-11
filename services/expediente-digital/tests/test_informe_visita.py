@@ -49,6 +49,7 @@ def test_historial_concurrencia_privacidad_y_finalizacion(entorno):
     assert r.status_code == 200 and r.json()['informe']['capturista_id'] == 7
     assert client.put(RUTA, headers=cabeceras(), json=cuerpo()).status_code == 409
     assert client.put(RUTA, headers=cabeceras(), json=cuerpo(version=1, estado='finalizado')).status_code == 422
+    assert client.put('/interno/v1/solicitudes/1/validacion-superficie', headers=cabeceras(), json={'comprobada': '12', 'observaciones': 'Coincide con la visita'}).status_code == 200
     r = client.put(RUTA, headers=cabeceras(), json=cuerpo(version=1, estado='finalizado', fecha_visita='2020-01-01', tecnico='Técnico'))
     assert r.status_code == 200 and r.json()['informe']['historial'][0]['observaciones'] == 'Nota interna'
     assert 'Nota interna' not in client.get('/interno/v1/solicitudes/1', headers=solicitante).text
@@ -81,6 +82,48 @@ def test_sobrevivencia_por_modalidad(entorno, programa, clave):
         db.get(Solicitud, 1).datos_tecnicos = {clave: '2'}
         db.commit()
     assert client.put(RUTA, headers=cabeceras(), json=cuerpo(datos={'sobrevivencia': '0'})).status_code == 200
+
+
+def test_medicion_de_cada_programa(entorno):
+    client, Session = entorno
+    casos = [
+        ('CC', {'zona_forestal': 'templada', 'densidad': '55', 'edad': '6', 'cobertura_natural': '35', 'incendio': 'no', 'compensacion_carbono': 'no'}, None),
+        ('PSA', {'zona_forestal': 'templado', 'cobertura_forestal': '42', 'cuenca_alta': '40', 'cuenca_media': '60', 'tala': 'si', 'plagas': 'no', 'incendio': 'no', 'cambio_suelo': 'no', 'clase_agua': 'ninguno'}, None),
+        ('RHF', {'cobertura_copa': '38', 'cambio_suelo': 'no', 'tipo_vegetacion': 'Bosque templado', 'zona_climatica': 'templada', 'sobrevivencia': '62', 'poligonos': ['0.40', '0.18']}, {'preservacion_2024': '1.5'}),
+        ('PS', {'numero_poligonos': '3', 'preparacion_terreno': 'no', 'area_natural': 'si', 'pinus_patula': 'si', 'sobrevivencia': '40', 'comercializacion': 'no', 'siniestro': 'no', 'especies': 'Pinus patula'}, {'mantenimiento_2024': '3'}),
+    ]
+    for programa, datos, tecnicos in casos:
+        with Session() as db:
+            fila = db.get(Solicitud, 1)
+            fila.programa = programa
+            fila.informe_visita = None
+            if tecnicos:
+                fila.datos_tecnicos = tecnicos
+            db.commit()
+        r = client.put(RUTA, headers=cabeceras(), json=cuerpo(datos=datos))
+        assert r.status_code == 200, r.text
+        assert r.json()['informe']['datos'] == datos
+    with Session() as db:
+        db.get(Solicitud, 1).programa = 'PSA'
+        db.commit()
+    assert client.put(RUTA, headers=cabeceras(), json=cuerpo(version=1, datos={'clase_agua': 'lago'})).status_code == 422
+
+
+def test_tramos_de_carbono(entorno):
+    client, Session = entorno
+    with Session() as db:
+        db.get(Solicitud, 1).programa = 'CC'
+        db.commit()
+    datos = {'incendio': 'no', 'tramos': [
+        {'concepto': 'maderable', 'zona': 'templada', 'densidad': '80', 'edad': '9', 'cobertura': '0'},
+        {'concepto': 'navideno', 'zona': 'semiarida', 'densidad': '50', 'edad': '4', 'cobertura': '0'},
+        {'concepto': 'reforestacion', 'zona': 'tropical', 'densidad': '50', 'edad': '6', 'cobertura': '8'},
+    ]}
+    r = client.put(RUTA, headers=cabeceras(), json=cuerpo(datos=datos))
+    assert r.status_code == 200, r.text
+    assert r.json()['informe']['datos'] == datos
+    assert client.put(RUTA, headers=cabeceras(), json=cuerpo(version=1, datos={'tramos': [{'concepto': 'agave', 'zona': 'templada'}]})).status_code == 422
+    assert client.put(RUTA, headers=cabeceras(), json=cuerpo(version=1, datos={'tramos': [{'concepto': 'maderable', 'zona': 'templada'}, {'concepto': 'maderable', 'zona': 'templada'}]})).status_code == 422
 
 
 def test_fecha_futura_y_etapa_no_autorizada(entorno):
