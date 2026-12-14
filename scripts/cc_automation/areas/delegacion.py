@@ -261,6 +261,17 @@ class DelegacionAutomation:
         self.informe(page, fila, geometria if 'geometria' in locals() else [], pdf)
 
 
+    @staticmethod
+    def seleccionar_opcion(scope, etiqueta: str, valor: str) -> None:
+        # El label contiene también los textos de las opciones del select.
+        control = scope.locator('label').filter(
+            has_text=re.compile(r'^\s*' + re.escape(etiqueta))
+        ).locator('select')
+        control.wait_for(state='visible', timeout=10000)
+        control.select_option(value=valor)
+        if control.input_value() != valor:
+            raise RuntimeError(f'No se conservó {etiqueta}: {valor}.')
+
     def mediciones_psa(self, form) -> None:
         # Valores sintéticos del escenario, no observaciones de campo.
         for nombre in ('Bosque templado', 'Bosque tropical caducifolio', 'Vegetación semiárida'):
@@ -287,10 +298,7 @@ class DelegacionAutomation:
             'Corriente o cuerpo de agua': 'permanente',
         }
         for etiqueta, valor in opciones.items():
-            control = form.get_by_label(etiqueta, exact=True)
-            control.select_option(valor)
-            if control.input_value() != valor:
-                raise RuntimeError(f'No se conservó {etiqueta}.')
+            self.seleccionar_opcion(form, etiqueta, valor)
         self.resultado['mediciones_psa_sinteticas'] = {'formacion': 'Bosque templado', **valores, **opciones}
     def informe(self, page: Page, fila: dict, geometria: list[Path], pdf: Path) -> None:
         informe = page.context.new_page()
@@ -313,11 +321,11 @@ class DelegacionAutomation:
                 ('Evidencia de tala', 'no'),
                 ('Cambio de uso de suelo', 'no'),
             ):
-                informe.get_by_label(etiqueta, exact=True).select_option(valor)
+                self.seleccionar_opcion(informe, etiqueta, valor)
         else:
             for etiqueta, valor in [('Zona forestal','Templada, semiárida y bosque tropical caducifolio'),('Densidad de arbolado (%)','70'),('Edad de establecimiento (años)','5'),('Cobertura de bosque natural','10 %')]:
                 informe.get_by_label(etiqueta, exact=True).fill(valor)
-            informe.get_by_label('Otro mecanismo de compensación de carbono').select_option('no')
+            self.seleccionar_opcion(informe, 'Otro mecanismo de compensación de carbono', 'no')
         for extension, ruta in zip(('shp','shx','dbf'), geometria):
             informe.locator(f'input[name={extension}]').set_input_files(str(ruta))
         informe.locator('input[name=archivo]').set_input_files(str(pdf))
