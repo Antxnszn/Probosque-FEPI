@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Marco } from './Convocatorias';
-import { PROGRAMAS, abrirArchivo, descargarArchivo, apiTramite, leerCuenta } from './cliente';
+import { PROGRAMAS, abrirArchivo, descargarArchivo, apiTramite } from './cliente';
 import type { Solicitud } from './Solicitudes';
 
 type Documento = { id: number; nombre: string; titulo: string; clase: string };
@@ -36,13 +36,12 @@ export function formatearValor(valor: DatosInforme[string]): string {
 
 export function InformeVisita() {
   const { id } = useParams();
-  const cuenta = leerCuenta();
   const [fila, setFila] = useState<Solicitud | null>(null);
   const [respuesta, setRespuesta] = useState<Respuesta | null>(null);
   const [fecha, setFecha] = useState(''); const [tecnico, setTecnico] = useState(''); const [observaciones, setObservaciones] = useState('');
   const [datos, setDatos] = useState<DatosInforme>({}); const [documentos, setDocumentos] = useState<number[]>([]);
   const [error, setError] = useState(''); const [mensaje, setMensaje] = useState('');
-  const editable = cuenta?.puesto === 'delegacion' && fila?.delegacion === cuenta.delegacion && fila.estado === 'recibida';
+  const editable = false;
   function cargar(r: Respuesta) {
     setRespuesta(r); const inf = r.informe; setFecha(inf?.fecha_visita || ''); setTecnico(inf?.tecnico || ''); setObservaciones(inf?.observaciones || '');
     setDatos(structuredClone(inf?.datos || {})); setDocumentos(inf?.documentos || []);
@@ -77,7 +76,7 @@ export function InformeVisita() {
     {error ? <p role="alert">{error}</p> : null}{mensaje ? <p role="status">{mensaje}</p> : null}
     {fila && respuesta ? <>
       <section className="bloque"><h2>Identificación</h2><p>Folio: {fila.folio || 'No disponible'} · Programa: {PROGRAMAS[fila.programa] || fila.programa}</p><p>Modalidad: {Object.entries(fila.datos_tecnicos || {}).filter(([k, v]) => /modalidad|preservacion|mantenimiento/.test(k) && v && Number(v) > 0).map(([k, v]) => `${k.replaceAll('_', ' ')}: ${v}`).join(', ') || 'No disponible'}</p><p>Solicitante: {titular ? [titular.nombre, titular.primer_apellido, titular.segundo_apellido].filter(Boolean).join(' ') : 'No disponible'} · Predio: {fila.nombre_predio || 'No disponible'}</p><p>Municipio: {fila.municipio} · Delegación: {fila.delegacion} · Fecha programada: {fila.fecha_visita || 'No disponible'}</p></section>
-      <section className="bloque"><h2>Polígono de campo</h2><p>Superficie del polígono: {fila.tiene_poligono ? `${fila.superficie_ha} ha` : 'Sin polígono'}.</p>
+      <section className="bloque"><h2>Polígono de campo</h2><p>Superficie del polígono: {fila.poligono_visita ? `${fila.poligono_visita.superficie_ha} ha` : 'Sin polígono de campo'}.</p>
         {editable ? <form onSubmit={subirPoligono}><label className="campo">Archivo .shp<input name="shp" type="file" accept=".shp" required /></label><label className="campo">Archivo .shx<input name="shx" type="file" accept=".shx" required /></label><label className="campo">Archivo .dbf<input name="dbf" type="file" accept=".dbf" required /></label><button type="submit">Subir polígono</button></form> : null}
       </section>
       <section className="bloque"><h2>Superficie</h2><p>Declarada: {valor(superficie?.declarada)} ha · Geográfica: {valor(superficie?.geografica)} ha · Comprobada: {valor(superficie?.comprobada)} ha</p><p>Diferencia: {valor(superficie?.diferencia)} ha · Diferencia porcentual: {valor(superficie?.porcentaje)} %</p><p>Observaciones: {superficie?.observaciones || 'Sin observaciones'} · Responsable: {fila.validacion_superficie?.responsable_nombre || 'No disponible'}</p>{editable ? <Link to={`/tramite/solicitudes/${id}`}>Registrar o consultar la validación de superficie</Link> : null}</section>

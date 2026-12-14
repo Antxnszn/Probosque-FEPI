@@ -232,6 +232,9 @@ def cambiar_estado(
         exige(quien, permitidos)
         if quien["puesto"] == "delegacion" and fila.delegacion != quien["delegacion"]:
             raise HTTPException(status_code=403, detail="La solicitud es de otra delegación")
+    if cuerpo.estado in {'dictaminada_juridico', 'dictaminada_tecnico', 'resuelta'}:
+        from app.solicitudes import exigir_requisitos_visita
+        exigir_requisitos_visita(fila)
     if cuerpo.estado == "enviada":
         if not fila.wkt or not fila.identificacion or not fila.municipio or not fila.nombre_solicitante:
             raise HTTPException(status_code=422, detail="Faltan el nombre, la identificación, el municipio o el polígono")

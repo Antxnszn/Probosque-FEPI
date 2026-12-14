@@ -17,7 +17,7 @@ from app.geometria import carpeta_solicitud
 from app.modelos import DocumentoSolicitud, ResolucionComite, Solicitud
 from app.nombres import uniformar_nombres
 from app.presupuesto import anotar_lista_publicada
-from app.solicitudes import ESTADOS_LISTA, carga, dictamenes_listos, marcar, puede_ver, serializar
+from app.solicitudes import ESTADOS_LISTA, carga, dictamenes_listos, exigir_requisitos_visita, marcar, puede_ver, serializar
 from app.superficie import numero_superficie
 
 router = APIRouter(prefix="/interno/v1/comite", tags=["comite"])
@@ -303,6 +303,7 @@ def publicar_listas(
             raise HTTPException(status_code=422, detail="Hay una solicitud que no es de esta convocatoria")
         if fila.estado not in ESTADOS_LISTA:
             raise HTTPException(status_code=422, detail="Hay una solicitud que todavía no entra a la lista")
+        exigir_requisitos_visita(fila)
         resultado = CORTES[renglon.corte]
         if resultado not in resultados_permitidos(fila.dictamen_juridico, fila.dictamen_tecnico):
             raise HTTPException(status_code=409, detail="Los dictámenes no permiten publicar esa solicitud en ese lugar")
@@ -436,6 +437,7 @@ def resolver(solicitud_id: int, resultado: str = Form(...), numero_sesion: str =
         raise HTTPException(status_code=404, detail="La solicitud no existe")
     if db.scalar(select(ResolucionComite.id).where(ResolucionComite.solicitud_id == solicitud_id, ResolucionComite.vigente.is_(True))):
         raise HTTPException(status_code=409, detail="La solicitud ya tiene una resolución")
+    exigir_requisitos_visita(fila)
     if resultado not in RESULTADOS:
         raise HTTPException(status_code=422, detail="Resultado inválido")
     if resultado not in resultados_permitidos(fila.dictamen_juridico, fila.dictamen_tecnico):

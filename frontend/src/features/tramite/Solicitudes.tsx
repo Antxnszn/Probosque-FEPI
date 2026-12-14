@@ -1972,7 +1972,7 @@ function ValidacionDeSuperficie({ solicitud, fechaCierre, onCambio }: { solicitu
   const [evidencias, setEvidencias] = useState(solicitud.archivos.filter((archivo) => archivo.clase === 'evidencia_visita'));
   const [minuta, setMinuta] = useState(solicitud.minuta_visita || null);
   const [versionInforme, setVersionInforme] = useState(solicitud.informe_visita?.version || 0);
-  const [vertices, setVertices] = useState<Vertice[]>(solicitud.vertices || []);
+  const [vertices, setVertices] = useState<Vertice[]>(solicitud.poligono_visita?.vertices || []);
   const [partes, setPartes] = useState<{ shp?: File; shx?: File; dbf?: File }>({});
   const [pideCorreccion, setPideCorreccion] = useState(false);
   const [correccion, setCorreccion] = useState('');
@@ -2019,6 +2019,11 @@ function ValidacionDeSuperficie({ solicitud, fechaCierre, onCambio }: { solicitu
       setError('Marca el polígono en el mapa o sube el shapefile.');
       return;
     }
+    const pdf = enviados.get('archivo');
+    if (!(pdf instanceof File && pdf.size) && evidencias.length === 0) {
+      setError('Carga el PDF de evidencia de la visita.');
+      return;
+    }
     setError('');
     setOcupado(true);
     try {
@@ -2038,7 +2043,6 @@ function ValidacionDeSuperficie({ solicitud, fechaCierre, onCambio }: { solicitu
       setValidacion({ ...fila, responsable_nombre: fila.responsable_nombre || validacion?.responsable_nombre });
       setComprobada(fila.comprobada || '');
       setObservaciones(fila.observaciones);
-      const pdf = enviados.get('archivo');
       let documentos = solicitud.informe_visita?.documentos || [];
       if (pdf instanceof File && pdf.size) {
         const prueba = new FormData();
@@ -2117,7 +2121,7 @@ function ValidacionDeSuperficie({ solicitud, fechaCierre, onCambio }: { solicitu
           <button type="button" className="btn btn-outline" onClick={() => { setVertices((lista) => lista.slice(0, -1)); setPartes({}); }}>Quitar último punto</button>
           <BotonShapefile partes={partes} onPartes={setPartes} onVertices={setVertices} onError={setError} />
         </div>
-        <label className="campo">Evidencia o diagnóstico de visita (PDF)<input name="archivo" type="file" accept="application/pdf,.pdf" /></label>
+        <label className="campo">Evidencia o diagnóstico de visita (PDF)<input name="archivo" type="file" accept="application/pdf,.pdf" required={evidencias.length === 0} /></label>
         <button type="submit" className="btn btn-primary" disabled={ocupado || calculando || !!errorCalculo}>Guardar visita</button>
         {errorCalculo ? <p className="aviso">{errorCalculo}</p> : null}
         {error ? <p className="aviso">{error}</p> : null}

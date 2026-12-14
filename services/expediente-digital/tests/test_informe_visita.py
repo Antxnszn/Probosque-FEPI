@@ -1,9 +1,21 @@
 import pytest
 
+from app.geometria import a_wkt
 from app.modelos import Solicitud
 from test_validacion_superficie import entorno, cabeceras
 
 RUTA = '/interno/v1/solicitudes/1/informe-visita'
+
+
+@pytest.fixture(autouse=True)
+def visita_registrada(entorno):
+    client, Session = entorno
+    with Session() as db:
+        fila = db.get(Solicitud, 1)
+        fila.validacion_superficie = {'poligono_solicitante': {'superficie_ha': '12', 'vertices': [{'lat': 0, 'lng': 0}, {'lat': 0, 'lng': 1}, {'lat': 1, 'lng': 1}]}}
+        db.commit()
+    respuesta = client.post('/interno/v1/solicitudes/1/validacion-superficie/evidencia', headers=cabeceras(), files={'archivo': ('visita.pdf', b'%PDF-1.4 prueba', 'application/pdf')})
+    assert respuesta.status_code == 200
 
 
 def cuerpo(**valores):
@@ -39,7 +51,8 @@ def test_datos_invalidos(entorno, datos):
     assert client.put(RUTA, headers=cabeceras(), json=cuerpo(datos=datos)).status_code == 422
 
 
-def test_historial_concurrencia_privacidad_y_finalizacion(entorno):
+def test_historial_concurrencia_privacidad_y_finalizacion(entorno, monkeypatch):
+    monkeypatch.setattr('app.solicitudes._aplicar_predio', lambda db, fila, puntos: setattr(fila, 'wkt', a_wkt(puntos)))
     client, Session = entorno
     solicitante = cabeceras(puesto='', clase='solicitante', usuario='1')
     assert client.get(RUTA, headers=solicitante).status_code == 403
@@ -50,6 +63,9 @@ def test_historial_concurrencia_privacidad_y_finalizacion(entorno):
     assert client.put(RUTA, headers=cabeceras(), json=cuerpo()).status_code == 409
     assert client.put(RUTA, headers=cabeceras(), json=cuerpo(version=1, estado='finalizado')).status_code == 422
     assert client.put('/interno/v1/solicitudes/1/validacion-superficie', headers=cabeceras(), json={'comprobada': '12', 'observaciones': 'Coincide con la visita'}).status_code == 200
+    poligono = {'vertices': [{'lat': 19, 'lng': -99}, {'lat': 19, 'lng': -99.01}, {'lat': 19.01, 'lng': -99}]}
+    assert client.post(RUTA + '/poligono', headers=cabeceras(), json=poligono).status_code == 200
+    assert client.post('/interno/v1/solicitudes/1/validacion-superficie/evidencia', headers=cabeceras(), files={'archivo': ('visita.pdf', b'%PDF-1.4 prueba', 'application/pdf')}).status_code == 200
     r = client.put(RUTA, headers=cabeceras(), json=cuerpo(version=1, estado='finalizado', fecha_visita='2020-01-01', tecnico='Técnico'))
     assert r.status_code == 200 and r.json()['informe']['historial'][0]['observaciones'] == 'Nota interna'
     assert 'Nota interna' not in client.get('/interno/v1/solicitudes/1', headers=solicitante).text
@@ -61,7 +77,7 @@ def test_documentos_y_restriccion_mfs(entorno):
     client, Session = entorno
     r = client.post(RUTA + '/documentos', headers=cabeceras(), data={'tipo': 'acta'}, files={'archivo': ('acta.pdf', b'%PDF-1.4 prueba', 'application/pdf')})
     assert r.status_code == 200, r.text
-    doc = r.json()['documentos'][0]['id']
+    doc = next(d['id'] for d in r.json()['documentos'] if d['clase'] == 'informe_visita_acta')
     assert client.put(RUTA, headers=cabeceras(), json=cuerpo(documentos=[doc, 9999])).status_code == 422
     assert client.put(RUTA, headers=cabeceras(), json=cuerpo(documentos=[doc])).status_code == 200
     assert client.get(f'/interno/v1/solicitudes/1/archivos/{doc}', headers=cabeceras('area_tecnica')).status_code == 200

@@ -350,7 +350,33 @@ def serializar(fila: Solicitud, quien: dict | None = None) -> dict:
 ESTADOS_LISTA = {"recibida", "dictaminada_juridico", "dictaminada_tecnico", "resuelta", "formalizada", "seguimiento", "cerrada", "archivada"}
 
 
+def requisitos_visita_completos(fila: Solicitud) -> bool:
+    if fila.programa not in {"CC", "PSA", "RHF", "PS"}:
+        return True
+    _, campo = _par_poligonos(fila)
+    if not campo or len(campo.get("vertices") or []) < 3:
+        return False
+    for doc in fila.documentos:
+        if doc.clase != "evidencia_visita" or not doc.ruta:
+            continue
+        try:
+            ruta = carpeta_solicitud(fila.id) / doc.ruta
+            with ruta.open("rb") as archivo:
+                if archivo.read(5) == b"%PDF-":
+                    return True
+        except OSError:
+            continue
+    return False
+
+
+def exigir_requisitos_visita(fila: Solicitud) -> None:
+    if not requisitos_visita_completos(fila):
+        raise HTTPException(status_code=409, detail="Registra el PDF de evidencia y el polígono de campo de la visita técnica")
+
+
 def dictamenes_listos(fila: Solicitud) -> bool:
+    if not requisitos_visita_completos(fila):
+        return False
     juridico = (fila.dictamen_juridico or "").strip()
     tecnico = (fila.dictamen_tecnico or "").strip()
     if juridico == "no_procedente":
@@ -1423,6 +1449,7 @@ def dictamen_juridico(
     fila = exigir_vista(carga(db, solicitud_id), quien)
     if fila.estado != "recibida":
         raise HTTPException(status_code=409, detail="Solo se dictamina una solicitud ya recibida")
+    exigir_requisitos_visita(fila)
     marca = procede.strip().lower()
     if marca not in {"procedente", "no_procedente"}:
         raise HTTPException(status_code=422, detail="La marca es procedente o no procedente")
@@ -1503,8 +1530,9 @@ def guardar_informe_visita(solicitud_id: int, cuerpo: InformeVisitaEntrada, db: 
         raise HTTPException(422, 'El documento no corresponde al expediente')
     if cuerpo.estado == 'finalizado' and (not cuerpo.tecnico.strip() or (fila.programa != 'MFS' and cuerpo.fecha_visita is None)):
         raise HTTPException(422, 'Indica el técnico y la fecha efectiva para finalizar')
-    if cuerpo.estado == 'finalizado' and not fila.wkt:
-        raise HTTPException(422, 'Falta el polígono de la visita')
+    if cuerpo.estado == 'finalizado' and fila.programa == 'MFS' and not fila.wkt:
+        raise HTTPException(422, 'Falta el polígono del estudio')
+    exigir_requisitos_visita(fila)
     if cuerpo.estado == 'finalizado' and fila.programa != 'MFS' and resumen_superficie(fila).get('comprobada') is None:
         raise HTTPException(422, 'Falta la superficie comprobada')
     historial = list(previo.get('historial') or [])
@@ -1582,6 +1610,9 @@ def calcular_superficie(solicitud_id: int, cuerpo: ValidacionSuperficieEntrada, 
 @router.post("/solicitudes/{solicitud_id}/validacion-superficie/evidencia")
 def evidencia_visita(solicitud_id: int, archivo: UploadFile = File(...), db: Session = Depends(sesion), quien: dict = Depends(actor)):
     fila = _solicitud_para_validar_superficie(solicitud_id, db, quien)
+    if archivo.file.read(5) != b'%PDF-':
+        raise HTTPException(status_code=422, detail='La evidencia debe ser un PDF válido')
+    archivo.file.seek(0)
     ruta, nombre = guardar_pdf(fila.id, archivo)
     db.add(DocumentoSolicitud(solicitud_id=fila.id, clase="evidencia_visita", nombre=nombre, titulo="Evidencia o diagnóstico de visita", subido_por=quien["id"], ruta=ruta))
     db.commit()
@@ -1633,6 +1664,7 @@ def dictamen_tecnico(
     fila = exigir_vista(carga(db, solicitud_id), quien)
     if fila.estado != "dictaminada_juridico" or fila.dictamen_juridico != "procedente":
         raise HTTPException(status_code=409, detail="Solo se dictamina en lo técnico una solicitud con dictamen jurídico procedente")
+    exigir_requisitos_visita(fila)
     valor = marca.strip().lower()
     if valor not in {"factible", "no_factible"}:
         raise HTTPException(status_code=422, detail="La marca es factible o no factible")
