@@ -2323,8 +2323,8 @@ export function Lectura({ solicitud, convocatoria, marcas, onMarca, onNota, onCa
           <h3>Predio</h3>
           {marcarPredio ? (
             <div className="doc-marca">
-              <button type="button" className={marcas?.[PREDIO_ID]?.correcto === true ? 'marca ok' : 'marca'} onClick={() => onMarca(PREDIO_ID, true)} aria-label="Predio correcto">✓</button>
-              <button type="button" className={marcas?.[PREDIO_ID]?.correcto === false ? 'marca no' : 'marca'} onClick={() => onMarca(PREDIO_ID, false)} aria-label="Predio no correcto">✗</button>
+              <button type="button" className={marcas?.[PREDIO_ID]?.correcto === true ? 'marca ok' : 'marca'} onClick={() => onMarca?.(PREDIO_ID, true)} aria-label="Predio correcto">✓</button>
+              <button type="button" className={marcas?.[PREDIO_ID]?.correcto === false ? 'marca no' : 'marca'} onClick={() => onMarca?.(PREDIO_ID, false)} aria-label="Predio no correcto">✗</button>
             </div>
           ) : null}
         </div>
@@ -2380,8 +2380,8 @@ export function Lectura({ solicitud, convocatoria, marcas, onMarca, onNota, onCa
                     {conMarca ? (
                       <>
                         <div className="doc-marca">
-                          <button type="button" className={marca?.correcto === true ? 'marca ok' : 'marca'} onClick={() => onMarca(archivo.id, true)} aria-label="Aprobado">✓</button>
-                          <button type="button" className={marca?.correcto === false ? 'marca no' : 'marca'} onClick={() => onMarca(archivo.id, false)} aria-label="No aprobado">✗</button>
+                          <button type="button" className={marca?.correcto === true ? 'marca ok' : 'marca'} onClick={() => onMarca?.(archivo.id, true)} aria-label="Aprobado">✓</button>
+                          <button type="button" className={marca?.correcto === false ? 'marca no' : 'marca'} onClick={() => onMarca?.(archivo.id, false)} aria-label="No aprobado">✗</button>
                         </div>
                         <p className="nota">{marca?.correcto === true ? 'Aprobado' : marca?.correcto === false ? 'No aprobado' : 'En espera'}</p>
                         {marca?.correcto === false && onNota ? (
