@@ -102,3 +102,42 @@ The legacy `herramientas/recibir_predios_cc.py` utility uses the API, and its `-
 The independent visit report converted every array to text on load, including `tramos` objects. The visit form and service validation use those objects for CC, PSA, RHF, and PS; MFS uses scalar measurements. The report was adjusted to preserve the structure and display measurements by section, as well as PSA watershed, damage, and water fields. History displays objects as readable values.
 
 The frontend regression test checks preservation of the structures for the four programs and PSA keys. All 19 existing report service tests passed. The complete edit, save, reload, and finalization cycle, including documents and history, still needs to be verified through the interface with test data; therefore the defect is not considered closed. The potential original HTTP 422 has not been reproduced through the interface.
+
+## Multiprogram audit and validation status
+
+The matrix describes the current implementation, not a completed end-to-end run. `NOT_TESTED` means that code or a manual path exists but its full functional flow has not been validated in this work. `BLOCKED` means that the requested automated path is missing or lacks verified prerequisites. `NO_APLICA` is used only where the current system excludes the program. A historical result does not establish a new end-to-end pass.
+
+| Stage | CC | PSA | RHF | PS | MFS | Evidence or limitation |
+|---|---|---|---|---|---|---|
+| 1. User administration | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED | Five-account catalog and additional-account generation exist; historical account verification is recorded above. |
+| 2. Calls for applications | NOT_TESTED | NOT_TESTED | BLOCKED | BLOCKED | BLOCKED | Automation and local official PDFs are configured for CC and PSA only. |
+| 3. Applicant | NOT_TESTED | NOT_TESTED | BLOCKED | BLOCKED | BLOCKED | Automated scenarios currently support CC and PSA only. |
+| 4. Delegation intake | NOT_TESTED | NOT_TESTED | BLOCKED | BLOCKED | BLOCKED | CC and PSA paths exist; other programs require implementation and validation. |
+| 5. Technical visit | NOT_TESTED | NOT_TESTED | BLOCKED | BLOCKED | BLOCKED | Current delegation automation is restricted to CC and PSA. |
+| 6. Visit report | NOT_TESTED | NOT_TESTED | BLOCKED | BLOCKED | BLOCKED | Current standalone stage is consultation; editing and finalization remain pending. |
+| 7. Legal unit | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED | Manual-review entry point accepts five programs; workflow and evidence remain to be verified. |
+| 8. Technical area | NOT_TESTED | NOT_TESTED | BLOCKED | BLOCKED | BLOCKED | Automation accepts CC and PSA; PSA requires an explicit application ID. |
+| 9. Committee | NOT_TESTED | BLOCKED | BLOCKED | BLOCKED | BLOCKED | Automation selects CC records only. |
+| 10. List publication | BLOCKED | BLOCKED | BLOCKED | BLOCKED | BLOCKED | The application has publication and historical lists; no standalone automation stage exists. |
+| 11. Contract | NOT_TESTED | BLOCKED | BLOCKED | BLOCKED | BLOCKED | The current contract script is limited to CC. |
+| 12. Beneficiary final report | BLOCKED | BLOCKED | BLOCKED | BLOCKED | BLOCKED | No beneficiary submission stage is implemented in the runner. |
+| 13. Follow-up and closure | NOT_TESTED | BLOCKED | BLOCKED | BLOCKED | BLOCKED | Existing automation is CC-specific and requires a beneficiary final report. |
+| 14. Document management | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED | Program-specific read-only selection is implemented; downloading the three files requires an eligible fictional closure. |
+| 15. UIPPE | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED | Indicators were compared with the API in all five programs; the complete stage also requires verification of closure files. |
+| 16. Fiduciary | NO_APLICA | BLOCKED | NO_APLICA | NO_APLICA | NO_APLICA | The local delivery service restricts fiduciary notices to PSA. The runner still needs a PSA-compatible integration path. |
+| 17. Control body | NOT_TESTED | BLOCKED | BLOCKED | BLOCKED | BLOCKED | The script can locate fictional complaints from multiple programs, but the current runner rejects modules without `--programa` for non-CC programs. |
+
+On December 14, 2026, visible Chromium verified that each program's indicator row matched the local API. The deliberate nonexistent application ID `99999999` exercised the blocked document path; it does not establish whether eligible closed records exist. Indicator/API agreement is not an independent audit of the underlying counts. The generated JSON and screenshots are under `evidencias/<program>/uippe/`.
+
+The local `documentos/` directory contains the 2026 call and rules for CC and PSA, plus the gazette. The RHF, PS, and MFS directories contain no program-specific source documents. Their regulatory rules and institutional forms must be reviewed before implementing program-specific scenarios. The runner currently exposes 14 stages; user administration, list publication, and beneficiary final-report submission are not separate runner stages. The report stage does not yet implement editing, saving, or finalization. No complete five-program functional run or regulatory validation is claimed.
+
+Run the read-only regression checks with:
+
+```bash
+uv run python -m unittest discover -s tests -v
+uv run python -m compileall -q areas cc_automation tests flujo_integral.py
+uv run -m areas.uippe --programa PSA --id <fictional-closed-application-id>
+uv run -m areas.gestion_documental --programa PSA --id <fictional-closed-application-id>
+```
+
+The last two commands open visible Chromium and only read data. The application ID must refer to a fictional record in the local test instance. Existing user accounts and records must not be deleted or modified directly in PostgreSQL.

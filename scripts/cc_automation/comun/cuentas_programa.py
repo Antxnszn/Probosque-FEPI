@@ -3,6 +3,13 @@ from dataclasses import dataclass
 import re
 
 PROGRAMAS = ('CC', 'PSA', 'RHF', 'PS', 'MFS')
+NOMBRES_PROGRAMAS = {
+    'CC': 'Capturando Carbono',
+    'PSA': 'Pago por Servicios Ambientales Hidrológicos',
+    'RHF': 'Restauración Hidrológico-Forestal',
+    'PS': 'Plantaciones Sustentables',
+    'MFS': 'Manejo Forestal Sustentable',
+}
 TIPOS = ('propietario', 'poseedor', 'otro', 'sociedad', 'nucleo_agrario')
 PERFILES = {
     'propietario': ('Propietario', 'propietario'),

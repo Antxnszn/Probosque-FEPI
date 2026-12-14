@@ -1,4 +1,4 @@
-"""Verificación visual de expedientes de cierre CC ficticios."""
+"""Verificación visual de expedientes ficticios de cierre por programa."""
 import argparse
 import hashlib
 import io
@@ -14,15 +14,19 @@ from cc_automation.comun.credenciales import CredencialesLocales
 from cc_automation.areas.delegacion import DelegacionAutomation
 from cc_automation.comun.modelos import BASE, ROOT
 from cc_automation.comun.registro_solicitante import api_get
+from cc_automation.comun.cuentas_programa import PROGRAMAS
 
 LOG = logging.getLogger(__name__)
 PIEZAS = {'pagos':'Expediente de pagos','predio':'Expediente del predio','administrativo':'Expediente administrativo'}
 
 class GestionDocumentalAutomation:
     """Consulta archivos reales del sistema local sin generar cierres."""
-    def __init__(self) -> None:
+    def __init__(self, programa: str = 'CC') -> None:
+        if programa not in PROGRAMAS:
+            raise ValueError('Programa no admitido.')
+        self.programa = programa
         self.evidencia = DelegacionAutomation()
-        self.evidencia.carpeta = ROOT / 'evidencias' / 'CC' / 'gestion_documental' / datetime.now().strftime('%Y%m%d_%H%M%S_%f')
+        self.evidencia.carpeta = ROOT / 'evidencias' / programa / 'gestion_documental' / datetime.now().strftime('%Y%m%d_%H%M%S_%f')
 
     def seguridad(self, page: Page) -> None:
         def ruta(route):
@@ -50,18 +54,18 @@ class GestionDocumentalAutomation:
     def seleccionar(self, page: Page, identificador: int | None) -> dict:
         filas = api_get(page, '/archivo/solicitudes')
         if not isinstance(filas, list): raise RuntimeError('La bandeja no devolvió una lista de expedientes.')
-        claves = ('ficticio','ficticia','cc-test','demo-predio','predio de prueba')
-        filas = [f for f in filas if f.get('programa') == 'CC' and any(k in str(f.get('nombre_predio','')).casefold() for k in claves)]
+        claves = ('ficticio','ficticia',f'{self.programa.lower()}-test','demo-predio','predio de prueba')
+        filas = [f for f in filas if f.get('programa') == self.programa and any(k in str(f.get('nombre_predio','')).casefold() for k in claves)]
         if identificador is not None: filas = [f for f in filas if f.get('id') == identificador]
         if not filas:
-            raise RuntimeError('No hay expediente CC ficticio cerrado disponible en Gestión Documental.')
+            raise RuntimeError(f'No hay expediente {self.programa} ficticio cerrado disponible en Gestión Documental.')
         return sorted(filas, key=lambda f:f['id'])[0]
 
     def ejecutar(self, page: Page, identificador: int | None) -> None:
         fila = self.seleccionar(page, identificador)
         ident = fila['id']
         piezas = {p.get('clave'):p for p in (fila.get('cierre') or {}).get('archivos', [])}
-        self.evidencia.resultado.update({'solicitud_id':ident,'estado_final':fila.get('estado') or 'NOT_VERIFIED','cierre':(fila.get('cierre') or {}).get('tipo'),'archivos':[]})
+        self.evidencia.resultado.update({'programa': self.programa, 'solicitud_id':ident,'estado_final':fila.get('estado') or 'NOT_VERIFIED','cierre':(fila.get('cierre') or {}).get('tipo'),'archivos':[]})
         page.goto(BASE + '/tramite/archivo')
         page.get_by_role('heading',name='Expedientes del cierre',exact=True).wait_for()
         folio = str(fila.get('folio') or '')
@@ -109,8 +113,11 @@ class GestionDocumentalAutomation:
         logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
         parser = argparse.ArgumentParser(description=__doc__)
         parser.add_argument('--correo',default='gestion_documental@example.test')
-        parser.add_argument('--id',type=int,help='ID del expediente CC ficticio cerrado')
+        parser.add_argument('--id',type=int,help='ID del expediente ficticio cerrado')
+        parser.add_argument('--programa', type=str.upper, choices=PROGRAMAS, default='CC')
         args = parser.parse_args()
+        self.programa = args.programa
+        self.evidencia.carpeta = ROOT / 'evidencias' / self.programa / 'gestion_documental' / datetime.now().strftime('%Y%m%d_%H%M%S_%f')
         if not args.correo.lower().endswith('@example.test'): raise SystemExit('Solo se permiten cuentas ficticias @example.test.')
         self.evidencia.carpeta.mkdir(parents=True)
         try:
@@ -133,7 +140,8 @@ class GestionDocumentalAutomation:
         finally:
             datos = json.dumps(self.evidencia.resultado,ensure_ascii=False,indent=2)
             (self.evidencia.carpeta/'resultado.json').write_text(datos,encoding='utf-8')
-            if os.environ.get('CC_FLUJO_DOCUMENTAL_RESULTADO'):
-                Path(os.environ['CC_FLUJO_DOCUMENTAL_RESULTADO']).write_text(datos,encoding='utf-8')
+            destino = os.environ.get(f'{self.programa}_FLUJO_DOCUMENTAL_RESULTADO') or os.environ.get('CC_FLUJO_DOCUMENTAL_RESULTADO')
+            if destino:
+                Path(destino).write_text(datos,encoding='utf-8')
             print(f'Evidencia: {self.evidencia.carpeta}')
         if any(x['estado'] in ('FAIL','BLOCKED') for x in self.evidencia.resultado['resultados']): raise SystemExit(1)

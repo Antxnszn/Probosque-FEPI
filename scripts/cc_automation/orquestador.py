@@ -361,7 +361,11 @@ class FlujoIntegral:
             if not isinstance(resultado, dict):
                 raise ValueError('El resultado del módulo no es un objeto JSON.')
             ok, detalle = self.validar(etapa, resultado, proceso.returncode)
-            return self.registrar(numero, 'PASS' if ok else 'BLOCKED', detalle, codigo=proceso.returncode, resultado=str(archivo))
+            fallos = [x for x in resultado.get('resultados', []) if x.get('estado') == 'FAIL']
+            estado = 'PASS' if ok else 'FAIL' if fallos else 'BLOCKED'
+            if fallos:
+                detalle = '; '.join(str(x.get('detalle') or x.get('etapa') or 'Fallo') for x in fallos)
+            return self.registrar(numero, estado, detalle, codigo=proceso.returncode, resultado=str(archivo))
         except (KeyboardInterrupt, InterruptedError, EOFError):
             return self.registrar(numero, 'CANCELADO', 'Etapa interrumpida. Puede haber datos parciales; se verificará BD antes de repetir.')
         except Exception as exc:
@@ -501,6 +505,6 @@ class FlujoIntegral:
                                       'BLOCKED' if any(s not in ('PASS', 'REUSED', 'NO_APLICA') for s in ultimos.values()) else 'EJECUTADO')
             self.guardar()
             print(f'\nSesión terminada. Resultado: {self.reporte["estado"]}. No implica flujo E2E completo.')
-            for estado in ('PASS', 'REUSED', 'BLOCKED', 'CANCELADO', 'NO_APLICA'):
+            for estado in ('PASS', 'FAIL', 'BLOCKED', 'NOT_TESTED', 'REUSED', 'CANCELADO', 'NO_APLICA'):
                 print(f'{estado}: {sum(e["estado"] == estado for e in self.reporte["etapas"])}')
             print(f'Evidencia: {self.carpeta / "resultado.json"}')

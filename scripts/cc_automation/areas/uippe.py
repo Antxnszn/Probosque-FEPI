@@ -1,4 +1,4 @@
-"""Consulta visual de indicadores y expedientes CC para UIPPE."""
+"""Consulta visual de indicadores y expedientes por programa para UIPPE."""
 import argparse
 import json
 import logging
@@ -11,15 +11,17 @@ from cc_automation.comun.credenciales import CredencialesLocales
 from cc_automation.comun.modelos import BASE, ROOT
 from cc_automation.comun.registro_solicitante import api_get
 from cc_automation.areas.gestion_documental import GestionDocumentalAutomation
+from cc_automation.comun.cuentas_programa import NOMBRES_PROGRAMAS, PROGRAMAS
 
 LOG = logging.getLogger(__name__)
 
 class UippeAutomation:
     """Contrasta la tabla visible con la API y revisa expedientes cerrados."""
-    def __init__(self) -> None:
-        self.documental = GestionDocumentalAutomation()
+    def __init__(self, programa: str = 'CC') -> None:
+        self.programa = programa
+        self.documental = GestionDocumentalAutomation(programa)
         self.evidencia = self.documental.evidencia
-        self.evidencia.carpeta = ROOT / 'evidencias' / 'CC' / 'uippe' / datetime.now().strftime('%Y%m%d_%H%M%S_%f')
+        self.evidencia.carpeta = ROOT / 'evidencias' / programa / 'uippe' / datetime.now().strftime('%Y%m%d_%H%M%S_%f')
 
     def login(self, page: Page, correo: str) -> None:
         page.goto(BASE+'/tramite')
@@ -35,21 +37,22 @@ class UippeAutomation:
 
     def indicadores(self, page: Page) -> None:
         datos=api_get(page,'/indicadores')
-        filas=[f for f in datos if f.get('programa') == 'CC']
-        if len(filas)!=1: raise RuntimeError('La API no devolvió un único indicador de CC.')
+        filas=[f for f in datos if f.get('programa') == self.programa]
+        if len(filas)!=1: raise RuntimeError(f'La API no devolvió un único indicador de {self.programa}.')
         esperado=filas[0]
         page.goto(BASE+'/tramite/indicadores')
         page.get_by_role('heading',name='Indicadores del ejercicio',exact=True).wait_for()
-        renglon=page.get_by_role('row').filter(has_text='Capturando Carbono')
+        nombre = NOMBRES_PROGRAMAS[self.programa]
+        renglon=page.get_by_role('row').filter(has_text=nombre)
         renglon.wait_for(timeout=15000)
         valores=[c.strip() for c in renglon.locator('td').all_text_contents()]
-        esperado_ui=['Capturando Carbono',str(esperado['beneficiario']),str(esperado['lista_espera']),str(esperado['fuera'])]
-        self.evidencia.resultado['indicadores_cc']={'api':esperado,'pantalla':valores}
-        self.evidencia.captura(page,'indicadores_cc')
+        esperado_ui=[nombre,str(esperado['beneficiario']),str(esperado['lista_espera']),str(esperado['fuera'])]
+        self.evidencia.resultado.update({'programa': self.programa, 'indicadores': {'api':esperado,'pantalla':valores}})
+        self.evidencia.captura(page,'indicadores')
         if valores != esperado_ui:
-            self.evidencia.registrar('Indicadores CC','FAIL',f'Esperado {esperado_ui}; observado {valores}.')
+            self.evidencia.registrar(f'Indicadores {self.programa}','FAIL',f'Esperado {esperado_ui}; observado {valores}.')
         else:
-            self.evidencia.registrar('Indicadores CC','PASS',f'La tabla coincide con la API: {valores}.')
+            self.evidencia.registrar(f'Indicadores {self.programa}','PASS',f'La tabla coincide con la API: {valores}.')
 
     def ejecutar(self,page: Page,identificador: int | None) -> None:
         self.indicadores(page)
@@ -66,8 +69,12 @@ class UippeAutomation:
         logging.basicConfig(level=logging.INFO,format='%(levelname)s: %(message)s')
         parser=argparse.ArgumentParser(description=__doc__)
         parser.add_argument('--correo',default='uippe@example.test')
-        parser.add_argument('--id',type=int,help='ID del expediente CC ficticio cerrado')
+        parser.add_argument('--id',type=int,help='ID del expediente ficticio cerrado')
+        parser.add_argument('--programa',type=str.upper,choices=PROGRAMAS,default='CC')
         args=parser.parse_args()
+        self.programa = args.programa
+        self.documental.programa = args.programa
+        self.evidencia.carpeta = ROOT / 'evidencias' / self.programa / 'uippe' / datetime.now().strftime('%Y%m%d_%H%M%S_%f')
         if not args.correo.lower().endswith('@example.test'): raise SystemExit('Solo se permiten cuentas ficticias @example.test.')
         self.evidencia.carpeta.mkdir(parents=True)
         try:
@@ -90,7 +97,8 @@ class UippeAutomation:
         finally:
             datos=json.dumps(self.evidencia.resultado,ensure_ascii=False,indent=2)
             (self.evidencia.carpeta/'resultado.json').write_text(datos,encoding='utf-8')
-            if os.environ.get('CC_FLUJO_UIPPE_RESULTADO'):
-                Path(os.environ['CC_FLUJO_UIPPE_RESULTADO']).write_text(datos,encoding='utf-8')
+            destino = os.environ.get(f'{self.programa}_FLUJO_UIPPE_RESULTADO') or os.environ.get('CC_FLUJO_UIPPE_RESULTADO')
+            if destino:
+                Path(destino).write_text(datos,encoding='utf-8')
             print(f'Evidencia: {self.evidencia.carpeta}')
         if any(x['estado'] in ('FAIL','BLOCKED') for x in self.evidencia.resultado['resultados']): raise SystemExit(1)
