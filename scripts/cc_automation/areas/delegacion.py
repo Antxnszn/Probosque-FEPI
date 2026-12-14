@@ -1,4 +1,4 @@
-"""Automatización visual de recepción y visita técnica, sin persistencia automática."""
+"""Recepción, visita e informe independientes; escrituras solo con confirmación humana."""
 
 import argparse
 
@@ -9,6 +9,8 @@ import logging
 import os
 
 import re
+import time
+import math
 
 from datetime import date, datetime, timedelta
 
@@ -40,12 +42,19 @@ LOG = logging.getLogger(__name__)
 
 class DelegacionAutomation:
     """Prepara expedientes ficticios CC y PSA para revisión humana."""
+    PETICIONES_VISITA = (
+        ('POST', 'informe-visita/shapefile'),
+        ('PUT', 'validacion-superficie'),
+        ('POST', 'validacion-superficie/evidencia'),
+        ('PUT', 'informe-visita'),
+    )
     def __init__(self) -> None:
         self.programa = 'CC'
         self.convocatoria_id = None
         self.resultado: dict = {'resultados': [], 'errores_http': [], 'capturas': [], 'estado_final': 'NOT_VERIFIED'}
         self.carpeta: Path = ROOT / 'evidencias' / self.programa / 'delegaciones' / datetime.now().strftime('%Y%m%d_%H%M%S_%f')
-        self.control = {'solicitud_id': None, 'permitir': None, 'terminar': False}
+        self.control = {'solicitud_id': None, 'permitir': None, 'terminar': False, 'visita_pendientes': [], 'visita_en_curso': False, 'visita_autorizada': False, 'visita_inicio': None}
+        self.resultado['peticiones_visita'] = []
 
 
     def registrar(self, etapa: str, estado: str, detalle: str) -> None:
@@ -61,17 +70,36 @@ class DelegacionAutomation:
                 return r.abort()
             if req.method not in ('GET', 'HEAD', 'OPTIONS'):
                 sesion = req.method == 'POST' and url.path.endswith('/sesion')
-                consulta = url.path.endswith('/validacion-superficie/calcular')
+                prefijo = f"/api/tramite/v1/solicitudes/{self.control['solicitud_id']}/"
+                consulta = req.method == 'POST' and url.path == prefijo + 'validacion-superficie/calcular'
+                pendientes = self.control['visita_pendientes']
+                visita_aprobada = bool(pendientes and (req.method, url.path) == (pendientes[0][0], prefijo + pendientes[0][1]))
+                if visita_aprobada:
+                    pendientes.pop(0)
                 permiso = self.control['permitir']
                 ruta_aprobada = (permiso and req.method in ('POST', 'PUT') and
                                  url.path == f"/api/tramite/v1/solicitudes/{self.control['solicitud_id']}/{permiso}")
                 if ruta_aprobada:
                     self.control['permitir'] = None
-                if not (sesion or consulta or ruta_aprobada):
-                    return r.fulfill(status=403, content_type='application/json', body=json.dumps({'detail': 'Acción bloqueada: confirma la operación en la pantalla de recepción.'}))
+                if not (sesion or consulta or ruta_aprobada or visita_aprobada):
+                    return r.fulfill(status=403, content_type='application/json', body=json.dumps({'detail': 'Acción bloqueada: confirma la operación de esta etapa.'}))
             return r.continue_()
         page.route('**/*', route)
-        page.on('response', lambda r: self.resultado['errores_http'].append({'estado': r.status, 'url': r.url.split('?')[0]}) if r.status >= 400 else None)
+        def respuesta(r):
+            ruta = urlparse(r.url).path
+            if r.status >= 400:
+                error = {'estado': r.status, 'url': r.url.split('?')[0], 'metodo': r.request.method}
+                if not ruta.endswith('/sesion'):
+                    try: error['detalle'] = r.json()
+                    except Exception: pass
+                self.resultado['errores_http'].append(error)
+            prefijo = f"/api/tramite/v1/solicitudes/{self.control['solicitud_id']}/"
+            if self.control['visita_en_curso'] and ruta.startswith(prefijo) and (r.request.method, ruta[len(prefijo):]) in self.PETICIONES_VISITA:
+                self.resultado['peticiones_visita'].append({'metodo': r.request.method, 'ruta': ruta[len(prefijo):], 'estado': r.status})
+                if not r.ok or ruta == prefijo + 'informe-visita':
+                    self.control['visita_pendientes'] = []
+                    self.control['visita_en_curso'] = False
+        page.on('response', respuesta)
 
 
     def captura(self, page: Page, nombre: str) -> None:
@@ -258,7 +286,7 @@ class DelegacionAutomation:
         self.captura(page, 'visita_tecnica')
         self.resultado['campos'] = form.locator('input, select, textarea').evaluate_all('es => es.map(e => ({etiqueta:e.closest("label")?.innerText || e.name || e.type, valor:e.type === "file" ? Array.from(e.files).map(f => f.name) : e.value, marcado:e.type === "checkbox" ? e.checked : null}))')
         self.registrar('Visita técnica', 'PASS', 'Mediciones y archivos de prueba seleccionados en pantalla; sin persistir.')
-        self.informe(page, fila, geometria if 'geometria' in locals() else [], pdf)
+        self.resultado['superficie_objetivo_ha'] = float(superficie)
 
 
     @staticmethod
@@ -300,43 +328,129 @@ class DelegacionAutomation:
         for etiqueta, valor in opciones.items():
             self.seleccionar_opcion(form, etiqueta, valor)
         self.resultado['mediciones_psa_sinteticas'] = {'formacion': 'Bosque templado', **valores, **opciones}
-    def informe(self, page: Page, fila: dict, geometria: list[Path], pdf: Path) -> None:
-        informe = page.context.new_page()
-        informe.set_default_timeout(5000)
-        self.seguridad(informe)
-        informe.goto(f"{BASE}/tramite/solicitudes/{fila['id']}/informe-visita")
-        informe.get_by_role('heading', name='Informe de visita técnica').wait_for()
-        informe.get_by_label('Fecha efectiva de visita').fill(fila.get('fecha_visita') or date.today().isoformat())
-        informe.get_by_label('Técnico que realizó la inspección').fill('Técnico ficticio de prueba')
-        informe.get_by_label('Observaciones', exact=True).fill('PRUEBA DE SOFTWARE: datos simulados; no se realizó visita.')
-        if self.programa == 'PSA':
-            for etiqueta, valor in (
-                ('Cobertura o zona forestal', 'Bosque templado'),
-                ('Cobertura forestal (%)', '80'),
-                ('Tipo de corriente o cuerpo de agua', 'Río o arroyo permanente'),
-            ):
-                informe.get_by_label(etiqueta, exact=True).fill(valor)
-            for etiqueta, valor in (
-                ('Corriente o cuerpo de agua', 'si'),
-                ('Evidencia de tala', 'no'),
-                ('Cambio de uso de suelo', 'no'),
-            ):
-                self.seleccionar_opcion(informe, etiqueta, valor)
-        else:
-            for etiqueta, valor in [('Zona forestal','Templada, semiárida y bosque tropical caducifolio'),('Densidad de arbolado (%)','70'),('Edad de establecimiento (años)','5'),('Cobertura de bosque natural','10 %')]:
-                informe.get_by_label(etiqueta, exact=True).fill(valor)
-            self.seleccionar_opcion(informe, 'Otro mecanismo de compensación de carbono', 'no')
-        for extension, ruta in zip(('shp','shx','dbf'), geometria):
-            informe.locator(f'input[name={extension}]').set_input_files(str(ruta))
-        informe.locator('input[name=archivo]').set_input_files(str(pdf))
-        for control in informe.locator('input:not([type=hidden]):not([type=checkbox]), select, textarea').all():
-            if control.is_enabled() and (not control.input_value() if control.get_attribute('type') != 'file' else not control.evaluate('(e) => e.files.length')):
-                etiqueta = control.get_attribute("name") or control.evaluate('e => e.closest("label")?.innerText')
-                raise RuntimeError(f"Campo del informe sin completar: {etiqueta}")
-        self.captura(informe, 'informe_visita')
-        self.resultado['campos_informe'] = informe.locator('input, select, textarea').evaluate_all('es => es.map(e => ({etiqueta:e.closest("label")?.innerText || e.name || e.type, valor:e.type === "file" ? Array.from(e.files).map(f => f.name) : e.value}))')
-        self.registrar('Informe de visita', 'NOT_VERIFIED', 'Campos capturados; adjuntar archivos y asociarlos requiere guardado, no autorizado.')
+    def consultar_visita(self, token: str, identificador: int) -> tuple[dict, dict]:
+        def leer(ruta):
+            req = Request(f"{BASE}/api/tramite/v1/solicitudes/{identificador}{ruta}", headers={'Authorization': f'Bearer {token}', 'Accept': 'application/json'})
+            with urlopen(req, timeout=15) as response:
+                return json.load(response)
+        return leer(''), leer('/informe-visita')
 
+    def verificar_visita(self, detalle: dict, respuesta: dict, nueva: bool = False) -> bool:
+        informe = respuesta.get('informe') or {}
+        superficie = respuesta.get('superficie') or {}
+        datos = informe.get('datos') or {}
+        documentos = respuesta.get('documentos') or []
+        asociados = set(informe.get('documentos') or [])
+        evidencias = [d for d in documentos if d.get('clase') == 'evidencia_visita' and d.get('id') in asociados]
+        minutas = [d for d in documentos if d.get('clase') == 'minuta_visita']
+        self.resultado.update({'estado_final': detalle.get('estado'), 'folio': detalle.get('folio'), 'informe_visita': informe, 'superficie_visita': superficie, 'documentos_visita': documentos})
+        def comprobar(etapa, ok, mensaje):
+            self.registrar(etapa, 'PASS' if ok else 'FAIL', mensaje)
+            return bool(ok)
+        def numero(valor):
+            try:
+                n = float(valor)
+                return n if math.isfinite(n) else None
+            except (ValueError, TypeError): return None
+        comprobada = numero(superficie.get('comprobada'))
+        geografica = numero(superficie.get('geografica'))
+        objetivo = self.resultado.get('superficie_objetivo_ha')
+        area_ok = comprobada is not None and comprobada > 0 and geografica is not None and geografica > 0
+        if nueva and area_ok and objetivo is not None:
+            area_ok = abs(comprobada - objetivo) <= 0.1 and abs(geografica - objetivo) <= 0.1
+        checks = [
+            comprobar('Superficie de visita', area_ok, f'Comprobada={comprobada}; geográfica={geografica} ha.'),
+            comprobar('Polígono', bool(detalle.get('poligono_visita')) and geografica is not None and geografica > 0, 'Polígono de campo diferenciado del polígono del solicitante.'),
+            comprobar('Informe persistido', bool(informe.get('version')) and informe.get('estado') in ('borrador', 'finalizado') and bool(informe.get('fecha_visita')) and bool(informe.get('tecnico')), f"Versión={informe.get('version')}; estado={informe.get('estado')}."),
+            comprobar('Evidencia asociada', bool(evidencias), f'{len(evidencias)} PDF de evidencia asociados al informe.'),
+            comprobar('Minuta', bool(minutas), f'{len(minutas)} minutas registradas por API.'),
+        ]
+        if self.programa == 'PSA':
+            esperado = {'cuenca_alta': '60', 'cuenca_media': '40', 'tala': 'no', 'plagas': 'no', 'incendio': 'no', 'cambio_suelo': 'no', 'clase_agua': 'permanente'}
+            if nueva:
+                faltantes = [k for k,v in esperado.items() if str(datos.get(k, '')) != v]
+                tramos = datos.get('tramos')
+                tramos_ok = isinstance(tramos, list) and any(isinstance(t, dict) and t.get('concepto') == 'templado' and numero(t.get('cobertura')) == 80 for t in tramos)
+            else:
+                faltantes = [k for k in esperado if datos.get(k) in (None, '')]
+                tramos = datos.get('tramos')
+                tramos_ok = isinstance(tramos, list) and bool(tramos) and all(isinstance(t, dict) and t.get('concepto') and numero(t.get('cobertura')) is not None for t in tramos)
+            checks.append(comprobar('Mediciones PSA', not faltantes and tramos_ok, f'Campos faltantes o distintos: {faltantes}; formación y cobertura: {tramos_ok}.'))
+        if nueva:
+            recibidas = [(r['metodo'],r['ruta']) for r in self.resultado['peticiones_visita'] if 200 <= r['estado'] < 300]
+            checks.append(comprobar('Secuencia de persistencia', recibidas == list(self.PETICIONES_VISITA), f'Respuestas exitosas: {recibidas}.'))
+        ok = all(checks) and not any(r['estado'] in ('FAIL','BLOCKED') for r in self.resultado['resultados'])
+        self.resultado['persistencia_verificada'] = ok
+        return ok
+
+    def revisar_visita(self, page: Page, fila: dict) -> None:
+        token = page.evaluate("localStorage.getItem('fepi_tramite_token')")
+        if not token: raise RuntimeError('No hay sesión para verificar la visita.')
+        def autorizar(source, accion):
+            if accion == 'guardar':
+                if self.control['visita_autorizada'] or self.control['terminar']:
+                    return False
+                self.control['visita_autorizada'] = True
+                self.control['visita_en_curso'] = True
+                self.control['visita_inicio'] = time.monotonic()
+                self.control['visita_pendientes'] = list(self.PETICIONES_VISITA)
+                return True
+            if accion == 'terminar':
+                if self.control['visita_en_curso']: return False
+                self.control['terminar'] = True
+                return True
+            return False
+        page.expose_binding('cc_visita_accion', autorizar)
+        page.evaluate(r'''() => {
+          let reentrada = false;
+          const form = document.querySelector('form.validacion-forma');
+          if (!form) throw new Error('No se encontró el formulario de visita');
+          document.addEventListener('click', e => {
+            const boton = e.target.closest('button');
+            if (!boton || reentrada || !form.contains(boton) || boton.textContent.trim() !== 'Guardar visita') return;
+            e.preventDefault(); e.stopImmediatePropagation();
+            if (document.getElementById('confirmar-visita-prueba')) return;
+            const fondo = document.createElement('div'); fondo.id = 'confirmar-visita-prueba';
+            fondo.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:2147483647;display:grid;place-items:center';
+            const caja = document.createElement('div'); caja.style.cssText = 'background:white;color:#173b2c;padding:24px;border-radius:8px;max-width:460px;font:16px sans-serif';
+            const texto = document.createElement('p'); texto.textContent = '¿Confirmas guardar las mediciones y archivos sintéticos de este expediente de prueba?';
+            const cancelar = document.createElement('button'); cancelar.type='button'; cancelar.textContent='Cancelar'; cancelar.onclick=()=>fondo.remove();
+            const confirmar = document.createElement('button'); confirmar.type='button'; confirmar.textContent='Confirmar guardado';
+            confirmar.onclick=async()=>{ confirmar.disabled=true; const ok=await window.cc_visita_accion('guardar'); fondo.remove(); if(ok){reentrada=true;boton.click();reentrada=false;} };
+            caja.append(texto,cancelar,confirmar); fondo.append(caja); document.body.append(fondo);
+          },true);
+          const terminar=document.createElement('button'); terminar.type='button'; terminar.textContent='Terminar visita';
+          terminar.style.cssText='position:fixed;right:20px;bottom:20px;z-index:2147483646;padding:12px;background:#214f3d;color:white;border:0;border-radius:6px;cursor:pointer';
+          terminar.onclick=async()=>{ if(!(await window.cc_visita_accion('terminar'))) terminar.textContent='Guardado en curso; vuelve a pulsar al terminar'; };
+          document.body.append(terminar);
+        }''')
+        print('Revisa la visita, pulsa Guardar visita y confirma. Espera la respuesta de la interfaz y pulsa Terminar visita.', flush=True)
+        while not self.control['terminar'] and not page.is_closed():
+            if self.control['visita_en_curso'] and time.monotonic() - self.control['visita_inicio'] > 90:
+                self.control['visita_pendientes'] = []
+                self.control['visita_en_curso'] = False
+                self.registrar('Guardado de visita', 'FAIL', 'La secuencia no terminó; comprueba la interfaz y termina la visita para consultar la persistencia parcial.')
+            try: page.wait_for_timeout(250)
+            except Exception:
+                if not page.is_closed(): raise
+        self.control['visita_pendientes'] = []
+        detalle, respuesta = self.consultar_visita(token, fila['id'])
+        if not page.is_closed(): self.captura(page, 'visita_despues')
+        if not self.control['visita_autorizada']:
+            self.registrar('Guardado de visita', 'NOT_VERIFIED', 'El usuario no autorizó el guardado.')
+            return
+        self.verificar_visita(detalle, respuesta, nueva=True)
+
+    def informe(self, page: Page, fila: dict) -> None:
+        token = page.evaluate("localStorage.getItem('fepi_tramite_token')")
+        detalle, respuesta = self.consultar_visita(token, fila['id'])
+        self.verificar_visita(detalle, respuesta)
+        page.goto(f"{BASE}/tramite/solicitudes/{fila['id']}/informe-visita")
+        page.get_by_role('heading', name='Informe de visita técnica').wait_for(timeout=15000)
+        page.get_by_role('heading', name='Identificación', exact=True).wait_for(timeout=15000)
+        self.captura(page, 'informe_visita')
+        print('Consulta del informe persistido. Las escrituras están bloqueadas; no se vuelven a cargar archivos.')
+        input('Presiona Enter para cerrar el informe: ')
 
     def run(self) -> None:
         logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
@@ -345,7 +459,7 @@ class DelegacionAutomation:
         parser.add_argument('--id', type=int, help='ID del expediente ficticio')
         parser.add_argument('--programa', type=str.upper, choices=('CC', 'PSA'), default='CC')
         parser.add_argument('--convocatoria-id', type=int)
-        parser.add_argument('--etapa', choices=('auto', 'recepcion', 'visita'), default='auto')
+        parser.add_argument('--etapa', choices=('auto', 'recepcion', 'visita', 'informe'), default='auto')
         parser.add_argument('--revision', choices=('simulada', 'correccion'), default='simulada', help='Marcas para la recepción de prueba')
         args = parser.parse_args()
         if args.id is not None and args.id <= 0:
@@ -374,22 +488,31 @@ class DelegacionAutomation:
                     self.resultado.update({'solicitud_id': fila['id'], 'estado_inicial': fila['estado'], 'delegacion': fila['delegacion'], 'convocatoria_id': fila.get('convocatoria_id')})
                     if args.etapa == 'recepcion' and fila['estado'] != 'enviada':
                         raise RuntimeError('La recepción exige una solicitud enviada; no se repetirá una recepción existente.')
-                    if args.etapa == 'visita' and fila['estado'] != 'recibida':
+                    if args.etapa in ('visita', 'informe') and fila['estado'] != 'recibida':
                         raise RuntimeError('La visita exige una solicitud recibida con folio.')
                     self.control['solicitud_id'] = fila['id']
-                    page.goto(f"{BASE}/tramite/solicitudes/{fila['id']}")
-                    page.locator('.review-grid').first.wait_for(timeout=15000)
-                    if fila['estado'] == 'enviada':
-                        self.recepcion(page, fila, args.revision)
-                        if not any(x['estado'] == 'BLOCKED' for x in self.resultado['resultados']):
-                            self.revisar_recepcion(page, fila)
+                    etapa = args.etapa if args.etapa != 'auto' else ('recepcion' if fila['estado'] == 'enviada' else 'visita')
+                    self.resultado['etapa'] = etapa
+                    if etapa == 'informe':
+                        self.informe(page, fila)
                     else:
-                        if not fila.get('folio'):
-                            raise RuntimeError('El expediente recibido no tiene folio.')
-                        self.resultado['estado_final'] = fila['estado']
-                        self.visita(page, fila)
-                        print('Revisa la pantalla; las acciones de guardado están bloqueadas.')
-                        input('Presiona Enter en esta terminal cuando termines: ')
+                        page.goto(f"{BASE}/tramite/solicitudes/{fila['id']}")
+                        page.locator('.review-grid').first.wait_for(timeout=15000)
+                        if fila['estado'] == 'enviada':
+                            self.recepcion(page, fila, args.revision)
+                            if not any(x['estado'] == 'BLOCKED' for x in self.resultado['resultados']):
+                                self.revisar_recepcion(page, fila)
+                        else:
+                            if not fila.get('folio'):
+                                raise RuntimeError('El expediente recibido no tiene folio.')
+                            self.resultado['estado_final'] = fila['estado']
+                            token = page.evaluate("localStorage.getItem('fepi_tramite_token')")
+                            detalle, previo = self.consultar_visita(token, fila['id'])
+                            if previo.get('informe') or previo.get('documentos') or (previo.get('superficie') or {}).get('comprobada') is not None or detalle.get('poligono_visita'):
+                                raise RuntimeError('Ya hay datos de visita persistidos (completos o parciales). Ejecuta --etapa informe para revisar; no se sobrescribirán.')
+                            self.visita(page, fila)
+                            if not any(x['estado'] in ('BLOCKED','FAIL') for x in self.resultado['resultados']):
+                                self.revisar_visita(page, fila)
                 except Exception:
                     try:
                         self.captura(page, 'error')
@@ -407,7 +530,7 @@ class DelegacionAutomation:
             if destino_flujo:
                 Path(destino_flujo).write_text(json.dumps(self.resultado, ensure_ascii=False, indent=2), encoding='utf-8')
             print(f'Evidencia: {self.carpeta}')
-        if self.resultado.get('estado_inicial') == 'enviada' and not self.resultado.get('persistencia_verificada'):
+        if self.resultado.get('etapa') in ('recepcion', 'visita', 'informe') and not self.resultado.get('persistencia_verificada'):
             raise SystemExit(1)
         if any(r['estado'] in ('FAIL', 'BLOCKED') for r in self.resultado['resultados']):
             raise SystemExit(1)
