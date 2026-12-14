@@ -43,7 +43,7 @@ export function BandejaComite() {
 }
 
 export function ResultadosComite() {
-  return <Permitido><h1>Publicación del ejercicio</h1><p className="subtitle">En esta pantalla, con el acta firmada, las tres listas del programa quedan en su convocatoria publicada. Quien solicitó lee en Avisos si quedó como persona beneficiaria, en espera o sin aprobación.</p><PublicacionListas /></Permitido>;
+  return <Permitido><h1>Publicación del ejercicio</h1><p className="subtitle">En esta pantalla, con el acta firmada, las tres listas del programa quedan en su convocatoria publicada. Una lista posterior se suma con otra sesión y no borra la anterior. Quien cambió de lugar lee el aviso nuevo.</p><PublicacionListas /></Permitido>;
 }
 
 export function ExpedienteComite() {

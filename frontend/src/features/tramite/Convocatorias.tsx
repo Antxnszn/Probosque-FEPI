@@ -15,7 +15,9 @@ const PROGRAMAS = [
 type Programa = { clave: string; nombre: string };
 type Anexo = { id: number; nombre: string; tipo: string; programa: string | null; nombre_programa: string | null };
 type RenglonPublicado = { folio: string; municipio: string; delegacion: string; modalidad: string; superficie: string | null; monto: string | null; motivo: string; lugar: number | null };
-type ListaPublicada = { programa: string; nombre_programa: string; pdf_id: number | null; beneficiarios: RenglonPublicado[]; espera: RenglonPublicado[]; no_factibles: RenglonPublicado[] };
+type PublicacionLista = { tipo?: string; sesion?: string; acuerdo?: string; fecha?: string; pdf_id: number | null; beneficiarios: RenglonPublicado[]; espera: RenglonPublicado[]; no_factibles: RenglonPublicado[] };
+type ListaPublicada = { programa: string; nombre_programa: string; pdf_id?: number | null; beneficiarios?: RenglonPublicado[]; espera?: RenglonPublicado[]; no_factibles?: RenglonPublicado[]; vigente?: PublicacionLista; anteriores?: PublicacionLista[] };
+const NOMBRES_PUBLICACION: Record<string, string> = { primera: 'Primera publicación', asignacion_posterior: 'Asignación posterior', reasignacion: 'Reasignación', correccion: 'Corrección' };
 type Convocatoria = {
   id: number;
   titulo: string;
@@ -48,6 +50,72 @@ function hectareasPublicas(valor: string | null) {
   return `${numero.toLocaleString('es-MX', { maximumFractionDigits: 2 })} ha`;
 }
 
+function TablasPublicadas({ convocatoriaId, titulo, datos, onError }: { convocatoriaId: number; titulo: string; datos: PublicacionLista; onError: (texto: string) => void }) {
+  const grupos = new Map<string, RenglonPublicado[]>();
+  datos.beneficiarios.forEach((item) => {
+    const delegacion = item.delegacion || 'Sin delegación';
+    grupos.set(delegacion, [...(grupos.get(delegacion) || []), item]);
+  });
+  const totalHa = datos.beneficiarios.reduce((total, item) => total + (Number(item.superficie) || 0), 0);
+  const totalMonto = datos.beneficiarios.reduce((total, item) => total + (Number(item.monto) || 0), 0);
+  const tipo = NOMBRES_PUBLICACION[datos.tipo || ''] || '';
+  return (
+    <section className="consulta-bloque">
+      <h2>{titulo}</h2>
+      <p className="nota">{[tipo, datos.fecha, datos.sesion ? `Sesión ${datos.sesion}` : '', datos.acuerdo ? `Acuerdo ${datos.acuerdo}` : ''].filter(Boolean).join(' · ') || 'Lista publicada.'}</p>
+      <h3>Personas beneficiarias</h3>
+      <div className="tabla" style={{ overflowX: 'auto' }}>
+        <table>
+          <thead><tr><th>Delegación</th><th>Folio</th><th>Municipio</th><th>Modalidad</th><th>Superficie asignada</th><th>Monto</th></tr></thead>
+          <tbody>
+            {[...grupos.entries()].map(([delegacion, items]) => {
+              const ha = items.reduce((total, item) => total + (Number(item.superficie) || 0), 0);
+              const monto = items.reduce((total, item) => total + (Number(item.monto) || 0), 0);
+              return (
+                <Fragment key={delegacion}>
+                  {items.map((item, indice) => (
+                    <tr key={`${titulo}-${delegacion}-${indice}`}>
+                      <td>{delegacion}</td><td>{item.folio}</td><td>{item.municipio || '—'}</td><td>{item.modalidad || 'N/A'}</td><td>{hectareasPublicas(item.superficie)}</td><td>{monedaPublica(item.monto)}</td>
+                    </tr>
+                  ))}
+                  <tr className="sub"><td>{delegacion}</td><td colSpan={3}>Subtotal</td><td>{hectareasPublicas(String(ha))}</td><td>{monedaPublica(String(monto))}</td></tr>
+                </Fragment>
+              );
+            })}
+            {datos.beneficiarios.length ? <tr className="sub"><td>Estado</td><td colSpan={3}>Total</td><td>{hectareasPublicas(String(totalHa))}</td><td>{monedaPublica(String(totalMonto))}</td></tr> : null}
+          </tbody>
+        </table>
+        {datos.beneficiarios.length === 0 ? <p className="nota">No hay personas beneficiarias en esta lista.</p> : null}
+      </div>
+      <h3>Lista de espera</h3>
+      <div className="tabla" style={{ overflowX: 'auto' }}>
+        <table>
+          <thead><tr><th>Lugar</th><th>Folio</th><th>Municipio</th><th>Monto</th><th>Por qué quedó aquí</th></tr></thead>
+          <tbody>
+            {datos.espera.map((item) => (
+              <tr key={`${titulo}-espera-${item.folio}`}><td>{item.lugar || '—'}</td><td>{item.folio}</td><td>{item.municipio || '—'}</td><td>{monedaPublica(item.monto)}</td><td>{item.motivo || '—'}</td></tr>
+            ))}
+          </tbody>
+        </table>
+        {datos.espera.length === 0 ? <p className="nota">No hay solicitudes en espera.</p> : null}
+      </div>
+      <h3>No factibles</h3>
+      <div className="tabla" style={{ overflowX: 'auto' }}>
+        <table>
+          <thead><tr><th>Folio</th><th>Municipio</th><th>Motivo</th></tr></thead>
+          <tbody>
+            {datos.no_factibles.map((item) => (
+              <tr key={`${titulo}-no-${item.folio}`}><td>{item.folio}</td><td>{item.municipio || '—'}</td><td>{item.motivo || '—'}</td></tr>
+            ))}
+          </tbody>
+        </table>
+        {datos.no_factibles.length === 0 ? <p className="nota">No hay solicitudes no factibles.</p> : null}
+      </div>
+      {datos.pdf_id ? <button type="button" className={accion} onClick={() => abrirArchivo(`/api/tramite/v1/convocatorias/${convocatoriaId}/anexos/${datos.pdf_id}/archivo`).catch((causa) => onError(mensajeDe(causa)))}>Descargar PDF</button> : null}
+    </section>
+  );
+}
+
 function ListasAnidadas({ fila, onError }: { fila: Convocatoria; onError: (texto: string) => void }) {
   const listas = fila.listas || [];
   if (listas.length === 0 && !fila.resultado) {
@@ -56,71 +124,14 @@ function ListasAnidadas({ fila, onError }: { fila: Convocatoria; onError: (texto
   return (
     <>
       {listas.map((lista) => {
-        const grupos = new Map<string, RenglonPublicado[]>();
-        lista.beneficiarios.forEach((item) => {
-          const delegacion = item.delegacion || 'Sin delegación';
-          grupos.set(delegacion, [...(grupos.get(delegacion) || []), item]);
-        });
-        const totalHa = lista.beneficiarios.reduce((total, item) => total + (Number(item.superficie) || 0), 0);
-        const totalMonto = lista.beneficiarios.reduce((total, item) => total + (Number(item.monto) || 0), 0);
+        const vigente = lista.vigente || { pdf_id: lista.pdf_id ?? null, beneficiarios: lista.beneficiarios || [], espera: lista.espera || [], no_factibles: lista.no_factibles || [] };
         return (
-          <section key={lista.programa} className="consulta-bloque">
-            <h2>Listas de {lista.nombre_programa}</h2>
-            <h3>Personas beneficiarias</h3>
-            <div className="tabla" style={{ overflowX: 'auto' }}>
-              <table>
-                <thead><tr><th>Delegación</th><th>Folio</th><th>Municipio</th><th>Modalidad</th><th>Superficie asignada</th><th>Monto</th></tr></thead>
-                <tbody>
-                  {[...grupos.entries()].map(([delegacion, items]) => {
-                    const ha = items.reduce((total, item) => total + (Number(item.superficie) || 0), 0);
-                    const monto = items.reduce((total, item) => total + (Number(item.monto) || 0), 0);
-                    return (
-                      <Fragment key={delegacion}>
-                        {items.map((item, indice) => (
-                          <tr key={`${lista.programa}-${delegacion}-${indice}`}>
-                            <td>{delegacion}</td>
-                            <td>{item.folio}</td>
-                            <td>{item.municipio || '—'}</td>
-                            <td>{item.modalidad || 'N/A'}</td>
-                            <td>{hectareasPublicas(item.superficie)}</td>
-                            <td>{monedaPublica(item.monto)}</td>
-                          </tr>
-                        ))}
-                        <tr className="sub"><td>{delegacion}</td><td colSpan={3}>Subtotal</td><td>{hectareasPublicas(String(ha))}</td><td>{monedaPublica(String(monto))}</td></tr>
-                      </Fragment>
-                    );
-                  })}
-                  {lista.beneficiarios.length ? <tr className="sub"><td>Estado</td><td colSpan={3}>Total</td><td>{hectareasPublicas(String(totalHa))}</td><td>{monedaPublica(String(totalMonto))}</td></tr> : null}
-                </tbody>
-              </table>
-              {lista.beneficiarios.length === 0 ? <p className="nota">No hay personas beneficiarias en esta lista.</p> : null}
-            </div>
-            <h3>Lista de espera</h3>
-            <div className="tabla" style={{ overflowX: 'auto' }}>
-              <table>
-                <thead><tr><th>Lugar</th><th>Folio</th><th>Municipio</th><th>Monto</th><th>Por qué quedó aquí</th></tr></thead>
-                <tbody>
-                  {lista.espera.map((item) => (
-                    <tr key={`${lista.programa}-espera-${item.folio}`}><td>{item.lugar || '—'}</td><td>{item.folio}</td><td>{item.municipio || '—'}</td><td>{monedaPublica(item.monto)}</td><td>{item.motivo || '—'}</td></tr>
-                  ))}
-                </tbody>
-              </table>
-              {lista.espera.length === 0 ? <p className="nota">No hay solicitudes en espera.</p> : null}
-            </div>
-            <h3>No factibles</h3>
-            <div className="tabla" style={{ overflowX: 'auto' }}>
-              <table>
-                <thead><tr><th>Folio</th><th>Municipio</th><th>Motivo</th></tr></thead>
-                <tbody>
-                  {lista.no_factibles.map((item) => (
-                    <tr key={`${lista.programa}-no-${item.folio}`}><td>{item.folio}</td><td>{item.municipio || '—'}</td><td>{item.motivo || '—'}</td></tr>
-                  ))}
-                </tbody>
-              </table>
-              {lista.no_factibles.length === 0 ? <p className="nota">No hay solicitudes no factibles.</p> : null}
-            </div>
-            {lista.pdf_id ? <button type="button" className={accion} onClick={() => abrirArchivo(`/api/tramite/v1/convocatorias/${fila.id}/anexos/${lista.pdf_id}/archivo`).catch((causa) => onError(mensajeDe(causa)))}>Descargar PDF</button> : null}
-          </section>
+          <Fragment key={lista.programa}>
+            <TablasPublicadas convocatoriaId={fila.id} titulo={`Listas de ${lista.nombre_programa}`} datos={vigente} onError={onError} />
+            {(lista.anteriores || []).map((anterior, indice) => (
+              <TablasPublicadas key={`${lista.programa}-anterior-${indice}`} convocatoriaId={fila.id} titulo={`Publicación anterior de ${lista.nombre_programa}`} datos={anterior} onError={onError} />
+            ))}
+          </Fragment>
         );
       })}
       {fila.resultado ? (

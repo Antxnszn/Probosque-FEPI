@@ -2390,11 +2390,15 @@ export function Lectura({ solicitud, convocatoria, marcas, onMarca, onNota, onCa
                           </label>
                         ) : null}
                       </>
+                    ) : archivo.clase === 'fo_pb_505' ? (
+                      <p className="nota">{marcaJuridica(solicitud.dictamen_juridico) || 'Sin dictamen jurídico'}</p>
+                    ) : archivo.clase === 'dictamen_tecnico' ? (
+                      <p className="nota">{solicitud.dictamen_tecnico === 'factible' ? 'Factible' : solicitud.dictamen_tecnico === 'no_factible' ? 'No factible' : 'Sin dictamen técnico'}</p>
                     ) : (
                       <>
                         {delegacion ? <p className="nota">{delegacion.correcto ? '✓ Aprobado en la delegación' : `✗ No aprobado en la delegación: ${delegacion.nota}`}</p> : null}
                         {juridica && juridica.archivo_id !== -1 ? <p className="nota">{juridica.correcto ? '✓ Aprobado en el dictamen jurídico' : `✗ No aprobado en el dictamen jurídico: ${juridica.nota}`}</p> : null}
-                        {!juridico && !delegacion && !juridica ? <p className="nota">En espera</p> : null}
+                        {!delegacion && !juridica ? <p className="nota">En espera</p> : null}
                       </>
                     )}
                     {[delegacion, juridica].filter(Boolean).map((revision, indice) => revision ? <div key={indice}>

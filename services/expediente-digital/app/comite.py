@@ -16,7 +16,7 @@ from app.db import sesion
 from app.geometria import carpeta_solicitud
 from app.modelos import DocumentoSolicitud, ResolucionComite, Solicitud
 from app.nombres import uniformar_nombres
-from app.solicitudes import ESTADOS_LISTA, carga, marcar, puede_ver, serializar
+from app.solicitudes import ESTADOS_LISTA, carga, dictamenes_listos, marcar, puede_ver, serializar
 from app.superficie import numero_superficie
 
 router = APIRouter(prefix="/interno/v1/comite", tags=["comite"])
@@ -61,9 +61,23 @@ class RenglonLista(BaseModel):
 class PublicarListasEntrada(BaseModel):
     programa: str
     renglones: list[RenglonLista] = []
+    tipo: str = "primera"
+    sesion: str = ""
+    acuerdo: str = ""
+    fecha: date | None = None
+    motivo: str = ""
+    audiencia: bool = False
 
 
 CORTES = {"beneficiario": "aprobada", "espera": "lista_espera", "no_factible": "no_aprobada"}
+TIPOS_PUBLICACION = {"primera", "asignacion_posterior", "reasignacion", "correccion"}
+TITULOS_PUBLICACION = {
+    "primera": "Primera publicación",
+    "asignacion_posterior": "Asignación posterior",
+    "reasignacion": "Reasignación",
+    "correccion": "Corrección",
+}
+ESTADOS_DESPUES = {"formalizada", "seguimiento", "cerrada", "archivada"}
 AVISO = {
     "aprobada": "incluye esta solicitud como persona beneficiaria",
     "lista_espera": "deja esta solicitud en espera",
@@ -81,11 +95,11 @@ def acceso(quien: dict):
 def bandeja(db: Session = Depends(sesion), quien: dict = Depends(actor)):
     acceso(quien)
     filas = db.scalars(select(Solicitud).order_by(Solicitud.id.desc())).all()
-    resoluciones = {r.solicitud_id: r for r in db.scalars(select(ResolucionComite)).all()}
+    resoluciones = {r.solicitud_id: r for r in db.scalars(select(ResolucionComite).where(ResolucionComite.vigente.is_(True))).all()}
     return [{**serializar(f, quien), "nombre_solicitante": f.nombre_solicitante,
              "resolucion": datos_resolucion(resoluciones.get(f.id)),
              "resultados_permitidos": sorted(resultados_permitidos(f.dictamen_juridico, f.dictamen_tecnico))}
-            for f in filas if puede_ver(f, quien)]
+            for f in filas if puede_ver(f, quien) and dictamenes_listos(f)]
 
 
 @router.get("/solicitudes/{solicitud_id}")
@@ -94,7 +108,7 @@ def detalle(solicitud_id: int, db: Session = Depends(sesion), quien: dict = Depe
     fila = carga(db, solicitud_id)
     if fila is None or not puede_ver(fila, quien):
         raise HTTPException(status_code=404, detail="La solicitud no existe")
-    resolucion = db.scalar(select(ResolucionComite).where(ResolucionComite.solicitud_id == solicitud_id))
+    resolucion = db.scalar(select(ResolucionComite).where(ResolucionComite.solicitud_id == solicitud_id, ResolucionComite.vigente.is_(True)))
     return {**serializar(fila, quien), "nombre_solicitante": fila.nombre_solicitante,
             "resolucion": datos_resolucion(resolucion),
             "resultados_permitidos": sorted(resultados_permitidos(fila.dictamen_juridico, fila.dictamen_tecnico))}
@@ -108,7 +122,7 @@ def lista_pdf(convocatoria_id: int, db: Session = Depends(sesion), quien: dict =
         raise HTTPException(status_code=404, detail="Esta convocatoria no tiene solicitudes en el comité")
     resoluciones = {
         item.solicitud_id: item
-        for item in db.scalars(select(ResolucionComite).where(ResolucionComite.solicitud_id.in_([fila.id for fila in filas]))).all()
+        for item in db.scalars(select(ResolucionComite).where(ResolucionComite.solicitud_id.in_([fila.id for fila in filas]), ResolucionComite.vigente.is_(True))).all()
     }
     resueltas = [fila for fila in filas if fila.id in resoluciones]
     programa = NOMBRES_PROGRAMA.get(filas[0].programa, filas[0].programa)
@@ -157,15 +171,16 @@ def _renglon_publico(fila: Solicitud, renglon: RenglonLista) -> dict:
     }
 
 
-def _pdf_publicacion(convocatoria_id: int, programa: str, beneficiarios: list[dict], espera: list[dict], no_factibles: list[dict]) -> bytes:
+def _pdf_publicacion(convocatoria_id: int, programa: str, beneficiarios: list[dict], espera: list[dict], no_factibles: list[dict], encabezado: list[str]) -> bytes:
     nombre = NOMBRES_PROGRAMA.get(programa, programa)
     lineas: list[tuple[int, str]] = [
         (18, "PROBOSQUE"),
         (14, "Listas publicadas"),
         (12, f"Convocatoria {convocatoria_id}. Programa: {nombre}"),
-        (12, ""),
-        (13, "Personas beneficiarias"),
     ]
+    lineas.extend((12, linea) for linea in encabezado)
+    lineas.append((12, ""))
+    lineas.append((13, "Personas beneficiarias"))
     if not beneficiarios:
         lineas.append((11, "Sin solicitudes."))
     for item in beneficiarios:
@@ -188,6 +203,50 @@ def _pdf_publicacion(convocatoria_id: int, programa: str, beneficiarios: list[di
         if item["motivo"]:
             lineas.append((11, _texto_corto(item["motivo"])))
     return pdf_de_lineas(lineas)
+
+
+def _validar_lugar(tipo: str, fila: Solicitud, previa: ResolucionComite | None, resultado: str) -> None:
+    if previa is not None and previa.resultado != resultado and fila.estado in ESTADOS_DESPUES:
+        raise HTTPException(status_code=409, detail="Esta solicitud ya avanzó después de la publicación y esta lista no cambia su lugar")
+    if previa is None:
+        if tipo in {"reasignacion", "correccion"}:
+            raise HTTPException(status_code=409, detail="Esta solicitud no estaba en la lista publicada")
+        return
+    if previa.resultado == resultado:
+        return
+    if tipo == "primera":
+        raise HTTPException(status_code=409, detail="Ya hay una lista publicada. Otra lista se publica con otra sesión")
+    if tipo == "reasignacion":
+        if {previa.resultado, resultado} != {"aprobada", "lista_espera"}:
+            raise HTTPException(status_code=409, detail="La reasignación solo mueve entre personas beneficiarias y la lista de espera")
+        return
+    if tipo == "asignacion_posterior":
+        if previa.resultado == "lista_espera" and resultado == "aprobada":
+            return
+        raise HTTPException(status_code=409, detail="Ese cambio de lugar se publica como reasignación o como corrección")
+    if tipo != "correccion":
+        raise HTTPException(status_code=422, detail="El tipo de publicación no es válido")
+
+
+def _aviso_publicacion(tipo: str, nombre: str, resultado: str, acuerdo: str, motivo_acta: str, motivo_lista: str, programa: str) -> str:
+    lugar = AVISO[resultado]
+    if tipo == "primera":
+        aviso = f"La lista publicada de {nombre} {lugar}."
+    elif tipo == "asignacion_posterior":
+        aviso = f"La asignación posterior del acuerdo {acuerdo}, de {nombre}, {lugar}."
+    elif tipo == "reasignacion":
+        aviso = f"La reasignación del acuerdo {acuerdo}, de {nombre}, {lugar}."
+        if resultado == "aprobada":
+            aviso = f"{aviso} La firma tiene como límite el último día hábil de septiembre de 2026."
+        if programa == "PSA":
+            aviso = f"{aviso} El reintegro queda en la cuenta del fideicomiso."
+    else:
+        aviso = f"La corrección del acuerdo {acuerdo}, de {nombre}, {lugar}."
+    if motivo_acta and tipo != "primera":
+        aviso = f"{aviso} {motivo_acta}"
+    if motivo_lista and resultado != "aprobada":
+        aviso = f"{aviso} {motivo_lista}"
+    return aviso
 
 
 @router.post("/convocatorias/{convocatoria_id}/publicar-listas")
@@ -214,12 +273,29 @@ def publicar_listas(
     } if vistos else {}
     if len(filas) != len(vistos):
         raise HTTPException(status_code=404, detail="Una solicitud de la lista no existe")
+    tipo = cuerpo.tipo.strip()
+    sesion = cuerpo.sesion.strip()
+    acuerdo = cuerpo.acuerdo.strip()
+    motivo_acta = _texto_corto(cuerpo.motivo, 500)
+    if tipo not in TIPOS_PUBLICACION:
+        raise HTTPException(status_code=422, detail="El tipo de publicación no es válido")
+    if not sesion or not acuerdo or cuerpo.fecha is None or len(sesion) > 120 or len(acuerdo) > 120:
+        raise HTTPException(status_code=422, detail="La sesión, el acuerdo y la fecha de esta publicación son obligatorios")
+    if tipo in {"reasignacion", "correccion"} and not motivo_acta:
+        raise HTTPException(status_code=422, detail="Esta publicación lleva el motivo del acuerdo")
     resoluciones = {
         item.solicitud_id: item
-        for item in db.scalars(select(ResolucionComite).where(ResolucionComite.solicitud_id.in_(vistos))).all()
+        for item in db.scalars(select(ResolucionComite).where(
+            ResolucionComite.solicitud_id.in_(vistos), ResolucionComite.vigente.is_(True))).all()
     } if vistos else {}
     nombre = NOMBRES_PROGRAMA[programa]
+    if tipo != "primera" and not resoluciones:
+        raise HTTPException(status_code=409, detail="La primera publicación es la de la sesión inicial")
+    if tipo == "reasignacion" and programa in {"RHF", "MFS"} and not cuerpo.audiencia:
+        raise HTTPException(status_code=409, detail="Esta reasignación requiere que conste la garantía de audiencia")
     preparados = []
+    cambios = 0
+    nuevas = 0
     for renglon in cuerpo.renglones:
         fila = filas[renglon.solicitud_id]
         if fila.convocatoria_id != convocatoria_id or (fila.programa or "").upper() != programa:
@@ -237,24 +313,40 @@ def publicar_listas(
         if superficie is not None and tope is not None and superficie > tope:
             raise HTTPException(status_code=422, detail="La superficie publicada no puede subir del dictamen")
         previa = resoluciones.get(fila.id)
-        if previa is not None and previa.resultado != resultado:
-            raise HTTPException(status_code=409, detail="Esta solicitud ya tiene una resolución distinta")
+        _validar_lugar(tipo, fila, previa, resultado)
+        if previa is None:
+            nuevas += 1
+        elif previa.resultado != resultado:
+            cambios += 1
         motivo_lista = _texto_corto(renglon.motivo, 500)
-        aviso = f"La lista publicada de {nombre} {AVISO[resultado]}."
-        if motivo_lista and resultado != "aprobada":
-            aviso = f"{aviso} {motivo_lista}"
+        aviso = _aviso_publicacion(tipo, nombre, resultado, acuerdo, motivo_acta, motivo_lista, programa)
         preparados.append((fila, renglon, resultado, aviso, previa))
+    if tipo == "primera" and (cambios or any(item[4] is not None for item in preparados)):
+        raise HTTPException(status_code=409, detail="Ya hay una lista publicada. Otra lista se publica con otra sesión")
+    if tipo != "primera" and any(item[4] is not None and item[4].acuerdo == acuerdo for item in preparados):
+        raise HTTPException(status_code=409, detail="El acuerdo tiene que ser distinto del que ya se publicó")
+    if tipo != "primera" and cambios == 0 and nuevas == 0:
+        raise HTTPException(status_code=409, detail="Esta lista no cambia el lugar de ninguna solicitud")
+    if tipo == "reasignacion" and not any(
+        previa is not None and {previa.resultado, resultado} == {"aprobada", "lista_espera"}
+        for _fila, _renglon, resultado, _aviso, previa in preparados
+    ):
+        raise HTTPException(status_code=409, detail="La reasignación mueve entre personas beneficiarias y la lista de espera")
     creados = []
     try:
         for fila, _renglon, resultado, aviso, previa in preparados:
-            if previa is not None:
+            if previa is not None and previa.resultado == resultado:
                 continue
+            if previa is not None:
+                previa.vigente = False
+                db.flush()
             contenido = pdf_de_lineas([
                 (16, "PROBOSQUE"),
-                (13, "Resolución del comité"),
+                (13, TITULOS_PUBLICACION[tipo]),
                 (12, f"Folio: {fila.folio or 'Sin folio'}"),
                 (12, f"Programa: {nombre}"),
                 (12, f"Convocatoria: {convocatoria_id}"),
+                (12, f"Sesión {sesion}. Acuerdo {acuerdo}."),
                 (12, aviso),
             ])
             nombre_archivo = f"{uuid4().hex}.pdf"
@@ -274,12 +366,13 @@ def publicar_listas(
             db.add(ResolucionComite(
                 solicitud_id=fila.id,
                 documento_id=doc.id,
+                vigente=True,
                 resultado=resultado,
-                sesion=f"Lista {programa}",
-                acuerdo="Lista publicada",
-                fecha_resolucion=date.today(),
+                sesion=sesion,
+                acuerdo=acuerdo,
+                fecha_resolucion=cuerpo.fecha,
                 motivo=aviso[:4000],
-                observaciones="",
+                observaciones=motivo_acta,
                 usuario_id=quien["id"],
             ))
             if fila.estado in {"recibida", "dictaminada_juridico", "dictaminada_tecnico"}:
@@ -288,7 +381,10 @@ def publicar_listas(
         beneficiarios = [_renglon_publico(fila, renglon) for fila, renglon, resultado, _aviso, _previa in preparados if resultado == "aprobada"]
         espera = [_renglon_publico(fila, renglon) for fila, renglon, resultado, _aviso, _previa in preparados if resultado == "lista_espera"]
         no_factibles = [_renglon_publico(fila, renglon) for fila, renglon, resultado, _aviso, _previa in preparados if resultado == "no_aprobada"]
-        pdf = _pdf_publicacion(convocatoria_id, programa, beneficiarios, espera, no_factibles)
+        pdf = _pdf_publicacion(convocatoria_id, programa, beneficiarios, espera, no_factibles, [
+            TITULOS_PUBLICACION[tipo],
+            f"Sesión {sesion}. Acuerdo {acuerdo}. {cuerpo.fecha.isoformat()}",
+        ])
         db.commit()
     except HTTPException:
         db.rollback()
@@ -311,6 +407,10 @@ def publicar_listas(
         "beneficiarios": beneficiarios,
         "espera": espera,
         "no_factibles": no_factibles,
+        "tipo": tipo,
+        "sesion": sesion,
+        "acuerdo": acuerdo,
+        "fecha": cuerpo.fecha.isoformat(),
         "pdf_base64": base64.b64encode(pdf).decode("ascii"),
     }
 
@@ -324,7 +424,7 @@ def resolver(solicitud_id: int, resultado: str = Form(...), numero_sesion: str =
     fila = db.scalar(select(Solicitud).where(Solicitud.id == solicitud_id).with_for_update())
     if fila is None or not puede_ver(fila, quien):
         raise HTTPException(status_code=404, detail="La solicitud no existe")
-    if db.scalar(select(ResolucionComite.id).where(ResolucionComite.solicitud_id == solicitud_id)):
+    if db.scalar(select(ResolucionComite.id).where(ResolucionComite.solicitud_id == solicitud_id, ResolucionComite.vigente.is_(True))):
         raise HTTPException(status_code=409, detail="La solicitud ya tiene una resolución")
     if resultado not in RESULTADOS:
         raise HTTPException(status_code=422, detail="Resultado inválido")
@@ -345,7 +445,7 @@ def resolver(solicitud_id: int, resultado: str = Form(...), numero_sesion: str =
         doc = DocumentoSolicitud(solicitud_id=solicitud_id, clase="acuerdo_comite", nombre=(archivo.filename or "acuerdo.pdf")[:240], titulo="Acuerdo del Comité", subido_por=quien["id"], ruta=nombre)
         db.add(doc)
         db.flush()
-        resolucion = ResolucionComite(solicitud_id=solicitud_id, documento_id=doc.id, resultado=resultado,
+        resolucion = ResolucionComite(solicitud_id=solicitud_id, documento_id=doc.id, vigente=True, resultado=resultado,
                                      sesion=numero_sesion.strip(), acuerdo=acuerdo.strip(), fecha_resolucion=fecha_resolucion,
                                      motivo=motivo.strip(), observaciones=observaciones.strip(), usuario_id=quien["id"])
         db.add(resolucion)

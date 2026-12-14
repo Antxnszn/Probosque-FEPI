@@ -98,7 +98,11 @@ class Solicitud(Base):
     documentos: Mapped[list["DocumentoSolicitud"]] = relationship(back_populates="solicitud")
     personas: Mapped[list["PersonaSolicitud"]] = relationship(back_populates="solicitud")
     refrendos: Mapped[list["Refrendo"]] = relationship(back_populates="solicitud")
-    resolucion: Mapped["ResolucionComite | None"] = relationship(back_populates="solicitud", uselist=False)
+    resolucion: Mapped["ResolucionComite | None"] = relationship(
+        back_populates="solicitud",
+        uselist=False,
+        primaryjoin="and_(Solicitud.id==ResolucionComite.solicitud_id, ResolucionComite.vigente==True)",
+    )
     contrato: Mapped["ContratoExpediente | None"] = relationship(back_populates="solicitud", uselist=False)
     entregas: Mapped[list["EntregaAviso"]] = relationship(back_populates="solicitud")
     quejas: Mapped[list["Queja"]] = relationship(back_populates="solicitud")
@@ -131,8 +135,9 @@ class ResolucionComite(Base):
     __tablename__ = "resolucion_comite"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    solicitud_id: Mapped[int] = mapped_column(ForeignKey("solicitud.id"), nullable=False, unique=True)
+    solicitud_id: Mapped[int] = mapped_column(ForeignKey("solicitud.id"), nullable=False)
     documento_id: Mapped[int] = mapped_column(ForeignKey("documento_solicitud.id"), nullable=False, unique=True)
+    vigente: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     resultado: Mapped[str] = mapped_column(String(24), nullable=False)
     sesion: Mapped[str] = mapped_column(String(120), nullable=False)
     acuerdo: Mapped[str] = mapped_column(String(120), nullable=False)

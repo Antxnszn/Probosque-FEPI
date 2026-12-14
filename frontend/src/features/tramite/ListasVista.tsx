@@ -59,6 +59,7 @@ type Fila = {
   superficie_ha?: number;
   entregado_en?: string | null;
   creado_en?: string | null;
+  convocatoria_id?: number;
 };
 
 type Lista = 'factible' | 'no_factible' | 'pendiente';
@@ -228,8 +229,15 @@ function montoDe(fila: Fila, hectareas: number | null): { monto: number | null; 
   return { monto: null, detalle: 'Este programa no tiene cuota publicada en la solicitud.' };
 }
 
+function dictamenesListos(fila: Fila) {
+  const juridico = (fila.dictamen_juridico || '').trim();
+  const tecnico = (fila.dictamen_tecnico || '').trim();
+  if (juridico === 'no_procedente') return true;
+  return juridico === 'procedente' && (tecnico === 'factible' || tecnico === 'no_factible');
+}
+
 function recorrer(programa: string, filas: Fila[], ajustes: Record<number, string>) {
-  const propias = filas.filter((fila) => (fila.programa || '').toUpperCase() === programa);
+  const propias = filas.filter((fila) => (fila.programa || '').toUpperCase() === programa && dictamenesListos(fila));
   const noFactibles: { fila: Fila; motivo: string }[] = [];
   const ordenadas: Cerrada[] = [];
   let pendientes = 0;
@@ -392,6 +400,8 @@ function BarraBolsa({ bolsa, queda }: { bolsa: number; queda: number }) {
 }
 
 const CLAVE_ACTAS = 'probosque-actas-comite';
+const CLAVE_ACTA_DATOS = 'probosque-acta-datos';
+type ActaDatos = { sesion: string; acuerdo: string; fecha: string };
 const CLAVE_VOTO = 'probosque-voto-comite';
 
 function leerJson<T extends Record<string, unknown>>(clave: string, vacio: T): T {
@@ -496,13 +506,28 @@ const COMITES: Record<string, ComitePrograma> = {
   },
 };
 
+function leerActa(programa: string) {
+  return leerJson<Record<string, ActaDatos>>(CLAVE_ACTA_DATOS, {})[programa] || { sesion: '', acuerdo: '', fecha: '' };
+}
+
+function guardarActa(programa: string, datos: ActaDatos | null) {
+  const guardado = leerJson<Record<string, ActaDatos>>(CLAVE_ACTA_DATOS, {});
+  if (datos) guardado[programa] = datos;
+  else delete guardado[programa];
+  sessionStorage.setItem(CLAVE_ACTA_DATOS, JSON.stringify(guardado));
+}
+
 function VotoSesion({ programa }: { programa: string }) {
   const comite = COMITES[programa];
   const [marcas, setMarcas] = useState<Record<string, boolean>>(() => leerJson<Record<string, boolean>>(CLAVE_VOTO, {})[programa] || {});
   const [actas, setActas] = useState<Record<string, boolean>>(() => leerJson<Record<string, boolean>>(CLAVE_ACTAS, {}));
+  const [sesion, setSesion] = useState(() => leerActa(programa).sesion);
+  const [acuerdo, setAcuerdo] = useState(() => leerActa(programa).acuerdo);
+  const [fecha, setFecha] = useState(() => leerActa(programa).fecha);
   const quorum = Math.floor(comite.votos.length / 2) + 1;
   const conVoto = comite.votos.filter((asiento) => marcas[asiento.id]).length;
   const valida = comite.reglamento ? Boolean(marcas.reglamento) : conVoto >= quorum && Boolean(marcas.presidencia && marcas.secretaria && marcas.contraloria);
+  const actaLista = Boolean(sesion.trim() && acuerdo.trim() && fecha);
 
   function marcar(id: string, valor: boolean) {
     const siguiente = { ...marcas, [id]: valor };
@@ -516,11 +541,27 @@ function VotoSesion({ programa }: { programa: string }) {
     const siguiente = { ...actas, [programa]: true };
     setActas(siguiente);
     sessionStorage.setItem(CLAVE_ACTAS, JSON.stringify(siguiente));
+    guardarActa(programa, { sesion: sesion.trim(), acuerdo: acuerdo.trim(), fecha });
+  }
+
+  function abrirOtra() {
+    const siguiente = { ...actas, [programa]: false };
+    setActas(siguiente);
+    sessionStorage.setItem(CLAVE_ACTAS, JSON.stringify(siguiente));
+    guardarActa(programa, null);
+    setSesion('');
+    setAcuerdo('');
+    setFecha('');
   }
 
   useEffect(() => {
     const guardado = leerJson<Record<string, Record<string, boolean>>>(CLAVE_VOTO, {});
     setMarcas(guardado[programa] || {});
+    const acta = leerActa(programa);
+    setSesion(acta.sesion);
+    setAcuerdo(acta.acuerdo);
+    setFecha(acta.fecha);
+    setActas(leerJson<Record<string, boolean>>(CLAVE_ACTAS, {}));
   }, [programa]);
 
   return (
@@ -559,8 +600,14 @@ function VotoSesion({ programa }: { programa: string }) {
           </div>
         </div>
       )}
+      <div className="grupo" style={{ marginTop: 14 }}>
+        <label className="campo">Número de sesión<input value={sesion} maxLength={120} disabled={Boolean(actas[programa])} onChange={(evento) => setSesion(evento.target.value)} /></label>
+        <label className="campo">Número de acuerdo<input value={acuerdo} maxLength={120} disabled={Boolean(actas[programa])} onChange={(evento) => setAcuerdo(evento.target.value)} /></label>
+        <label className="campo">Fecha del acta<input type="date" value={fecha} disabled={Boolean(actas[programa])} onChange={(evento) => setFecha(evento.target.value)} /></label>
+      </div>
       <div className="acciones" style={{ marginTop: 16 }}>
-        {actas[programa] ? <Link className="btn btn-primary" to="/tramite/comite/resultados">Ver la publicación de {CORTO[programa]}</Link> : <button type="button" className="btn btn-primary" disabled={!valida} onClick={firmar}>Firmar acta de {CORTO[programa]}</button>}
+        {actas[programa] ? <Link className="btn btn-primary" to="/tramite/comite/resultados">Ver la publicación de {CORTO[programa]}</Link> : <button type="button" className="btn btn-primary" disabled={!valida || !actaLista} onClick={firmar}>Firmar acta de {CORTO[programa]}</button>}
+        {actas[programa] ? <button type="button" className="btn btn-outline" onClick={abrirOtra}>Abrir otra sesión</button> : null}
         {valida ? <span className="estado">Sesión válida</span> : <span className="estado espera">Sesión sin quórum</span>}
       </div>
     </section>
@@ -739,6 +786,10 @@ export function PublicacionListas() {
   const [convocatorias, setConvocatorias] = useState<ConvocatoriaLista[]>([]);
   const [convocatoriaId, setConvocatoriaId] = useState('');
   const [publicado, setPublicado] = useState('');
+  const [yaPublicada, setYaPublicada] = useState(false);
+  const [tipo, setTipo] = useState('asignacion_posterior');
+  const [motivo, setMotivo] = useState('');
+  const [audiencia, setAudiencia] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(true);
@@ -752,11 +803,25 @@ export function PublicacionListas() {
     apiTramite<ConvocatoriaLista[]>('/convocatorias').then(setConvocatorias).catch(() => setConvocatorias([]));
   }, []);
 
-  const recorrido = recorrer(programa, filas, ajustes);
-  const beneficiarios = recorrido.ordenadas.filter((item) => item.corte === 'beneficiario');
-  const espera = recorrido.ordenadas.filter((item) => item.corte === 'espera' || item.corte === 'sin_cuota');
   const opciones = convocatorias.filter((fila) => fila.estado === 'publicada' && fila.programas.some((item) => item.clave === programa));
   const elegida = opciones.some((fila) => String(fila.id) === convocatoriaId) ? convocatoriaId : (opciones[0] ? String(opciones[0].id) : '');
+  const deLaConvocatoria = filas.filter((fila) => String(fila.convocatoria_id ?? '') === elegida);
+  const recorrido = recorrer(programa, deLaConvocatoria, ajustes);
+  const beneficiarios = recorrido.ordenadas.filter((item) => item.corte === 'beneficiario');
+  const espera = recorrido.ordenadas.filter((item) => item.corte === 'espera' || item.corte === 'sin_cuota');
+
+  useEffect(() => {
+    if (!elegida) {
+      setYaPublicada(false);
+      return;
+    }
+    apiTramite<{ listas?: { programa: string; vigente?: unknown; beneficiarios?: unknown[] }[] }>(`/convocatorias/${elegida}`)
+      .then((dato) => {
+        const lista = (dato.listas || []).find((item) => item.programa === programa);
+        setYaPublicada(Boolean(lista && (lista.vigente || lista.beneficiarios)));
+      })
+      .catch(() => setYaPublicada(false));
+  }, [elegida, programa]);
   const grupos = new Map<string, Cerrada[]>();
   beneficiarios.forEach((item) => {
     const delegacion = item.fila.delegacion || 'Sin delegación';
@@ -835,7 +900,7 @@ export function PublicacionListas() {
                       ))}
                     </tbody>
                   </table>
-                  {espera.length === 0 ? <p className="nota" style={{ padding: 16 }}>No hay solicitudes en espera en este programa.</p> : null}
+                  {espera.length === 0 ? <p className="nota" style={{ padding: 16 }}>No hay solicitudes en espera en esta convocatoria.</p> : null}
                 </div>
               </section>
               <section className="bloque">
@@ -853,12 +918,12 @@ export function PublicacionListas() {
                       ))}
                     </tbody>
                   </table>
-                  {recorrido.noFactibles.length === 0 ? <p className="nota" style={{ padding: 16 }}>No hay solicitudes no factibles en este programa.</p> : null}
+                  {recorrido.noFactibles.length === 0 ? <p className="nota" style={{ padding: 16 }}>No hay solicitudes no factibles en esta convocatoria.</p> : null}
                 </div>
               </section>
               <section className="bloque">
                 <h2>Convocatoria</h2>
-                <p className="nota">Las tres listas de este programa quedan en la convocatoria publicada. Quien solicitó lee el resultado en Avisos.</p>
+                <p className="nota">{yaPublicada ? 'La lista ya publicada permanece. Esta sesión agrega otra lista completa del programa, con su propio acuerdo.' : 'Las tres listas de este programa quedan en la convocatoria publicada. Quien solicitó lee el resultado en Avisos. Quien no cambia de lugar en una lista posterior conserva su resolución.'}</p>
                 {opciones.length === 0 ? <p className="nota">Este programa no tiene una convocatoria publicada.</p> : (
                   <>
                     <label className="campo">Convocatoria
@@ -866,15 +931,34 @@ export function PublicacionListas() {
                         {opciones.map((fila) => <option key={fila.id} value={fila.id}>{fila.titulo}</option>)}
                       </select>
                     </label>
+                    {yaPublicada ? <label className="campo">Tipo de publicación
+                      <select value={tipo} onChange={(evento) => setTipo(evento.target.value)}>
+                        <option value="asignacion_posterior">Asignación posterior</option>
+                        <option value="reasignacion">Reasignación</option>
+                        <option value="correccion">Corrección</option>
+                      </select>
+                    </label> : null}
+                    {yaPublicada && (tipo === 'reasignacion' || tipo === 'correccion') ? <label className="campo">Motivo del acuerdo<textarea value={motivo} onChange={(evento) => setMotivo(evento.target.value)} /></label> : null}
+                    {yaPublicada && tipo === 'reasignacion' && (programa === 'RHF' || programa === 'MFS') ? <label className="opcion"><input type="checkbox" checked={audiencia} onChange={(evento) => setAudiencia(evento.target.checked)} />En el expediente consta la garantía de audiencia.</label> : null}
                     <button type="button" className="btn btn-primary" style={{ marginTop: 12 }} disabled={ocupado || !elegida} onClick={() => {
+                      const acta = leerActa(programa);
                       setError('');
                       setOcupado(true);
-                      apiTramite(`/comite/convocatorias/${elegida}/listas`, { method: 'POST', body: JSON.stringify({ programa, renglones: renglonesPublicados(recorrido) }) })
+                      apiTramite(`/comite/convocatorias/${elegida}/listas`, { method: 'POST', body: JSON.stringify({
+                        programa,
+                        tipo: yaPublicada ? tipo : 'primera',
+                        sesion: acta.sesion,
+                        acuerdo: acta.acuerdo,
+                        fecha: acta.fecha,
+                        motivo,
+                        audiencia,
+                        renglones: renglonesPublicados(recorrido),
+                      }) })
                         .then(() => setPublicado(opciones.find((fila) => String(fila.id) === elegida)?.titulo || 'la convocatoria'))
                         .catch((causa) => setError(mensaje(causa)))
                         .finally(() => setOcupado(false));
-                    }}>{ocupado ? 'Publicando...' : 'Publicar en la convocatoria'}</button>
-                    {publicado ? <p className="nota">Las listas quedaron en <Link to={`/tramite/convocatorias/${elegida}`}>{publicado}</Link>. El aviso quedó en el buzón de cada solicitud publicada.</p> : null}
+                    }}>{ocupado ? 'Publicando...' : yaPublicada ? 'Publicar la lista de esta sesión' : 'Publicar en la convocatoria'}</button>
+                    {publicado ? <p className="nota">Las listas quedaron en <Link to={`/tramite/convocatorias/${elegida}`}>{publicado}</Link>. Quien cambió de lugar lee el aviso nuevo. La lista anterior sigue en la convocatoria.</p> : null}
                     {recorrido.pendientes ? <p className="nota">Las solicitudes que todavía no tienen los dos dictámenes no entran a esta publicación.</p> : null}
                   </>
                 )}
