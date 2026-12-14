@@ -1,4 +1,4 @@
-"""Recepción, visita e informe independientes; escrituras solo con confirmación humana."""
+"""Independent intake, visit, and report; writes require human confirmation."""
 
 import argparse
 
@@ -41,7 +41,7 @@ LOG = logging.getLogger(__name__)
 
 
 class DelegacionAutomation:
-    """Prepara expedientes ficticios CC y PSA para revisión humana."""
+    """Prepare fictional CC and PSA applications for human review."""
     PETICIONES_VISITA = (
         ('POST', 'informe-visita/shapefile'),
         ('PUT', 'validacion-superficie'),
@@ -291,7 +291,7 @@ class DelegacionAutomation:
 
     @staticmethod
     def seleccionar_opcion(scope, etiqueta: str, valor: str) -> None:
-        # El label contiene también los textos de las opciones del select.
+        # The label also contains the text of the select options.
         control = scope.locator('label').filter(
             has_text=re.compile(r'^\s*' + re.escape(etiqueta))
         ).locator('select')
@@ -301,7 +301,7 @@ class DelegacionAutomation:
             raise RuntimeError(f'No se conservó {etiqueta}: {valor}.')
 
     def mediciones_psa(self, form) -> None:
-        # Valores sintéticos del escenario, no observaciones de campo.
+        # Synthetic scenario values, not field observations.
         for nombre in ('Bosque templado', 'Bosque tropical caducifolio', 'Vegetación semiárida'):
             control = form.get_by_label(nombre, exact=True)
             if nombre == 'Bosque templado':

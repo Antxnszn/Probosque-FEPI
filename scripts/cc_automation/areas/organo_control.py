@@ -1,4 +1,4 @@
-"""Responde una queja ficticia pendiente del programa seleccionado."""
+"""Respond to a pending fictional complaint for the selected program."""
 from urllib.parse import urlparse
 
 from playwright.sync_api import Page

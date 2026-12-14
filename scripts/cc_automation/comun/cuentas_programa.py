@@ -1,4 +1,4 @@
-"""Catálogo de cuentas ficticias por programa y perfil de solicitante."""
+"""Fictional account catalog by program and applicant profile."""
 from dataclasses import dataclass
 import re
 
@@ -47,7 +47,7 @@ CUENTAS_MFS = CUENTAS_POR_PROGRAMA['MFS']
 
 
 def identificar_cuenta(correo: str) -> CuentaPrograma | None:
-    """Reconoce cuentas base y adicionales; no comprueba existencia ni actividad."""
+    """Identify base and additional accounts without checking existence or activity."""
     correo = correo.strip().lower()
     for programa in PROGRAMAS:
         for tipo in TIPOS:
@@ -64,7 +64,7 @@ def identificar_cuenta(correo: str) -> CuentaPrograma | None:
 
 
 def siguiente_cuenta(programa: str, tipo: str, correos: set[str]) -> CuentaPrograma:
-    """Usa el siguiente consecutivo visible, incluidos correos de cuentas inactivas."""
+    """Use the next visible sequence number, including inactive account emails."""
     programa = programa.upper()
     base = cuenta_programa(programa, tipo)
     patron = re.compile(re.escape(base.correo.split('@')[0]) + r'\.(\d+)@example\.test', re.I)

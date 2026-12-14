@@ -1,4 +1,4 @@
-"""Prueba manual de Unidad Jurídica sobre expedientes ficticios locales."""
+"""Manual legal unit test for fictional local applications."""
 import argparse
 import json
 import os
@@ -131,7 +131,7 @@ def main() -> None:
                     nombre = operacion(r.request.method, r.url, args.id)
                     if nombre is None or control['pendiente'] != nombre:
                         return
-                    # Un 2xx confirma la respuesta; la persistencia se verifica aparte por GET.
+                    # A 2xx confirms the response; persistence is verified separately with GET.
                     resultado['operaciones'].append({'operacion': nombre, 'http': r.status})
                     if nombre == 'dictamen' and r.ok:
                         control['dictamen_guardado'] = True

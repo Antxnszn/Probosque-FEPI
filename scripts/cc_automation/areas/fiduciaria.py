@@ -1,4 +1,4 @@
-"""Prepara y registra un aviso ficticio de Fiduciaria para PSA."""
+"""Prepare and register a fictional fiduciary notice for PSA."""
 from datetime import date
 from urllib.parse import urlparse
 

@@ -1,4 +1,4 @@
-"""Infraestructura compartida para las áreas finales del trámite local."""
+"""Shared infrastructure for the final areas of the local process."""
 import argparse
 import json
 import logging
@@ -24,7 +24,7 @@ class ConfiguracionAreaFinal:
 
 
 class AreaFinalAutomation:
-    """Sesión local, evidencia y restricciones comunes a cada área."""
+    """Local session, evidence, and restrictions shared by each area."""
     def __init__(self, configuracion: ConfiguracionAreaFinal) -> None:
         self.configuracion = configuracion
         self.evidencia = DelegacionAutomation()

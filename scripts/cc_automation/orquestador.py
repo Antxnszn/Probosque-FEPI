@@ -1,4 +1,4 @@
-"""Ejecutor interactivo de pruebas locales PROBOSQUE, sin escrituras directas a BD."""
+"""Interactive local PROBOSQUE test runner without direct database writes."""
 import argparse
 import json
 import os
@@ -76,7 +76,7 @@ class FlujoIntegral:
         return estado
 
     def filas(self) -> list[dict]:
-        """Lee exclusivamente la base local. Si no puede verificar, no autoriza la etapa."""
+        """Read only the local database. Do not authorize the stage if verification fails."""
         if self.programa not in PROGRAMAS:
             raise ValueError('Programa desconocido.')
         compose = self.raiz.parent / 'infra' / 'docker-compose.yml'
@@ -161,7 +161,7 @@ class FlujoIntegral:
         return bool(re.search(r'(?<![\w-])' + re.escape(nombre) + r'(?![\w-])', ayuda))
 
     def args_programa(self, etapa: Etapa, ayuda: str) -> list[str]:
-        # No se da por compatible un programa solo porque exista un menú o módulo.
+        # Do not assume program compatibility merely because a menu or module exists.
         if self.opcion(ayuda, '--programa'):
             opciones = re.search(r'--programa\s+\{([^}]+)\}', ayuda)
             if opciones and self.programa not in [v.strip() for v in opciones.group(1).split(',')]:
@@ -260,7 +260,7 @@ class FlujoIntegral:
             return False, 'No coincide programa/convocatoria/escenario único en BD.'
         if k == 'SOLICITUD':
             ok = r.get('estado_final') == 'enviada' and fila['estado'] == 'enviada' and bool(r.get('prefolio')) and r.get('prefolio') == fila.get('prefolio')
-            # Incluso si solo se creó borrador, conservar ID evita crear otra solicitud al repetir.
+            # Keep the ID even for a draft to avoid creating another application on retry.
             self.seleccionar_fila(fila, filas)
             return ok, 'Solicitud enviada y verificada.' if ok else 'Solicitud encontrada, pero envío no confirmado.'
         self.seleccionar_fila(fila, filas)
@@ -351,7 +351,7 @@ class FlujoIntegral:
             archivo.parent.mkdir(parents=True, exist_ok=True)
             entorno = os.environ.copy()
             entorno[f'{self.programa}_FLUJO_{etapa.resultado}_RESULTADO'] = str(archivo)
-            # Compatibilidad con módulos antiguos: destino único de este intento.
+            # Compatibility with older modules: unique output path for this attempt.
             entorno[f'CC_FLUJO_{etapa.resultado}_RESULTADO'] = str(archivo)
             proceso = subprocess.run(['uv', 'run', '--directory', str(self.raiz), '-m', etapa.script, *args],
                                      cwd=self.raiz, env=entorno, check=False)

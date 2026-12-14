@@ -1,4 +1,4 @@
-"""Captura visual del dictamen técnico de solicitudes ficticias CC y PSA."""
+"""Visual entry of technical assessments for fictional CC and PSA applications."""
 import argparse
 import json
 import logging
