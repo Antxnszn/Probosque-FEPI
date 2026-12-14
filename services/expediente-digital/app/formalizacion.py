@@ -25,6 +25,7 @@ CARGA = (
     selectinload(Solicitud.quejas),
     selectinload(Solicitud.visitas),
     selectinload(Solicitud.reintegro),
+    selectinload(Solicitud.pedidos),
 )
 
 
@@ -205,7 +206,7 @@ def bandeja_seguimiento(db: Session = Depends(sesion), quien: dict = Depends(act
 def detalle_seguimiento(solicitud_id: int, db: Session = Depends(sesion), quien: dict = Depends(actor)):
     acceso_seguimiento(quien)
     fila = fila_de(db, solicitud_id)
-    if fila is None or not en_periodo(fila):
+    if fila is None or not en_periodo(fila) or fila.estado in {"cerrada", "archivada"}:
         raise HTTPException(status_code=404, detail="La solicitud no existe")
     return {**serializar(fila, quien), "nombre_solicitante": fila.nombre_solicitante}
 

@@ -28,11 +28,11 @@ def test_personas_y_domicilio():
 def test_personas_sin_capturar_muestran_requisitos_sin_asociar_documento_ajeno():
     filas = claves(requisitos_documentales({'tipo': 'persona_fisica', 'programa': 'CC'}, [],
         [{'clase': 'identificacion', 'persona_id': None, 'nombre': 'ajeno.pdf'}], []))
-    for papel in ('titular', 'segunda'):
-        assert filas[f'identificacion:{papel}']['persona'] == papel
-        assert filas[f'identificacion:{papel}']['obligatorio']
-        assert not filas[f'identificacion:{papel}']['cargado']
-        assert filas[f'curp:{papel}']['obligatorio']
+    assert filas['identificacion:titular']['persona'] == 'titular'
+    assert filas['identificacion:titular']['obligatorio']
+    assert not filas['identificacion:titular']['cargado']
+    assert filas['curp:titular']['obligatorio']
+    assert 'identificacion:segunda' not in filas
 
 
 def test_representacion_y_papeles():

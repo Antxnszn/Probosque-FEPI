@@ -34,9 +34,11 @@ def requisitos_documentales(solicitud, personas, archivos, _documentos_convocato
                           "condicion": condicion, "obligatorio": obligatorio, "pendiente_normativo": pendiente,
                           "cargado": archivo is not None, "archivo_nombre": _valor(archivo, "nombre") if archivo else None})
 
-    papeles = ["titular", "segunda"]
+    papeles = ["titular"]
     if tipo == "nucleo_agrario":
-        papeles = ["titular", "secretaria", "tesoreria", "segunda"]
+        papeles = ["titular", "secretaria", "tesoreria"]
+    if "segunda" in por_papel:
+        papeles.append("segunda")
     tiene_carta = datos.get("carta_poder_activa") == "si" or ("carta_poder_activa" not in datos and any(p in por_papel for p in ("otorgante", "representante", "testigo_1", "testigo_2")))
     if tiene_carta:
         papeles += ["otorgante", "representante", "testigo_1", "testigo_2"]

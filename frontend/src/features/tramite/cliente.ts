@@ -117,6 +117,25 @@ export const PROGRAMAS: Record<string, string> = {
 
 export const TENENCIA = 'Acreditación de propiedad o posesión';
 
+export async function abrirDocumento(ruta: string, cuerpo: unknown) {
+  const token = localStorage.getItem(CLAVE);
+  const headers = new Headers({ 'Content-Type': 'application/json' });
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  const respuesta = await fetch(`/api/tramite/v1${ruta}`, { method: 'POST', headers, body: JSON.stringify(cuerpo) });
+  if (!respuesta.ok) {
+    let texto = 'No se pudo abrir el acuse';
+    try {
+      const dato = await respuesta.json();
+      if (typeof dato.detail === 'string') texto = dato.detail;
+    } catch {
+      texto = respuesta.statusText || texto;
+    }
+    if (token && respuesta.status === 401 && SESION_MUERTA.has(texto)) irAConvocatoriasPublicas();
+    throw new Error(texto);
+  }
+  window.open(URL.createObjectURL(await respuesta.blob()));
+}
+
 export async function abrirArchivo(ruta: string) {
   const token = localStorage.getItem(CLAVE);
   const respuesta = await fetch(ruta, {

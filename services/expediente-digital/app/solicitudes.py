@@ -2,6 +2,7 @@ import json
 import re
 import os
 from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -44,9 +45,9 @@ PAPELES = {
 }
 CARTA = {"otorgante", "representante", "testigo_1", "testigo_2"}
 OBLIGADOS = {
-    "persona_fisica": {"titular", "segunda"},
-    "persona_juridica": {"titular", "segunda"},
-    "nucleo_agrario": {"titular", "secretaria", "tesoreria", "segunda"},
+    "persona_fisica": {"titular"},
+    "persona_juridica": {"titular"},
+    "nucleo_agrario": {"titular", "secretaria", "tesoreria"},
 }
 CONSULTA = {"convocatorias", "coordinacion_delegaciones", "super_admin"}
 ETIQUETAS = {"", "propietario", "poseedor", "nucleo_agrario", "sociedad", "otro"}
@@ -557,7 +558,7 @@ def _periodo(fila: Solicitud) -> dict:
         "marca_visita": fila.programa in PROGRAMAS_MARCA_VISITA,
         "navidad": es_navidad(fila),
         "visitas": [
-            {"id": visita.id, "fecha": visita.fecha.isoformat(), "documento_id": visita.documento_id, "cierre": visita.cierre, "resultado": visita.resultado or "", "superficie_acreditada": visita.superficie_acreditada}
+            {"id": visita.id, "fecha": visita.fecha.isoformat(), "documento_id": visita.documento_id, "cierre": visita.cierre, "resultado": visita.resultado or "", "superficie_acreditada": visita.superficie_acreditada, "medicion": visita.medicion or {}}
             for visita in visitas
         ],
         "archivos_persona": [
@@ -600,10 +601,8 @@ def texto_cierre(fila: Solicitud) -> str:
         return "El apoyo quedó en cierre."
     if fila.cierre_tipo == "terminacion":
         return "El apoyo quedó en terminación."
-    if fila.cierre_tipo == "reintegro" and fila.programa == "PSA":
-        return "Se requiere el reintegro. El reintegro se registra hacia la cuenta del fideicomiso, sin conectarse a él. El sistema no lo cobra en un banco."
     if fila.cierre_tipo == "reintegro":
-        return "Se requiere el reintegro. El sistema no lo cobra en un banco."
+        return "El apoyo quedó en reintegro. El depósito de lo ya ministrado ya está registrado."
     return ""
 
 
@@ -1878,6 +1877,8 @@ def guardar_comprobante(
     exigir_enviada(fila, quien)
     quien_recibio = cuerpo.quien_recibio.strip()
     lugar = (fila.nombre_predio or "").strip() or (fila.municipio or "").strip()
+    if cuerpo.fecha_visita < datetime.now(ZoneInfo("America/Mexico_City")).date():
+        raise HTTPException(status_code=422, detail="La fecha de la visita es hoy o un día posterior")
     if not quien_recibio or not lugar:
         raise HTTPException(status_code=422, detail="Faltan quien recibió o el nombre del predio")
     folio = siguiente_folio(db, fila)
@@ -1958,9 +1959,10 @@ def enviar(
     faltan = OBLIGADOS[fila.tipo] - set(papeles)
     if faltan:
         raise HTTPException(status_code=422, detail="Faltan personas de la solicitud")
-    if fila.tipo == "nucleo_agrario":
+    segunda = papeles.get("segunda")
+    if fila.tipo == "nucleo_agrario" and segunda is not None and segunda.nombre.strip():
         oficiales = {papeles[papel].nombre.strip().lower() for papel in ("titular", "secretaria", "tesoreria") if papel in papeles}
-        if papeles["segunda"].nombre.strip().lower() not in oficiales:
+        if segunda.nombre.strip().lower() not in oficiales:
             raise HTTPException(
                 status_code=422,
                 detail="En un núcleo agrario la segunda persona beneficiaria es del comisariado",

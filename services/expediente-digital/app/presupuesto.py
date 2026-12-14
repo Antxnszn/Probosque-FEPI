@@ -39,8 +39,17 @@ class MovimientoEntrada(BaseModel):
     origen: str = ""
 
 
+LECTORES = {"administracion_finanzas", "comite", "area_tecnica"}
+
+
 def acceso(quien: dict) -> None:
     exige(quien, {"administracion_finanzas"})
+    if not quien["id"]:
+        raise HTTPException(status_code=403, detail="Falta la identidad del responsable")
+
+
+def acceso_lectura(quien: dict) -> None:
+    exige(quien, LECTORES)
     if not quien["id"]:
         raise HTTPException(status_code=403, detail="Falta la identidad del responsable")
 
@@ -249,7 +258,7 @@ def anotar_lista_publicada(db: Session, programa: str, beneficiarios: list[tuple
 
 @router.get("/presupuesto")
 def consultar(programa: str = "CC", db: Session = Depends(sesion), quien: dict = Depends(actor)):
-    acceso(quien)
+    acceso_lectura(quien)
     return lectura(db, _programa(programa))
 
 

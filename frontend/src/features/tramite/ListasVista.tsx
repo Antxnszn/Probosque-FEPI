@@ -1,7 +1,8 @@
-﻿import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { Cascaron } from './Cascaron';
-import { apiTramite, leerCuenta, PROGRAMAS } from './cliente';
+import { abrirDocumento, apiTramite, leerCuenta, PROGRAMAS } from './cliente';
+import { medicionInicial } from './parametrosVisita';
 
 const ORDEN = ['CC', 'PSA', 'RHF', 'PS', 'MFS'] as const;
 
@@ -29,6 +30,8 @@ const GRUPOS: Record<string, string> = {
   repatriadas: 'personas repatriadas',
   cuidadoras: 'mujeres cuidadoras',
 };
+
+const ORDEN_GRUPO = ['mujeres_pueblos_indigenas', 'afromexicanas', 'enfermedades_cronicas', 'victimas', 'repatriadas', 'cuidadoras'];
 
 const MINIMO: Record<string, number> = { CC: 1, PSA: 20, PS: 0.5 };
 
@@ -112,13 +115,182 @@ function superficieUsada(fila: Fila, ajustes: Record<number, string>) {
   return tope == null ? numero : Math.min(numero, tope);
 }
 
+type Lugar = { claves: number[]; texto: string };
+
+function planoVisita(fila: Fila) {
+  return medicionInicial((fila.informe_visita?.datos || {}) as Parameters<typeof medicionInicial>[0]);
+}
+
+function numeroCampo(valor: unknown) {
+  if (typeof valor === 'number') return Number.isFinite(valor) ? valor : null;
+  if (typeof valor !== 'string' || valor.trim() === '') return null;
+  const numero = Number(valor.replace(',', '.'));
+  return Number.isFinite(numero) ? numero : null;
+}
+
+function campoTecnico(fila: Fila, clave: string) {
+  return numeroCampo(fila.datos_tecnicos?.[clave]) || 0;
+}
+
+function rangoGrupo(fila: Fila) {
+  const ids = (fila.grupo || '').split(',').map((item) => item.trim()).filter((item) => ORDEN_GRUPO.includes(item));
+  if (!ids.length) return 0;
+  return ORDEN_GRUPO.length - Math.min(...ids.map((item) => ORDEN_GRUPO.indexOf(item)));
+}
+
+function textoGrupo(fila: Fila) {
+  const nombres = gruposDe(fila.grupo);
+  return nombres.length ? `grupo de ${nombres.join(', ')}` : 'sin grupo de preferencia';
+}
+
+function diaDe(fila: Fila) {
+  return fechaDe(fila).slice(0, 10);
+}
+
+function lugarCc(fila: Fila): Lugar {
+  const reforestacion = campoTecnico(fila, 'reforestacion') > 0 ? 2 : (campoTecnico(fila, 'maderable') > 0 || campoTecnico(fila, 'navideno') > 0) ? 1 : 0;
+  const grupo = rangoGrupo(fila);
+  const concepto = reforestacion === 2
+    ? 'pide reforestación, que las reglas ponen delante de la plantación'
+    : reforestacion === 1
+      ? 'pide plantación maderable o navideña'
+      : 'no trae hectáreas de reforestación ni de plantación';
+  return {
+    claves: [reforestacion, grupo],
+    texto: `Regla 8.1.2: ${concepto}; ${textoGrupo(fila)}. El apoyo de años anteriores, el riesgo de deforestación, la tala, el área natural, la cuenca y la zona urbana no están en el expediente. Si empatan, gana quien envió primero.`,
+  };
+}
+
+function coberturaPsa(plano: Record<string, string>) {
+  const formaciones = plano.psa_formaciones
+    ? plano.psa_formaciones.split(',').map((item) => item.trim()).filter(Boolean)
+    : (['templado', 'tropical', 'semiarida'].includes(plano.zona_forestal) ? [plano.zona_forestal] : []);
+  const tabla: Record<string, number> = { templado: 8, tropical: 5, semiarida: 3 };
+  const nombres: Record<string, string> = { templado: 'bosque templado', tropical: 'bosque tropical', semiarida: 'vegetación semiárida' };
+  let mejor = -1;
+  let puntos = 0;
+  let nombre = '';
+  formaciones.forEach((formacion) => {
+    const cobertura = numeroCampo(plano[`psa_${formacion}_cobertura`] ?? (plano.zona_forestal === formacion ? plano.cobertura_forestal : ''));
+    const minimo = formacion === 'templado' ? 50 : 40;
+    if (cobertura == null || cobertura < minimo || cobertura > 100 || cobertura <= mejor) return;
+    mejor = cobertura;
+    puntos = tabla[formacion] || 0;
+    nombre = nombres[formacion] || formacion;
+  });
+  return mejor < 0 ? null : { puntos, nombre: `cobertura de ${nombre} ${puntos}`, alta: mejor >= 75 };
+}
+
+function aguaPsa(clase: string) {
+  if (clase === 'permanente' || clase === 'corriente') return { puntos: 10, nombre: clase === 'corriente' ? 'corriente 10' : 'río permanente 10', rio: 1 };
+  if (clase === 'intermitente') return { puntos: 7, nombre: 'agua intermitente 7', rio: 0 };
+  if (clase === 'ninguno') return { puntos: 5, nombre: 'sin cuerpo de agua 5', rio: 0 };
+  return null;
+}
+
+function lugarPsa(fila: Fila): Lugar {
+  const plano = planoVisita(fila);
+  const partes: string[] = [];
+  let puntos = 0;
+  const cobertura = coberturaPsa(plano);
+  if (cobertura) {
+    puntos += cobertura.puntos;
+    partes.push(cobertura.nombre);
+  }
+  if (plano.tala === 'no') { puntos += 8; partes.push('sin tala 8'); }
+  else if (plano.tala === 'si') { puntos += 5; partes.push('con tala 5'); }
+  if (plano.plagas === 'no') { puntos += 5; partes.push('sin plaga 5'); }
+  else if (plano.plagas === 'si') { puntos += 3; partes.push('con plaga 3'); }
+  const agua = aguaPsa(plano.clase_agua || '');
+  if (agua) {
+    puntos += agua.puntos;
+    partes.push(agua.nombre);
+  }
+  if ((fila.grupo || '').trim()) {
+    const mujer = (fila.grupo || '').split(',').map((item) => item.trim()).includes('mujeres_pueblos_indigenas');
+    puntos += mujer ? 5 : 3;
+    partes.push(mujer ? 'mujer o indígena 5' : 'sin ese grupo 3');
+  }
+  puntos += fila.tiene_certificado ? 14 : 5;
+  partes.push(fila.tiene_certificado ? 'certificado 14' : 'sin certificado 5');
+  const dano = ['incendio', 'tala', 'plagas'].filter((clave) => plano[clave] === 'no').length;
+  return {
+    claves: [puntos, agua?.rio || 0, cobertura?.alta ? 1 : 0, plano.cambio_suelo === 'si' ? 1 : 0, dano, rangoGrupo(fila)],
+    texto: `${puntos} puntos de la tabla publicada que ya están en la visita: ${partes.join(', ')}. Área natural, índice de deforestación, acuífero, apoyo anterior y otro pago se califican en gabinete y no suman aquí. Si empatan los puntos, se usan el río, la cobertura de 75 a 100 %, el cambio de uso, el menor daño y el grupo. Después gana quien envió primero.`,
+  };
+}
+
+function lugarRhf(fila: Fila): Lugar {
+  const plano = planoVisita(fila);
+  const cobertura = numeroCampo(plano.cobertura_copa);
+  const baja = cobertura != null && cobertura >= 0 && cobertura <= 30 ? 1 : 0;
+  const anios = ['2023', '2024', '2025'].map((anio) => numeroCampo(plano[`rhf_${anio}_sobrevivencia`])).filter((valor): valor is number => valor != null);
+  const sobre = Math.max(0, ...anios, numeroCampo(plano.sobrevivencia) ?? 0);
+  const uno = campoTecnico(fila, 'modalidad_uno') > 0 ? 1 : 0;
+  const superficie = superficieDictamen(fila) || 0;
+  const grupo = rangoGrupo(fila);
+  const partes = [
+    baja ? 'cobertura de 0 a 30 %' : 'sin cobertura en el rango de 0 a 30 %',
+    sobre ? `sobrevivencia de ${sobre} %` : 'sin sobrevivencia',
+    uno ? 'modalidad uno' : 'sin modalidad uno',
+    textoGrupo(fila),
+  ];
+  return {
+    claves: [baja, sobre, uno, superficie, grupo],
+    texto: `En Restauración el recurso se asigna por la fecha de registro. En el mismo día se prefiere ${partes.join(', ')} y la mayor superficie. Cuenca, manantial y suelo preparado no están en el expediente.`,
+  };
+}
+
+function lugarPs(fila: Fila): Lugar {
+  const plano = planoVisita(fila);
+  const suelo = plano.preparacion_terreno === 'si' ? 1 : 0;
+  const grupo = rangoGrupo(fila);
+  const siniestro = plano.siniestro === 'si' ? 1 : 0;
+  const partes = [
+    suelo ? 'suelo acondicionado' : 'sin acondicionamiento de suelo',
+    textoGrupo(fila),
+    siniestro ? 'siniestro registrado' : 'sin siniestro',
+  ];
+  return {
+    claves: [suelo, grupo, siniestro],
+    texto: `Regla 8.1.2: ${partes.join('; ')}. La plantación anterior cumplida al 100 % no está en el expediente. Si empatan, gana quien envió primero.`,
+  };
+}
+
+function lugarMfs(fila: Fila): Lugar {
+  const superficie = superficieDictamen(fila) || 0;
+  const grupo = rangoGrupo(fila);
+  return {
+    claves: [superficie, grupo],
+    texto: `La tabla de 100 puntos se califica en gabinete y no está en el expediente. Con lo capturado, el lugar lo da la mayor superficie factible (${superficie.toLocaleString('es-MX', { maximumFractionDigits: 2 })} ha) y después ${textoGrupo(fila)}. Si empatan, gana quien envió primero.`,
+  };
+}
+
+function lugarDe(programa: string, fila: Fila): Lugar {
+  if (programa === 'PSA') return lugarPsa(fila);
+  if (programa === 'RHF') return lugarRhf(fila);
+  if (programa === 'PS') return lugarPs(fila);
+  if (programa === 'MFS') return lugarMfs(fila);
+  return lugarCc(fila);
+}
+
+function compararLugar(programa: string, a: Fila, b: Fila) {
+  if (programa === 'RHF') {
+    const dia = diaDe(a).localeCompare(diaDe(b));
+    if (dia) return dia;
+  }
+  const izquierda = lugarDe(programa, a).claves;
+  const derecha = lugarDe(programa, b).claves;
+  const largo = Math.max(izquierda.length, derecha.length);
+  for (let indice = 0; indice < largo; indice += 1) {
+    const diferencia = (derecha[indice] || 0) - (izquierda[indice] || 0);
+    if (diferencia) return diferencia;
+  }
+  return fechaDe(a).localeCompare(fechaDe(b)) || a.id - b.id;
+}
+
 function factores(programa: string, fila: Fila) {
-  const fecha = textoFecha(fechaDe(fila));
-  const grupos = gruposDe(fila.grupo);
-  const grupo = grupos.length ? `Grupo registrado: ${grupos.join(', ')}.` : 'Sin grupo de preferencia.';
-  if (programa === 'RHF') return `El lugar es la fecha de registro: ${fecha}. ${grupo}`;
-  if (programa === 'PSA' || programa === 'MFS') return `La tabla de puntos no está completa en la solicitud, así que el lugar visible sigue la fecha de registro: ${fecha}. ${grupo}`;
-  return `El lugar visible sigue la fecha de registro: ${fecha}. ${grupo} Los criterios anteriores al grupo no están guardados en la solicitud, así que no mueven este lugar.`;
+  return lugarDe(programa, fila).texto;
 }
 
 function clasificar(fila: Fila): { lista: Lista; motivo: string } {
@@ -236,7 +408,7 @@ function dictamenesListos(fila: Fila) {
   return juridico === 'procedente' && (tecnico === 'factible' || tecnico === 'no_factible');
 }
 
-function recorrer(programa: string, filas: Fila[], ajustes: Record<number, string>) {
+function recorrer(programa: string, filas: Fila[], ajustes: Record<number, string>, bolsas: Record<string, number>) {
   const propias = filas.filter((fila) => (fila.programa || '').toUpperCase() === programa && dictamenesListos(fila));
   const noFactibles: { fila: Fila; motivo: string }[] = [];
   const ordenadas: Cerrada[] = [];
@@ -255,7 +427,7 @@ function recorrer(programa: string, filas: Fila[], ajustes: Record<number, strin
     const cuenta = montoDe(fila, hectareas);
     ordenadas.push({ fila, motivo: clase.motivo, hectareas, tope: superficieDictamen(fila), monto: cuenta.monto, detalle: cuenta.detalle, corte: null });
   });
-  ordenadas.sort((a, b) => fechaDe(a.fila).localeCompare(fechaDe(b.fila)) || a.fila.id - b.fila.id);
+  ordenadas.sort((a, b) => compararLugar(programa, a.fila, b.fila));
   let queda = BOLSA[programa] ?? 0;
   let cortado = false;
   ordenadas.forEach((item) => {
@@ -294,8 +466,8 @@ function etiquetaCorte(corte: Corte | null) {
   return <span className="estado vacio">Sin cuota</span>;
 }
 
-function TablaPrograma({ programa, filas, ajustes, onAjuste }: { programa: string; filas: Fila[]; ajustes: Record<number, string>; onAjuste?: (id: number, valor: string) => void }) {
-  const recorrido = recorrer(programa, filas, ajustes);
+function TablaPrograma({ programa, filas, ajustes, bolsas, onAjuste }: { programa: string; filas: Fila[]; ajustes: Record<number, string>; bolsas: Record<string, number>; onAjuste?: (id: number, valor: string) => void }) {
+  const recorrido = recorrer(programa, filas, ajustes, bolsas);
   const conRecurso = recorrido.ordenadas.filter((item) => item.corte === 'beneficiario').length;
   const enEspera = recorrido.ordenadas.filter((item) => item.corte === 'espera').length;
   return (
@@ -310,7 +482,7 @@ function TablaPrograma({ programa, filas, ajustes, onAjuste }: { programa: strin
       <BarraBolsa bolsa={recorrido.bolsa} queda={recorrido.queda} />
       {recorrido.pendientes ? <p className="nota" style={{ marginTop: 8 }}>{recorrido.pendientes} {recorrido.pendientes === 1 ? 'solicitud sigue' : 'solicitudes siguen'} sin los dos dictámenes y no entra a estas listas.</p> : null}
       <h3 style={{ marginTop: 16 }}>Factibles, en el orden que se recorre</h3>
-      <p className="nota">{conRecurso} {conRecurso === 1 ? 'cabe' : 'caben'} en la bolsa y {enEspera} {enEspera === 1 ? 'queda' : 'quedan'} en espera. Entran {pesos(recorrido.bolsa - recorrido.queda)} y quedan {pesos(recorrido.queda)}. El recorrido usa el monto completo y no propone hectáreas parciales. Si el siguiente ya no cabe, ese y los de después pasan a espera. El lugar no se arrastra.</p>
+      <p className="nota">{conRecurso} {conRecurso === 1 ? 'cabe' : 'caben'} en la bolsa y {enEspera} {enEspera === 1 ? 'queda' : 'quedan'} en espera. Entran {pesos(recorrido.bolsa - recorrido.queda)} y quedan {pesos(recorrido.queda)}. El lugar sigue los criterios de priorización de las reglas de operación. La fecha de envío separa a quienes quedan iguales. En Restauración, las reglas asignan el recurso por la fecha de registro y la preferencia se usa en el mismo día. El recorrido usa el monto completo y no propone hectáreas parciales. Si el siguiente ya no cabe, ese y los de después pasan a espera. El lugar no se arrastra.</p>
       <div className="tabla" style={{ overflowX: 'auto', marginTop: 8 }}>
         <table>
           <thead><tr><th>Lugar</th><th>Folio</th><th>Predio</th><th>Municipio</th><th>Delegación</th><th>Factores del lugar</th><th>Superficie</th><th>Monto</th><th>Lista</th></tr></thead>
@@ -401,7 +573,9 @@ function BarraBolsa({ bolsa, queda }: { bolsa: number; queda: number }) {
 
 const CLAVE_ACTAS = 'probosque-actas-comite';
 const CLAVE_ACTA_DATOS = 'probosque-acta-datos';
-type ActaDatos = { sesion: string; acuerdo: string; fecha: string };
+type ActaDatos = { sesion: string; acuerdo: string; fecha: string; presentes?: number; aprueban?: number; noAprueban?: number; abstenciones?: number };
+type Sentido = 'aprueba' | 'no_aprueba' | 'abstencion';
+type Marca = { presencia?: 'estuvo' | 'no_estuvo'; voto?: Sentido };
 const CLAVE_VOTO = 'probosque-voto-comite';
 
 function leerJson<T extends Record<string, unknown>>(clave: string, vacio: T): T {
@@ -517,31 +691,80 @@ function guardarActa(programa: string, datos: ActaDatos | null) {
   sessionStorage.setItem(CLAVE_ACTA_DATOS, JSON.stringify(guardado));
 }
 
+function marcaDe(valor: unknown): Marca {
+  if (valor === true) return { presencia: 'estuvo' };
+  if (valor === false) return { presencia: 'no_estuvo' };
+  if (!valor || typeof valor !== 'object') return {};
+  const marca = valor as Marca;
+  const presencia = marca.presencia === 'estuvo' || marca.presencia === 'no_estuvo' ? marca.presencia : undefined;
+  const voto = marca.voto === 'aprueba' || marca.voto === 'no_aprueba' || marca.voto === 'abstencion' ? marca.voto : undefined;
+  return presencia === 'estuvo' ? { presencia, voto } : { presencia };
+}
+
+function leerMarcas(programa: string) {
+  const crudo = leerJson<Record<string, Record<string, unknown>>>(CLAVE_VOTO, {})[programa] || {};
+  return Object.fromEntries(Object.entries(crudo).map(([id, valor]) => [id, marcaDe(valor)]));
+}
+
+function cuerpoAcuse(programa: string, sesion: string, acuerdo: string, fecha: string) {
+  const comite = COMITES[programa];
+  const marcas = leerMarcas(programa);
+  const asientos = [...comite.votos, ...comite.voz].map((asiento) => ({
+    id: asiento.id,
+    presencia: marcas[asiento.id]?.presencia || '',
+    voto: marcas[asiento.id]?.presencia === 'estuvo' ? marcas[asiento.id]?.voto || '' : '',
+  }));
+  if (comite.reglamento) asientos.push({ id: 'reglamento', presencia: marcas.reglamento?.presencia || '', voto: '' });
+  return { programa, sesion, acuerdo, fecha, asientos };
+}
+
+function abrirAcuse(programa: string, sesion: string, acuerdo: string, fecha: string) {
+  return abrirDocumento('/comite/acuse', cuerpoAcuse(programa, sesion, acuerdo, fecha));
+}
+
 function VotoSesion({ programa }: { programa: string }) {
   const comite = COMITES[programa];
-  const [marcas, setMarcas] = useState<Record<string, boolean>>(() => leerJson<Record<string, boolean>>(CLAVE_VOTO, {})[programa] || {});
+  const [marcas, setMarcas] = useState<Record<string, Marca>>(() => leerMarcas(programa));
   const [actas, setActas] = useState<Record<string, boolean>>(() => leerJson<Record<string, boolean>>(CLAVE_ACTAS, {}));
   const [sesion, setSesion] = useState(() => leerActa(programa).sesion);
   const [acuerdo, setAcuerdo] = useState(() => leerActa(programa).acuerdo);
   const [fecha, setFecha] = useState(() => leerActa(programa).fecha);
   const quorum = Math.floor(comite.votos.length / 2) + 1;
-  const conVoto = comite.votos.filter((asiento) => marcas[asiento.id]).length;
-  const valida = comite.reglamento ? Boolean(marcas.reglamento) : conVoto >= quorum && Boolean(marcas.presidencia && marcas.secretaria && marcas.contraloria);
+  const presentes = comite.votos.filter((asiento) => marcas[asiento.id]?.presencia === 'estuvo').length;
+  const aprueban = comite.votos.filter((asiento) => marcas[asiento.id]?.voto === 'aprueba').length;
+  const noAprueban = comite.votos.filter((asiento) => marcas[asiento.id]?.voto === 'no_aprueba').length;
+  const abstenciones = comite.votos.filter((asiento) => marcas[asiento.id]?.voto === 'abstencion').length;
+  const obligados = marcas.presidencia?.presencia === 'estuvo' && marcas.secretaria?.presencia === 'estuvo' && marcas.contraloria?.presencia === 'estuvo';
+  const valida = comite.reglamento ? marcas.reglamento?.presencia === 'estuvo' : presentes >= quorum && obligados && aprueban >= quorum;
   const actaLista = Boolean(sesion.trim() && acuerdo.trim() && fecha);
+  const firmada = Boolean(actas[programa]);
+  const [avisoAcuse, setAvisoAcuse] = useState('');
 
-  function marcar(id: string, valor: boolean) {
-    const siguiente = { ...marcas, [id]: valor };
+  function guardarMarcas(siguiente: Record<string, Marca>) {
     setMarcas(siguiente);
-    const guardado = leerJson<Record<string, Record<string, boolean>>>(CLAVE_VOTO, {});
+    const guardado = leerJson<Record<string, Record<string, Marca>>>(CLAVE_VOTO, {});
     guardado[programa] = siguiente;
     sessionStorage.setItem(CLAVE_VOTO, JSON.stringify(guardado));
   }
 
+  function ponerPresencia(id: string, presencia: Marca['presencia']) {
+    const actual = marcas[id] || {};
+    guardarMarcas({ ...marcas, [id]: presencia === 'estuvo' ? { ...actual, presencia } : { presencia } });
+  }
+
+  function ponerVoto(id: string, voto: Sentido) {
+    if (marcas[id]?.presencia !== 'estuvo') return;
+    guardarMarcas({ ...marcas, [id]: { ...marcas[id], presencia: 'estuvo', voto } });
+  }
+
   function firmar() {
     const siguiente = { ...actas, [programa]: true };
+    const datos = { sesion: sesion.trim(), acuerdo: acuerdo.trim(), fecha, presentes, aprueban, noAprueban, abstenciones };
     setActas(siguiente);
     sessionStorage.setItem(CLAVE_ACTAS, JSON.stringify(siguiente));
-    guardarActa(programa, { sesion: sesion.trim(), acuerdo: acuerdo.trim(), fecha });
+    guardarActa(programa, datos);
+    setAvisoAcuse('');
+    abrirAcuse(programa, datos.sesion, datos.acuerdo, datos.fecha).catch((causa) => setAvisoAcuse(causa instanceof Error ? causa.message : 'El acta quedó firmada. El acuse no se pudo abrir.'));
   }
 
   function abrirOtra() {
@@ -555,8 +778,7 @@ function VotoSesion({ programa }: { programa: string }) {
   }
 
   useEffect(() => {
-    const guardado = leerJson<Record<string, Record<string, boolean>>>(CLAVE_VOTO, {});
-    setMarcas(guardado[programa] || {});
+    setMarcas(leerMarcas(programa));
     const acta = leerActa(programa);
     setSesion(acta.sesion);
     setAcuerdo(acta.acuerdo);
@@ -564,41 +786,56 @@ function VotoSesion({ programa }: { programa: string }) {
     setActas(leerJson<Record<string, boolean>>(CLAVE_ACTAS, {}));
   }, [programa]);
 
+  function asiento(item: Asiento, conVoto: boolean) {
+    const presencia = marcas[item.id]?.presencia;
+    const voto = marcas[item.id]?.voto;
+    return (
+      <article className="asiento" key={item.id}>
+        <strong>{item.nombre}</strong>
+        <div className="chips">
+          <label className="chip"><input type="radio" name={`presencia-${programa}-${item.id}`} checked={presencia === 'estuvo'} disabled={firmada} onChange={() => ponerPresencia(item.id, 'estuvo')} />Estuvo</label>
+          <label className="chip fuera"><input type="radio" name={`presencia-${programa}-${item.id}`} checked={presencia === 'no_estuvo'} disabled={firmada} onChange={() => ponerPresencia(item.id, 'no_estuvo')} />No estuvo</label>
+        </div>
+        {conVoto && presencia === 'estuvo' ? (
+          <div className="chips">
+            <label className="chip"><input type="radio" name={`voto-${programa}-${item.id}`} checked={voto === 'aprueba'} disabled={firmada} onChange={() => ponerVoto(item.id, 'aprueba')} />Aprueba</label>
+            <label className="chip contra"><input type="radio" name={`voto-${programa}-${item.id}`} checked={voto === 'no_aprueba'} disabled={firmada} onChange={() => ponerVoto(item.id, 'no_aprueba')} />No aprueba</label>
+            <label className="chip abstiene"><input type="radio" name={`voto-${programa}-${item.id}`} checked={voto === 'abstencion'} disabled={firmada} onChange={() => ponerVoto(item.id, 'abstencion')} />Abstención</label>
+          </div>
+        ) : null}
+      </article>
+    );
+  }
+
   return (
     <section className="bloque">
       <h2>Voto de la sesión de {CORTO[programa]}</h2>
-      <p className="nota">{comite.nota} El acta aprueba las tres listas de este programa. Cada programa firma la suya.</p>
+      <p className="nota">{comite.nota} El acta reúne beneficiarios, espera y no factibles de este programa. Cada programa firma la suya.</p>
       {comite.reglamento ? (
         <label className="opcion" style={{ marginTop: 12 }}>
-          <input type="checkbox" checked={Boolean(marcas.reglamento)} onChange={(evento) => marcar('reglamento', evento.target.checked)} />
+          <input type="checkbox" checked={marcas.reglamento?.presencia === 'estuvo'} disabled={firmada} onChange={(evento) => ponerPresencia('reglamento', evento.target.checked ? 'estuvo' : 'no_estuvo')} />
           El quórum del reglamento interno ya se cumplió.
         </label>
       ) : (
-        <div className="grupo" style={{ marginTop: 14 }}>
-          <div>
-            <h3>Voto</h3>
-            <p className="nota">{conVoto} de {comite.votos.length} asientos con voto. La mitad más uno es {quorum}.</p>
-            <div className="opciones" style={{ marginTop: 12 }}>
-              {comite.votos.map((asiento) => (
-                <label className="opcion" key={asiento.id}>
-                  <input type="checkbox" checked={Boolean(marcas[asiento.id])} onChange={(evento) => marcar(asiento.id, evento.target.checked)} />
-                  {asiento.nombre}
-                </label>
-              ))}
+        <>
+          <div className="cuentas">
+            <span className="estado">{presentes} presentes</span>
+            <span className="estado">{aprueban} aprueban</span>
+            <span className="estado no">{noAprueban} no {noAprueban === 1 ? 'aprueba' : 'aprueban'}</span>
+            <span className="estado espera">{abstenciones} {abstenciones === 1 ? 'abstención' : 'abstenciones'}</span>
+          </div>
+          <p className="nota">{presentes} de {comite.votos.length} asientos con voto estuvieron. La mitad más uno es {quorum}. La abstención y el no aprueba no suman a favor.</p>
+          <div className="grupo arriba" style={{ marginTop: 14 }}>
+            <div>
+              <h3>Voto</h3>
+              <div className="asientos">{comite.votos.map((item) => asiento(item, true))}</div>
+            </div>
+            <div>
+              <h3>Voz, sin voto</h3>
+              <div className="asientos">{comite.voz.map((item) => asiento(item, false))}</div>
             </div>
           </div>
-          <div>
-            <h3>Voz, sin voto</h3>
-            <div className="opciones" style={{ marginTop: 12 }}>
-              {comite.voz.map((asiento) => (
-                <label className="opcion" key={asiento.id}>
-                  <input type="checkbox" checked={Boolean(marcas[asiento.id])} onChange={(evento) => marcar(asiento.id, evento.target.checked)} />
-                  {asiento.nombre}
-                </label>
-              ))}
-            </div>
-          </div>
-        </div>
+        </>
       )}
       <div className="grupo" style={{ marginTop: 14 }}>
         <label className="campo">Número de sesión<input value={sesion} maxLength={120} disabled={Boolean(actas[programa])} onChange={(evento) => setSesion(evento.target.value)} /></label>
@@ -607,9 +844,11 @@ function VotoSesion({ programa }: { programa: string }) {
       </div>
       <div className="acciones" style={{ marginTop: 16 }}>
         {actas[programa] ? <Link className="btn btn-primary" to="/tramite/comite/resultados">Ver la publicación de {CORTO[programa]}</Link> : <button type="button" className="btn btn-primary" disabled={!valida || !actaLista} onClick={firmar}>Firmar acta de {CORTO[programa]}</button>}
+        {actas[programa] ? <button type="button" className="btn btn-outline" onClick={() => abrirAcuse(programa, sesion.trim(), acuerdo.trim(), fecha).catch((causa) => setAvisoAcuse(causa instanceof Error ? causa.message : 'El acuse no se pudo abrir.'))}>Acuse de asistencia y votación</button> : null}
         {actas[programa] ? <button type="button" className="btn btn-outline" onClick={abrirOtra}>Abrir otra sesión</button> : null}
-        {valida ? <span className="estado">Sesión válida</span> : <span className="estado espera">Sesión sin quórum</span>}
+        {valida ? <span className="estado">Sesión válida</span> : <span className="estado espera">{!comite.reglamento && presentes >= quorum && obligados ? 'Faltan aprobaciones' : 'Sesión sin quórum'}</span>}
       </div>
+      {avisoAcuse ? <p className="aviso">{avisoAcuse}</p> : null}
     </section>
   );
 }
@@ -623,8 +862,8 @@ function ajustesGuardados(filas: Fila[]) {
   return inicial;
 }
 
-function resumenTarjeta(programa: string, filas: Fila[], ajustes: Record<number, string>) {
-  const recorrido = recorrer(programa, filas, ajustes);
+function resumenTarjeta(programa: string, filas: Fila[], ajustes: Record<number, string>, bolsas: Record<string, number>) {
+  const recorrido = recorrer(programa, filas, ajustes, bolsas);
   const conRecurso = recorrido.ordenadas.filter((item) => item.corte === 'beneficiario').length;
   const enEspera = recorrido.ordenadas.filter((item) => item.corte === 'espera').length;
   return `${conRecurso} con recurso, ${enEspera} en espera`;
@@ -633,15 +872,22 @@ function resumenTarjeta(programa: string, filas: Fila[], ajustes: Record<number,
 export function ListasCalculadas({ ajustar, votar = false }: { ajustar: boolean; votar?: boolean }) {
   const [filas, setFilas] = useState<Fila[]>([]);
   const [ajustes, setAjustes] = useState<Record<number, string>>({});
+  const [bolsas, setBolsas] = useState<Record<string, number>>(BOLSA);
   const [programa, setPrograma] = useState<string>('CC');
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(true);
   const esperas = useRef<Record<number, number>>({});
 
   useEffect(() => {
-    apiTramite<Fila[]>('/listas/solicitudes').then((datos) => {
+    Promise.all([
+      apiTramite<Fila[]>('/listas/solicitudes'),
+      apiTramite<{ programas: { programa: string; techo: number }[] }>('/finanzas/presupuesto?programa=CC'),
+    ]).then(([datos, presupuesto]) => {
       setFilas(datos);
       setAjustes(ajustesGuardados(datos));
+      const vigentes = { ...BOLSA };
+      presupuesto.programas.forEach((item) => { vigentes[item.programa] = item.techo; });
+      setBolsas(vigentes);
     }).catch((causa) => setError(mensaje(causa))).finally(() => setCargando(false));
   }, []);
 
@@ -660,17 +906,18 @@ export function ListasCalculadas({ ajustar, votar = false }: { ajustar: boolean;
                 className={programa === clave ? 'technical-tab selected' : 'technical-tab'}
                 onClick={() => setPrograma(clave)}
               >
-                <strong>{pesos(BOLSA[clave])}</strong>
+                <strong>{pesos(bolsas[clave] ?? 0)}</strong>
                 <small>{CORTO[clave]}</small>
-                <small>{resumenTarjeta(clave, filas, ajustes)}</small>
+                <small>{resumenTarjeta(clave, filas, ajustes, bolsas)}</small>
               </button>
             ))}
           </div>
-          <p className="nota">La cifra de cada apartado es la suma de los montos de las listas de personas beneficiarias publicadas en la convocatoria 2026. El presupuesto de egresos de PROBOSQUE para 2026 es de $712,519,247 para todo el organismo y no separa la bolsa de estos cinco programas. El área técnica y el comité leen estas mismas solicitudes. La superficie asignada queda en el expediente.</p>
+          <p className="nota">La cifra de cada apartado es la bolsa vigente del ejercicio. Parte de la suma de las listas publicadas en 2026 y cambia con la bolsa asignada, las aportaciones, los reintegros y las adecuaciones. El área técnica y el comité leen la misma bolsa. La superficie asignada queda en el expediente.</p>
           <TablaPrograma
             programa={programa}
             filas={filas}
             ajustes={ajustes}
+            bolsas={bolsas}
             onAjuste={ajustar ? (id, valor) => {
               setAjustes((actual) => ({ ...actual, [id]: valor }));
               window.clearTimeout(esperas.current[id]);
@@ -704,7 +951,7 @@ export function SesionComite() {
   return (
     <Cascaron>
       <h1>Sesiones del ejercicio</h1>
-      <p className="subtitle">En esta pantalla cada programa abre la misma lista que preparó el área técnica, y su propio voto. Una superficie menor queda en el expediente. El comité no arma otra lista.</p>
+      <p className="subtitle">En esta pantalla cada programa abre la misma lista que preparó el área técnica. Cada puesto de la sesión queda como presente o ausente. El voto de quien estuvo es aprueba, no aprueba o abstención. Una superficie menor queda en el expediente.</p>
       <ListasCalculadas ajustar votar />
     </Cascaron>
   );
@@ -780,6 +1027,7 @@ type ConvocatoriaLista = { id: number; titulo: string; estado: string; programas
 
 export function PublicacionListas() {
   const [filas, setFilas] = useState<Fila[]>([]);
+  const [bolsas, setBolsas] = useState<Record<string, number>>(BOLSA);
   const [programa, setPrograma] = useState('CC');
   const [actas, setActas] = useState<Record<string, boolean>>({});
   const [ajustes, setAjustes] = useState<Record<number, string>>({});
@@ -796,9 +1044,15 @@ export function PublicacionListas() {
 
   useEffect(() => {
     setActas(leerJson<Record<string, boolean>>(CLAVE_ACTAS, {}));
-    apiTramite<Fila[]>('/listas/solicitudes').then((datos) => {
+    Promise.all([
+      apiTramite<Fila[]>('/listas/solicitudes'),
+      apiTramite<{ programas: { programa: string; techo: number }[] }>('/finanzas/presupuesto?programa=CC'),
+    ]).then(([datos, presupuesto]) => {
       setFilas(datos);
       setAjustes(ajustesGuardados(datos));
+      const vigentes = { ...BOLSA };
+      presupuesto.programas.forEach((item) => { vigentes[item.programa] = item.techo; });
+      setBolsas(vigentes);
     }).catch((causa) => setError(mensaje(causa))).finally(() => setCargando(false));
     apiTramite<ConvocatoriaLista[]>('/convocatorias').then(setConvocatorias).catch(() => setConvocatorias([]));
   }, []);
@@ -806,7 +1060,7 @@ export function PublicacionListas() {
   const opciones = convocatorias.filter((fila) => fila.estado === 'publicada' && fila.programas.some((item) => item.clave === programa));
   const elegida = opciones.some((fila) => String(fila.id) === convocatoriaId) ? convocatoriaId : (opciones[0] ? String(opciones[0].id) : '');
   const deLaConvocatoria = filas.filter((fila) => String(fila.convocatoria_id ?? '') === elegida);
-  const recorrido = recorrer(programa, deLaConvocatoria, ajustes);
+  const recorrido = recorrer(programa, deLaConvocatoria, ajustes, bolsas);
   const beneficiarios = recorrido.ordenadas.filter((item) => item.corte === 'beneficiario');
   const espera = recorrido.ordenadas.filter((item) => item.corte === 'espera' || item.corte === 'sin_cuota');
 
@@ -845,6 +1099,12 @@ export function PublicacionListas() {
           </div>
           {actas[programa] ? (
             <>
+              <div className="acciones" style={{ marginTop: 16 }}>
+                <button type="button" className="btn btn-outline" onClick={() => {
+                  const acta = leerActa(programa);
+                  abrirAcuse(programa, acta.sesion, acta.acuerdo, acta.fecha).catch((causa) => setError(causa instanceof Error ? causa.message : 'El acuse no se pudo abrir.'));
+                }}>Acuse de asistencia y votación</button>
+              </div>
               <section className="bloque">
                 <div className="consulta-cabecera">
                   <div>

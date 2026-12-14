@@ -1,5 +1,6 @@
 import base64
 from datetime import date
+from pathlib import Path
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -12,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.acuse import PROGRAMAS as NOMBRES_PROGRAMA
 from app.acuse import pdf_de_lineas
 from app.actor import actor, exige
+from app.config import settings
 from app.db import sesion
 from app.geometria import carpeta_solicitud
 from app.modelos import DocumentoSolicitud, ResolucionComite, Solicitud
@@ -57,6 +59,127 @@ class RenglonLista(BaseModel):
     monto: str | None = None
     motivo: str = ""
     lugar: int | None = None
+
+
+class AsientoAcuse(BaseModel):
+    id: str
+    presencia: str = ""
+    voto: str = ""
+
+
+class AcuseEntrada(BaseModel):
+    programa: str
+    sesion: str = ""
+    acuerdo: str = ""
+    fecha: str = ""
+    asientos: list[AsientoAcuse] = []
+
+
+ASIENTOS_SESION = {
+    "CC": {
+        "votos": [("presidencia", "Presidencia"), ("secretaria", "Secretaría técnica"), ("conafor", "CONAFOR"), ("semarnat", "SEMARNAT"), ("chapingo", "Universidad Autónoma Chapingo"), ("colegio", "Colegio de Profesionistas Forestales"), ("ampf", "Asociación Mexicana de Profesionales Forestales"), ("pmc", "Programa Mexicano del Carbono"), ("ejidos", "Ejidos, comunes y productores forestales")],
+        "voz": [("contraloria", "Contraloría"), ("finanzas", "Finanzas"), ("juridica", "Unidad Jurídica"), ("coordinacion", "Coordinación de delegaciones"), ("area", "Área del programa")],
+    },
+    "RHF": {
+        "votos": [("presidencia", "Presidencia"), ("secretaria", "Secretaría técnica"), ("conafor", "CONAFOR"), ("semarnat", "SEMARNAT"), ("chapingo", "Universidad Autónoma Chapingo"), ("uaemex", "Universidad Autónoma del Estado de México"), ("ejidos", "Ejidos, comunes y productores forestales")],
+        "voz": [("contraloria", "Contraloría"), ("finanzas", "Finanzas"), ("juridica", "Unidad Jurídica"), ("coordinacion", "Coordinación de delegaciones"), ("area", "Área del programa")],
+    },
+    "PS": {
+        "votos": [("presidencia", "Presidencia"), ("secretaria", "Secretaría técnica"), ("conafor", "CONAFOR"), ("semarnat", "SEMARNAT"), ("chapingo", "Universidad Autónoma Chapingo"), ("uaemex", "Universidad Autónoma del Estado de México"), ("ejidos", "Ejidos, comunes y productores forestales")],
+        "voz": [("contraloria", "Contraloría"), ("finanzas", "Finanzas"), ("juridica", "Unidad Jurídica"), ("coordinacion", "Coordinación de delegaciones"), ("area", "Área del programa")],
+    },
+    "MFS": {
+        "votos": [("presidencia", "Presidencia"), ("secretaria", "Secretaría técnica"), ("conafor", "CONAFOR"), ("semarnat", "SEMARNAT"), ("colegio", "Colegio de Profesionistas Forestales"), ("ampf", "Asociación Mexicana de Profesionales Forestales"), ("ejidos", "Ejidos, comunes y productores forestales"), ("camara", "Cámara Nacional de la Industria Maderera"), ("uaemex", "Universidad Autónoma del Estado de México")],
+        "voz": [("contraloria", "Contraloría"), ("finanzas", "Finanzas"), ("juridica", "Unidad Jurídica"), ("proteccion", "Dirección de Protección Forestal"), ("coordinacion", "Coordinación de delegaciones"), ("area", "Área del programa")],
+    },
+    "PSA": {"votos": [], "voz": [], "reglamento": True},
+}
+VOTOS_ACUSE = {"aprueba": "Aprueba", "no_aprueba": "No aprueba", "abstencion": "Abstención"}
+
+
+def _marcas_acuse(cuerpo: AcuseEntrada) -> dict[str, tuple[str, str]]:
+    marcas: dict[str, tuple[str, str]] = {}
+    for item in cuerpo.asientos:
+        presencia = item.presencia if item.presencia in {"estuvo", "no_estuvo"} else ""
+        voto = item.voto if item.voto in VOTOS_ACUSE else ""
+        marcas[item.id] = (presencia, voto if presencia == "estuvo" else "")
+    return marcas
+
+
+def pdf_acuse(cuerpo: AcuseEntrada) -> bytes:
+    programa = (cuerpo.programa or "").strip().upper()
+    comite = ASIENTOS_SESION.get(programa)
+    if comite is None:
+        raise HTTPException(status_code=422, detail="El programa no tiene sesión de comité")
+    if not cuerpo.sesion.strip() or not cuerpo.acuerdo.strip() or not cuerpo.fecha.strip():
+        raise HTTPException(status_code=422, detail="Faltan la sesión, el acuerdo o la fecha")
+    if len(cuerpo.sesion.strip()) > 120 or len(cuerpo.acuerdo.strip()) > 120:
+        raise HTTPException(status_code=422, detail="La sesión o el acuerdo pasa de 120 caracteres")
+    try:
+        dia = date.fromisoformat(cuerpo.fecha.strip())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="La fecha del acta no es válida") from exc
+    marcas = _marcas_acuse(cuerpo)
+    nombre = NOMBRES_PROGRAMA.get(programa, programa)
+    lineas: list[tuple[int, str]] = [
+        (18, "PROBOSQUE"),
+        (14, "Acuse de la sesión"),
+        (12, "Asistencia y votación del comité"),
+        (12, ""),
+        (12, f"Programa: {nombre}"),
+        (12, f"Sesión: {_texto_corto(cuerpo.sesion.strip(), 80)}"),
+        (12, f"Acuerdo: {_texto_corto(cuerpo.acuerdo.strip(), 80)}"),
+        (12, f"Fecha del acta: {dia.strftime('%d/%m/%Y')}"),
+        (12, ""),
+    ]
+    if comite.get("reglamento"):
+        if marcas.get("reglamento", ("", ""))[0] != "estuvo":
+            raise HTTPException(status_code=422, detail="El acuse exige el quórum del reglamento interno")
+        lineas.append((12, "El quórum del reglamento interno quedó registrado."))
+        lineas.append((11, "Las reglas no publican los asientos de este comité."))
+        return pdf_de_lineas(lineas)
+    votos = comite["votos"]
+    minimo = len(votos) // 2 + 1
+    presentes = sum(1 for clave, _ in votos if marcas.get(clave, ("", ""))[0] == "estuvo")
+    aprueban = sum(1 for clave, _ in votos if marcas.get(clave) == ("estuvo", "aprueba"))
+    en_contra = sum(1 for clave, _ in votos if marcas.get(clave) == ("estuvo", "no_aprueba"))
+    abstenciones = sum(1 for clave, _ in votos if marcas.get(clave) == ("estuvo", "abstencion"))
+    obligados = all(marcas.get(clave, ("", ""))[0] == "estuvo" for clave in ("presidencia", "secretaria", "contraloria"))
+    if presentes < minimo or not obligados or aprueban < minimo:
+        raise HTTPException(status_code=422, detail="La sesión no tiene las aprobaciones para el acuse")
+    lineas.extend([
+        (12, f"Presentes con voto: {presentes} de {len(votos)}. La mitad más uno es {minimo}."),
+        (12, f"Aprueban {aprueban}. No aprueban {en_contra}. Abstenciones {abstenciones}."),
+        (12, ""),
+        (13, "Voto"),
+    ])
+    for clave, titulo in votos:
+        presencia, voto = marcas.get(clave, ("", ""))
+        if presencia == "estuvo":
+            texto = f"{titulo}: Estuvo. {VOTOS_ACUSE.get(voto, 'Sin voto')}."
+        elif presencia == "no_estuvo":
+            texto = f"{titulo}: No estuvo."
+        else:
+            texto = f"{titulo}: Sin registro."
+        lineas.append((11, _texto_corto(texto, 90)))
+    lineas.append((12, ""))
+    lineas.append((13, "Voz, sin voto"))
+    for clave, titulo in comite["voz"]:
+        presencia = marcas.get(clave, ("", ""))[0]
+        estado = "Estuvo" if presencia == "estuvo" else "No estuvo" if presencia == "no_estuvo" else "Sin registro"
+        lineas.append((11, _texto_corto(f"{titulo}: {estado}.", 90)))
+    return pdf_de_lineas(lineas)
+
+
+@router.post("/acuse")
+def acuse_sesion(cuerpo: AcuseEntrada, quien: dict = Depends(actor)):
+    acceso(quien)
+    contenido = pdf_acuse(cuerpo)
+    destino = Path(settings.archivos_dir) / "comite"
+    destino.mkdir(parents=True, exist_ok=True)
+    nombre = f"acuse-sesion-{cuerpo.programa.strip().lower()}.pdf"
+    (destino / nombre).write_bytes(contenido)
+    return Response(content=contenido, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{nombre}"'})
 
 
 class PublicarListasEntrada(BaseModel):

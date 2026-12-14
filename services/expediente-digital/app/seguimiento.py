@@ -8,6 +8,7 @@ from app.actor import actor, exige
 from app.db import sesion
 from app.formalizacion import CARGA, fila_de, guardar_archivo, leer_pdf, resumen_periodo
 from app.geometria import carpeta_solicitud
+from app.informe_visita import medicion_visita
 from app.modelos import Solicitud, VisitaSeguimiento
 from app.nombres import uniformar_nombres
 from app.solicitudes import (
@@ -81,7 +82,7 @@ def detalle(solicitud_id: int, db: Session = Depends(sesion), quien: dict = Depe
 
 @router.post("/delegacion/seguimiento/{solicitud_id}/visitas", status_code=201)
 def guardar_visita(solicitud_id: int, fecha: str = Form(...), archivo: UploadFile | None = File(None),
-                   db: Session = Depends(sesion), quien: dict = Depends(actor)):
+                   medicion: str = Form(""), db: Session = Depends(sesion), quien: dict = Depends(actor)):
     _delegacion(quien)
     fila = _abierta(fila_de(db, solicitud_id), quien)
     dia = _fecha(fecha)
@@ -89,7 +90,7 @@ def guardar_visita(solicitud_id: int, fecha: str = Form(...), archivo: UploadFil
     if pdf is None:
         raise HTTPException(status_code=422, detail="La minuta debe ser un PDF válido")
     documento = guardar_archivo(fila.id, pdf[0], pdf[1], CLASE_MINUTA, "Minuta de visita", quien["id"], db)
-    db.add(VisitaSeguimiento(solicitud_id=fila.id, fecha=dia, documento_id=documento.id, cierre=False, usuario_id=quien["id"]))
+    db.add(VisitaSeguimiento(solicitud_id=fila.id, fecha=dia, documento_id=documento.id, cierre=False, usuario_id=quien["id"], medicion=medicion_visita(fila, medicion)))
     respuesta = _respuesta(fila, quien, db)
     db.commit()
     return respuesta
