@@ -1,4 +1,4 @@
-"""Captura visual del dictamen técnico de solicitudes CC ficticias."""
+"""Captura visual del dictamen técnico de solicitudes ficticias CC y PSA."""
 import argparse
 import json
 import logging
@@ -19,8 +19,9 @@ LOG = logging.getLogger(__name__)
 class TecnicaAutomation:
     def __init__(self) -> None:
         self.evidencia = DelegacionAutomation()
-        self.evidencia.carpeta = ROOT / 'evidencias' / 'CC' / 'area_tecnica' / datetime.now().strftime('%Y%m%d_%H%M%S_%f')
-        self.control = {'solicitud_id': None, 'autorizar': False, 'terminar': False}
+        self.programa = 'CC'
+        self.evidencia.carpeta = ROOT / 'evidencias' / self.programa / 'area_tecnica' / datetime.now().strftime('%Y%m%d_%H%M%S_%f')
+        self.control = {'solicitud_id': None, 'autorizar': False, 'terminar': False, 'registrado': False, 'en_curso': False}
 
     def seguridad(self, page) -> None:
         def ruta(route):
@@ -29,20 +30,34 @@ class TecnicaAutomation:
             if url.scheme not in ('http', 'https') or url.hostname not in ('localhost', '127.0.0.1', '::1'):
                 return route.abort()
             if request.method not in ('GET', 'HEAD', 'OPTIONS'):
-                sesion = request.method == 'POST' and url.path.endswith('/sesion')
-                dictamen = (request.method == 'POST' and self.control['autorizar'] and
+                sesion = request.method == 'POST' and url.path == '/api/tramite/v1/sesion'
+                dictamen = (request.method == 'POST' and self.control['autorizar'] and not self.control['registrado'] and not self.control['en_curso'] and
                             url.path == f"/api/tramite/v1/solicitudes/{self.control['solicitud_id']}/dictamen-tecnico")
                 if dictamen:
+                    self.control['en_curso'] = True
                     self.control['autorizar'] = False
                 if not (sesion or dictamen):
                     return route.fulfill(status=403, content_type='application/json', body=json.dumps({'detail': 'Operación bloqueada. Confirma el dictamen en el navegador.'}))
             return route.continue_()
         page.route('**/*', ruta)
-        page.on('response', lambda r: self.evidencia.resultado['errores_http'].append({'estado': r.status, 'url': r.url.split('?')[0]}) if r.status >= 400 else None)
+        def respuesta(r):
+            if r.status >= 400:
+                self.evidencia.resultado['errores_http'].append({'estado': r.status, 'url': r.url.split('?')[0]})
+            if (r.request.method == 'POST' and urlparse(r.url).path ==
+                    f"/api/tramite/v1/solicitudes/{self.control['solicitud_id']}/dictamen-tecnico"):
+                self.control['en_curso'] = False
+                if r.ok:
+                    self.control['registrado'] = True
+                    self.control['autorizar'] = False
+
+        page.on('response', respuesta)
 
     def revision_manual(self, page) -> None:
         def autorizar(source, accion):
-            if accion == 'registrar': self.control['autorizar'] = True
+            if accion == 'registrar':
+                if self.control['registrado'] or self.control['en_curso']:
+                    return False
+                self.control['autorizar'] = True
             elif accion == 'terminar': self.control['terminar'] = True
             return True
 
@@ -68,7 +83,7 @@ class TecnicaAutomation:
             if (!boton || reentrada || boton.textContent.trim() !== 'Registrar dictamen') return;
             e.preventDefault(); e.stopImmediatePropagation();
             confirmar('Registrar dictamen técnico', '¿Autorizas registrar este dictamen de prueba?', async () => {
-              await window.cc_tecnica_accion('registrar');
+              if (!(await window.cc_tecnica_accion('registrar'))) return;
               reentrada = true; boton.click(); reentrada = false;
             });
           }, true);
@@ -98,17 +113,21 @@ class TecnicaAutomation:
 
     def ejecutar(self, page, identificador: int | None) -> None:
         filas = api_get(page, '/solicitudes')
-        claves = ('ficticio', 'ficticia', 'cc-test', 'demo-predio', 'predio de prueba')
-        filas = [f for f in filas if f.get('programa') == 'CC' and any(k in str(f.get('nombre_predio', '')).casefold() for k in claves)]
+        claves = ('ficticio', 'ficticia', f'{self.programa.lower()}-test', 'demo-predio', 'predio de prueba')
+        filas = [f for f in filas if f.get('programa') == self.programa and any(k in str(f.get('nombre_predio', '')).casefold() for k in claves)]
         if identificador is not None: filas = [f for f in filas if f.get('id') == identificador]
         elegibles = [f for f in filas if f.get('estado') == 'dictaminada_juridico' and f.get('dictamen_juridico') == 'procedente' and not f.get('dictamen_tecnico')]
         if not elegibles:
             estados = [{'id': f.get('id'), 'estado': f.get('estado'), 'juridico': f.get('dictamen_juridico')} for f in filas]
             self.evidencia.resultado['expedientes_ficticios'] = estados
-            raise RuntimeError('No hay expediente CC ficticio con dictamen jurídico procedente y sin dictamen técnico. Estados: ' + str(estados))
+            raise RuntimeError(f'No hay expediente {self.programa} ficticio con dictamen jurídico procedente y sin dictamen técnico. Estados: {estados}')
         seleccionado = sorted(elegibles, key=lambda f: f['id'])[0]
         fila = api_get(page, f"/solicitudes/{seleccionado['id']}")
-        self.evidencia.resultado.update({'solicitud_id': fila['id'], 'estado_inicial': fila['estado']})
+        if (fila.get('id') != seleccionado['id'] or fila.get('programa') != self.programa
+                or fila.get('estado') != 'dictaminada_juridico' or fila.get('dictamen_juridico') != 'procedente'
+                or fila.get('dictamen_tecnico')):
+            raise RuntimeError('El detalle ya no coincide con el expediente elegible; no se autorizarán escrituras.')
+        self.evidencia.resultado.update({'programa': self.programa, 'solicitud_id': fila['id'], 'estado_inicial': fila['estado']})
         self.control['solicitud_id'] = fila['id']
         token = page.evaluate("localStorage.getItem('fepi_tramite_token')")
         page.goto(f"{BASE}/tramite/solicitudes/{fila['id']}")
@@ -124,7 +143,7 @@ class TecnicaAutomation:
         campo.fill(str(superficie))
         formulario.get_by_role('radio', name='Factible', exact=True).check()
         if Decimal(campo.input_value()) != superficie: raise RuntimeError('La superficie mostrada difiere de la capturada.')
-        self.evidencia.resultado.update({'superficie_capturada': str(superficie), 'origen_superficie': 'comprobada' if validacion.get('comprobada') else 'declarada', 'marca': 'factible'})
+        self.evidencia.resultado.update({'superficie_capturada': str(superficie), 'origen_superficie': 'mínimo de superficies disponibles', 'marca': 'factible'})
         self.evidencia.captura(page, 'dictamen_tecnico')
         self.evidencia.registrar('Captura de Área Técnica', 'PASS', 'Superficie y marca de prueba seleccionadas en pantalla.')
         self.evidencia.registrar('Factibilidad', 'NOT_VERIFIED', 'Selección sintética para probar la interfaz; no constituye dictamen ni evaluación real.')
@@ -136,7 +155,9 @@ class TecnicaAutomation:
             req = Request(f"{BASE}/api/tramite/v1/solicitudes/{fila['id']}", headers={'Authorization': f'Bearer {token}', 'Accept': 'application/json'})
             with urlopen(req, timeout=15) as respuesta: actual = json.load(respuesta)
             self.evidencia.resultado.update({'estado_final': actual.get('estado'), 'dictamen_tecnico': actual.get('dictamen_tecnico')})
-            if actual.get('dictamen_tecnico') in ('factible', 'no_factible'):
+            if (actual.get('id') == fila['id'] and actual.get('programa') == self.programa
+                    and actual.get('estado') == 'dictaminada_tecnico'
+                    and actual.get('dictamen_tecnico') in ('factible', 'no_factible')):
                 self.evidencia.resultado['persistencia_verificada'] = True
                 self.evidencia.registrar('Dictamen registrado', 'PASS', f"Estado: {actual.get('estado')}; resultado: {actual.get('dictamen_tecnico')}.")
             else:
@@ -148,8 +169,16 @@ class TecnicaAutomation:
         logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
         parser = argparse.ArgumentParser(description=__doc__)
         parser.add_argument('--correo', default='area_tecnica@example.test')
-        parser.add_argument('--id', type=int)
+        parser.add_argument('--id', type=int, help='ID del expediente ficticio')
+        parser.add_argument('--programa', type=str.upper, choices=('CC', 'PSA'), default='CC')
         args = parser.parse_args()
+        if args.id is not None and args.id <= 0:
+            parser.error('--id debe ser positivo')
+        if args.programa == 'PSA' and args.id is None:
+            parser.error('PSA requiere --id explícito')
+        self.programa = args.programa
+        self.evidencia.carpeta = ROOT / 'evidencias' / self.programa / 'area_tecnica' / datetime.now().strftime('%Y%m%d_%H%M%S_%f')
+        self.evidencia.resultado['programa'] = self.programa
         if not args.correo.lower().endswith('@example.test'): raise SystemExit('Solo se permiten cuentas ficticias @example.test.')
         self.evidencia.carpeta.mkdir(parents=True)
         try:
@@ -172,7 +201,8 @@ class TecnicaAutomation:
         finally:
             datos = json.dumps(self.evidencia.resultado, ensure_ascii=False, indent=2)
             (self.evidencia.carpeta / 'resultado.json').write_text(datos, encoding='utf-8')
-            if os.environ.get('CC_FLUJO_TECNICA_RESULTADO'):
-                Path(os.environ['CC_FLUJO_TECNICA_RESULTADO']).write_text(datos, encoding='utf-8')
+            destino = os.environ.get(f'{self.programa}_FLUJO_TECNICA_RESULTADO') or os.environ.get('CC_FLUJO_TECNICA_RESULTADO')
+            if destino:
+                Path(destino).write_text(datos, encoding='utf-8')
             print(f'Evidencia: {self.evidencia.carpeta}')
         if any(x['estado'] in ('FAIL', 'BLOCKED') for x in self.evidencia.resultado['resultados']): raise SystemExit(1)
