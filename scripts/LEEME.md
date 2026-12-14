@@ -1,64 +1,67 @@
-# Automatizaciones locales de PROBOSQUE-FEPI
+# Local PROBOSQUE-FEPI automation
 
-Ejecuta los comandos desde este directorio `scripts` y exclusivamente contra la instancia local. La administración de cuentas cubre cinco programas; el flujo integral todavía se centra en Capturando Carbono (CC).
+Run commands from this `scripts` directory and only against the local instance. Account administration covers five programs; the end-to-end workflow currently focuses on Capturando Carbono (CC).
 
-## Flujo completo
+## Complete workflow
 
 ```bash
 uv run flujo_integral.py
 ```
 
-El menú permite elegir una o varias áreas. Siempre se respeta el orden: convocatoria, solicitante, Delegación Regional, Área Técnica, Comité, contrato, seguimiento, gestión documental, UIPPE, Fiduciaria y Órgano de Control. Si una prueba se cancela o queda bloqueada, el ejecutor continúa con la siguiente área seleccionada y registra el resultado. Si no hay expediente del flujo, el área buscará un expediente ficticio local compatible y lo indicará; para elegir uno concreto usa `--solicitud-id`.
+The interactive menu allows a program, an application, and one or more stages to be selected. `--etapas` sets the initial queue; each stage is reviewed through the menu. After a blocked or cancelled stage, the runner keeps that stage selected so it can be retried or another stage or program can be chosen. Use `--solicitud-id` to select an existing fictional application. The runner verifies whether each module declares support for the selected program before launching it.
+
+The current stage order is: calls for applications, applicant, regional delegation intake, visit and report consultation, manual legal review, technical area, committee, contract, follow-up, document management, UIPPE, fiduciary, and control body.
 
 ```bash
 uv run flujo_integral.py --etapas 3,4 --solicitud-id 1
 ```
 
-La recepción de Delegación se llena automáticamente y puede guardarse después de confirmarla en el navegador. Las marcas de aprobación son simuladas y no acreditan documentos reales. Área Técnica requiere dictamen jurídico procedente. Cada envío de solicitud requiere una decisión y confirmación en el navegador.
+Regional delegation intake is filled automatically and can be saved after confirmation in the browser. Approval marks are simulated and do not validate real documents. The technical area requires an eligible legal assessment. Every application submission requires a decision and confirmation in the browser.
 
-## Áreas
+## Areas
 
-| Responsabilidad | Comando |
+| Responsibility | Command |
 |---|---|
-| Crear o revisar convocatoria | `uv run -m areas.convocatorias` |
-| Registrar solicitud | `uv run -m areas.solicitante` |
-| Recepción y visita de Delegación Regional | `uv run -m areas.delegacion_regional` |
-| Dictamen de Área Técnica | `uv run -m areas.area_tecnica` |
-| Resolución de Comité | `uv run -m areas.comite` |
-| Contrato de Administración y Finanzas | `uv run -m areas.contrato` |
-| Seguimiento | `uv run -m areas.seguimiento` |
-| Gestión Documental | `uv run -m areas.gestion_documental` |
-| UIPPE: indicadores y expedientes | `uv run -m areas.uippe` |
-| Fiduciaria: aviso de entrega PSA | `uv run -m areas.fiduciaria` |
-| Órgano de Control: respuesta a queja | `uv run -m areas.organo_control` |
-| Administrar cuentas ficticias | `uv run python -m areas.administracion_usuarios --listar` |
+| Create or review a call for applications | `uv run -m areas.convocatorias` |
+| Register an application | `uv run -m areas.solicitante` |
+| Regional delegation intake and visit | `uv run -m areas.delegacion_regional` |
+| Legal unit manual review | `uv run -m areas.unidad_juridica --help` |
+| Technical assessment | `uv run -m areas.area_tecnica` |
+| Committee resolution | `uv run -m areas.comite` |
+| Administration and finance contract | `uv run -m areas.contrato` |
+| Follow-up | `uv run -m areas.seguimiento` |
+| Document management | `uv run -m areas.gestion_documental` |
+| UIPPE: indicators and records | `uv run -m areas.uippe` |
+| Fiduciary: PSA delivery notice | `uv run -m areas.fiduciaria` |
+| Control body: complaint response | `uv run -m areas.organo_control` |
+| Manage fictional accounts | `uv run python -m areas.administracion_usuarios --listar` |
 
-El acceso directo anterior `uv run seed_test_solicitantes.py` se conserva por compatibilidad. Para preparar marcas de corrección en vez de recepción simulada usa `uv run -m areas.delegacion_regional --revision correccion`.
+The previous entry point `uv run seed_test_solicitantes.py` remains available for compatibility. To prepare correction marks instead of simulated intake, use `uv run -m areas.delegacion_regional --revision correccion`.
 
-Fiduciaria solo recibe contratos formalizados de PSA en la implementación local; no corresponde a un expediente CC. Órgano de Control busca quejas pendientes de cualquier programa cuyo predio y texto identifiquen la prueba. Ambas áreas llenan datos ficticios, permiten revisarlos y solicitan escribir `GUARDAR` antes de registrar. Si no existe un expediente o queja elegible, informan `BLOCKED` sin crear uno. Se puede usar `--id` para limitar la búsqueda a una solicitud concreta. La infraestructura compartida permite extender las áreas a otros programas; eso no implica que todo el flujo ya esté implementado para todos ellos.
+In the local implementation, the fiduciary only receives formalized PSA contracts; it does not process CC applications. The control body looks for pending complaints from any program whose property and text identify them as tests. Both areas fill fictional data, allow review, and require `GUARDAR` before recording. If no eligible application or complaint exists, they report `BLOCKED` without creating one. Use `--id` to limit the search to a specific application. Shared infrastructure allows the areas to be extended to other programs; this does not mean the complete workflow is implemented for every program.
 
-## Administración de usuarios ficticios
+## Fictional user administration
 
-El catálogo define cinco cuentas base para cada programa `CC`, `PSA`, `RHF`, `PS` y `MFS`: propietario, poseedor, otro, sociedad y núcleo agrario. El perfil forma parte del catálogo y del correo de prueba; la verificación de la cuenta comprueba la clase `solicitante`, su actividad y los atributos institucionales esperados. No demuestra por sí sola que el perfil ya esté capturado en una solicitud.
+The catalog defines five base accounts for each program, `CC`, `PSA`, `RHF`, `PS`, and `MFS`: owner, possessor, other, company, and agrarian community. The profile is part of the catalog and test email; account verification checks the `solicitante` class, active status, and expected institutional attributes. It does not by itself demonstrate that the profile has been entered in an application.
 
-| Comando | Propósito |
+| Command | Purpose |
 |---|---|
-| `uv run python -m areas.administracion_usuarios --todos` | Crea o reutiliza las 25 cuentas base de los cinco programas. |
-| `uv run python -m areas.administracion_usuarios --programa CC` | Crea o reutiliza las cinco cuentas base del programa indicado; también acepta `PSA`, `RHF`, `PS` y `MFS`. |
-| `uv run python -m areas.administracion_usuarios --programa CC --tipo propietario --nuevo` | Crea una cuenta adicional para el programa y perfil indicados. Requiere que las cinco cuentas base del programa estén activas. |
-| `uv run python -m areas.administracion_usuarios --listar` | Consulta el catálogo registrado y su actividad sin crear cuentas. |
+| `uv run python -m areas.administracion_usuarios --todos` | Create or reuse the 25 base accounts across the five programs. |
+| `uv run python -m areas.administracion_usuarios --programa CC` | Create or reuse the five base accounts for the selected program; `PSA`, `RHF`, `PS`, and `MFS` are also supported. |
+| `uv run python -m areas.administracion_usuarios --programa CC --tipo propietario --nuevo` | Create one additional account for the selected program and profile. The program's five base accounts must be active. |
+| `uv run python -m areas.administracion_usuarios --listar` | Query registered accounts and active status without creating accounts. |
 
-Para `--tipo` se admiten `propietario`, `poseedor`, `otro`, `sociedad` y `nucleo_agrario`. `--programa`, `--todos`, `--listar` y `--solo-cc` son opciones excluyentes; `--nuevo` requiere `--programa` y `--tipo`. `--solo-cc` conserva la compatibilidad con la creación de las cinco cuentas CC. Sin estas opciones, el comando también prepara cuentas de personal y puede requerir la cuenta de arranque de superadministración.
+The accepted `--tipo` values are `propietario`, `poseedor`, `otro`, `sociedad`, and `nucleo_agrario`. The `--programa`, `--todos`, `--listar`, and `--solo-cc` options are mutually exclusive; `--nuevo` requires `--programa` and `--tipo`. The `--solo-cc` option preserves compatibility with creation of the five CC accounts. Without these options, the command also prepares staff accounts and may require the bootstrap super-administrator account.
 
-Los comandos de creación usan Chromium visible y la interfaz de la instancia local. Las cuentas existentes compatibles se reutilizan; una cuenta inactiva, de clase o atributos incompatibles se marca como conflicto sin modificarla. Las cuentas adicionales usan el siguiente consecutivo disponible para ese programa y perfil, por ejemplo `cc.propietario.001@example.test`; se consideran también correos inactivos. Antes de registrar se vuelve a consultar el correo y, si otro proceso ya lo ocupó, se detiene el intento. Ante una respuesta incierta se consulta la base y no se repite automáticamente la creación.
+Creation commands use visible Chromium and the local instance's interface. Compatible existing accounts are reused; inactive accounts or accounts with an incompatible class or attributes are flagged as conflicts without modification. Additional accounts use the next available sequence number for the program and profile, for example `cc.propietario.001@example.test`; inactive emails are also considered. The email is checked again before registration, and the attempt stops if another process has claimed it. After an uncertain response, the database is queried and creation is not automatically retried.
 
-La contraseña se obtiene de `CC_TEST_PASSWORD`, después de `FEPI_SOLICITANTE_PASSWORD` o, si no hay variables, del Llavero de macOS para el servicio `Probosque-FEPI.local.solicitantes`. Se requiere una contraseña de al menos ocho caracteres. Configura el secreto en el entorno o Llavero sin incluir su valor en archivos del repositorio, comandos compartidos ni evidencias. `--listar` no necesita la contraseña.
+The password is read from `CC_TEST_PASSWORD`, then `FEPI_SOLICITANTE_PASSWORD`, or, if neither variable is set, from the macOS Keychain service `Probosque-FEPI.local.solicitantes`. It must contain at least eight characters. Configure the secret in the environment or Keychain without including its value in repository files, shared commands, or evidence. The `--listar` option does not require the password.
 
-### Validación funcional del 14 de diciembre de 2026
+### Functional validation on December 14, 2026
 
-Resultado reportado de creación y reutilización: **PASS** para la administración de cuentas. Se reportaron 15 cuentas base creadas y verificadas, 10 base preexistentes reutilizadas y cero conflictos; además se creó `cc.propietario.001@example.test`. Estos conteos históricos proceden del resultado proporcionado para esa ejecución y no se reconstruyen mediante el listado actual.
+Reported creation and reuse result: **PASS** for account administration. The reported run created and verified 15 base accounts, reused 10 existing base accounts, and found zero conflicts; it also created `cc.propietario.001@example.test`. These historical counts come from the reported run and cannot be reconstructed from the current listing.
 
-| Programa | Cuentas base activas | Adicionales activos |
+| Program | Active base accounts | Active additional accounts |
 |---|---:|---:|
 | CC | 5/5 | 1 |
 | PSA | 5/5 | 0 |
@@ -67,35 +70,35 @@ Resultado reportado de creación y reutilización: **PASS** para la administraci
 | MFS | 5/5 | 0 |
 | Total | 25/25 | 1 |
 
-La consulta de solo lectura `--listar`, ejecutada el 14 de diciembre de 2026, confirmó los 26 solicitantes ficticios activos identificados por el catálogo, incluida la cuenta adicional. La consulta no vuelve a ejecutar la creación ni prueba el inicio de sesión o el flujo integral de esas cuentas. La compatibilidad integral de los cinco programas permanece pendiente de validación.
+The read-only `--listar` query, run on December 14, 2026, confirmed the 26 active fictional applicants identified by the catalog, including the additional account. The query does not rerun account creation or test login or the complete workflow for those accounts. End-to-end compatibility across all five programs remains to be validated.
 
-### Trazabilidad técnica
+### Technical traceability
 
-| Archivo o dependencia | Responsabilidad y validación |
+| File or dependency | Responsibility and validation |
 |---|---|
-| `areas/administracion_usuarios.py` | Punto de entrada que invoca `main()` del administrador. |
-| `cc_automation/areas/usuarios.py` | Procesa argumentos; consulta cuentas, detecta conflictos, usa la interfaz para crear y reconsulta la persistencia. |
-| `cc_automation/comun/cuentas_programa.py` | Define programas, perfiles y datos `CuentaPrograma`; identifica correos y calcula consecutivos. |
-| `cc_automation/comun/credenciales.py` | Obtiene la contraseña desde variables de entorno o Llavero, sin fijarla en el código. |
-| Playwright y Chromium | Operan los formularios visibles de creación en `http://localhost:8080`. |
-| Docker Compose, `psql` y PostgreSQL | Consultan en modo lectura `correo`, `clase`, `puesto`, `delegacion` y `activo` de `cuenta`; confirman persistencia y detectan duplicados. No verifican contraseñas. |
-| `uv` | Ejecuta el punto de entrada con el entorno Python del proyecto. |
+| `areas/administracion_usuarios.py` | Entry point that invokes the account manager's `main()`. |
+| `cc_automation/areas/usuarios.py` | Processes arguments; queries accounts, detects conflicts, creates accounts through the interface, and rechecks persistence. |
+| `cc_automation/comun/cuentas_programa.py` | Defines programs, profiles, and `CuentaPrograma` data; identifies emails and calculates sequence numbers. |
+| `cc_automation/comun/credenciales.py` | Reads the password from environment variables or Keychain without hard-coding it. |
+| Playwright and Chromium | Operate the visible creation forms at `http://localhost:8080`. |
+| Docker Compose, `psql`, and PostgreSQL | Read `correo`, `clase`, `puesto`, `delegacion`, and `activo` from `cuenta` to confirm persistence and detect duplicates. They do not verify passwords. |
+| `uv` | Runs the entry point using the project's Python environment. |
 
-## Organización
+## Organization
 
-- `areas/`: puntos de entrada agrupados por responsabilidad.
-- `cc_automation/areas/`: implementación interna de cada área.
-- `cc_automation/comun/`: credenciales, cuentas, datos ficticios, geometría y componentes compartidos.
-- `cc_automation/orquestador.py`: selección y ejecución secuencial de las áreas.
-- `documentos/`: convocatoria, reglas y Gaceta originales disponibles.
-- `evidencias/CC/`: capturas, archivos sintéticos y resultados JSON de ejecuciones.
-- `herramientas/`: utilidades anteriores y entradas de compatibilidad.
-- `.venv/`: entorno Python existente, administrado con `uv`.
+- `areas/`: entry points grouped by responsibility.
+- `cc_automation/areas/`: internal implementation for each area.
+- `cc_automation/comun/`: credentials, accounts, fictional data, geometry, and shared components.
+- `cc_automation/orquestador.py`: selection and sequential execution of areas.
+- `documentos/`: available original calls for applications, rules, and official gazette.
+- `evidencias/CC/`: screenshots, synthetic files, and JSON execution results.
+- `herramientas/`: legacy utilities and compatibility entry points.
+- `.venv/`: existing Python environment managed with `uv`.
 
-La utilidad heredada `herramientas/recibir_predios_cc.py` opera mediante API y su opción `--aplicar` cambia expedientes; no forma parte del flujo visual ni debe emplearse cuando la prueba esté limitada a la interfaz gráfica.
+The legacy `herramientas/recibir_predios_cc.py` utility uses the API, and its `--aplicar` option changes applications; it is not part of the visual workflow and must not be used when testing is restricted to the graphical interface.
 
-## Corrección en curso: BUG-PSA-002
+## Correction in progress: BUG-PSA-002
 
-El informe independiente convertía todos los arreglos a texto al cargar, incluidos los objetos de `tramos`. La captura y la validación del servicio utilizan esos objetos en CC, PSA, RHF y PS; MFS utiliza mediciones escalares. Se ajustó el informe para conservar la estructura y mostrar las mediciones por tramo, además de los campos de cuenca, afectaciones y agua de PSA. El historial muestra los objetos como valores legibles.
+The independent visit report converted every array to text on load, including `tramos` objects. The visit form and service validation use those objects for CC, PSA, RHF, and PS; MFS uses scalar measurements. The report was adjusted to preserve the structure and display measurements by section, as well as PSA watershed, damage, and water fields. History displays objects as readable values.
 
-La prueba de regresión del frontend comprueba la conservación de estructuras de los cuatro programas y las claves PSA. Las 19 pruebas existentes del servicio de informes pasaron. Sigue pendiente verificar desde la interfaz el ciclo completo de edición, guardado, recarga y finalización con datos de prueba, incluidos documentos e historial; por ello el defecto no se considera cerrado. No se ha reproducido el posible HTTP 422 original mediante una ejecución de interfaz.
+The frontend regression test checks preservation of the structures for the four programs and PSA keys. All 19 existing report service tests passed. The complete edit, save, reload, and finalization cycle, including documents and history, still needs to be verified through the interface with test data; therefore the defect is not considered closed. The potential original HTTP 422 has not been reproduced through the interface.
