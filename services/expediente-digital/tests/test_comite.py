@@ -85,7 +85,9 @@ def test_persistencia_evidencia_y_duplicado(entorno, resultado):
     with Session() as db:
         assert db.get(Solicitud, 1).estado == 'resuelta'
     assert cliente.get('/interno/v1/comite/solicitudes/1', headers=headers()).json()['resolucion']['resultado'] == resultado
-    assert cliente.get('/interno/v1/comite/solicitudes', headers=headers()).json()[2]['resolucion']['resultado'] == resultado
+    bandeja = cliente.get('/interno/v1/comite/solicitudes', headers=headers()).json()
+    assert next(item['resolucion']['resultado'] for item in bandeja if item['id'] == 1) == resultado
+    assert all(item['id'] != 3 for item in bandeja)
     archivo = cliente.get(f"/interno/v1/solicitudes/1/archivos/{guardada['documento_id']}", headers=headers())
     assert archivo.status_code == 200 and archivo.content.startswith(b'%PDF-')
     assert cliente.get(f"/interno/v1/solicitudes/1/archivos/{guardada['documento_id']}", headers=headers('area_tecnica')).status_code == 404

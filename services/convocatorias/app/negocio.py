@@ -34,6 +34,10 @@ class ListasPublicadasEntrada(BaseModel):
     espera: list[dict] = []
     no_factibles: list[dict] = []
     pdf_base64: str
+    tipo: str = "primera"
+    sesion: str = ""
+    acuerdo: str = ""
+    fecha: str = ""
 
 
 class ConvocatoriaCambio(BaseModel):
@@ -101,14 +105,36 @@ def _resultado(fila: Convocatoria) -> dict | None:
     return {"id": anexo.id, "nombre": anexo.nombre}
 
 
+def _publicacion(item: dict) -> dict:
+    return {
+        "tipo": item.get("tipo") or "primera",
+        "sesion": item.get("sesion") or "",
+        "acuerdo": item.get("acuerdo") or "",
+        "fecha": item.get("fecha") or "",
+        "pdf_id": item.get("pdf_id"),
+        "beneficiarios": item.get("beneficiarios") or [],
+        "espera": item.get("espera") or [],
+        "no_factibles": item.get("no_factibles") or [],
+    }
+
+
 def _listas(fila: Convocatoria) -> list[dict]:
     orden = ["CC", "PSA", "RHF", "PS", "MFS"]
     guardadas = leer_listas(fila.id)
     listas = []
     for clave in orden:
         item = guardadas.get(clave)
-        if isinstance(item, dict):
-            listas.append(item)
+        if not isinstance(item, dict):
+            continue
+        if isinstance(item.get("vigente"), dict):
+            vigente = _publicacion(item["vigente"])
+            anteriores = [_publicacion(anterior) for anterior in item.get("anteriores") or [] if isinstance(anterior, dict)]
+            nombre = item.get("nombre_programa") or PROGRAMAS.get(clave, clave)
+        else:
+            vigente = _publicacion(item)
+            anteriores = []
+            nombre = item.get("nombre_programa") or PROGRAMAS.get(clave, clave)
+        listas.append({"programa": clave, "nombre_programa": nombre, "vigente": vigente, "anteriores": anteriores})
     return listas
 
 
@@ -430,16 +456,6 @@ def guardar_listas_publicadas(
         raise HTTPException(status_code=422, detail="La lista no trae un PDF") from exc
     if not contenido.startswith(b"%PDF-"):
         raise HTTPException(status_code=422, detail="La lista tiene que ser un PDF")
-    previos = []
-    for anexo in list(fila.anexos):
-        if anexo.tipo != "resultado" or anexo.origen != "comite" or anexo.programa != programa:
-            continue
-        try:
-            previos.append(ruta_absoluta(fila.id, anexo.ruta))
-        except HTTPException:
-            pass
-        db.delete(anexo)
-    db.flush()
     nombre = cuerpo.nombre_programa.strip() or PROGRAMAS.get(programa, programa)
     anexo = Anexo(
         convocatoria_id=fila.id,
@@ -452,19 +468,31 @@ def guardar_listas_publicadas(
     db.add(anexo)
     db.flush()
     guardadas = leer_listas(fila.id)
+    anterior = guardadas.get(programa) if isinstance(guardadas.get(programa), dict) else {}
+    if isinstance(anterior.get("vigente"), dict):
+        historia = [anterior["vigente"], *[item for item in anterior.get("anteriores") or [] if isinstance(item, dict)]]
+    elif anterior.get("beneficiarios") is not None or anterior.get("pdf_id"):
+        historia = [anterior]
+    else:
+        historia = []
     guardadas[programa] = {
         "programa": programa,
         "nombre_programa": nombre,
-        "pdf_id": anexo.id,
-        "beneficiarios": cuerpo.beneficiarios,
-        "espera": cuerpo.espera,
-        "no_factibles": cuerpo.no_factibles,
+        "vigente": {
+            "tipo": cuerpo.tipo or "primera",
+            "sesion": cuerpo.sesion,
+            "acuerdo": cuerpo.acuerdo,
+            "fecha": cuerpo.fecha,
+            "pdf_id": anexo.id,
+            "beneficiarios": cuerpo.beneficiarios,
+            "espera": cuerpo.espera,
+            "no_factibles": cuerpo.no_factibles,
+        },
+        "anteriores": historia,
     }
     guardar_listas(fila.id, guardadas)
     marcar(fila, quien)
     db.commit()
-    for ruta in previos:
-        ruta.unlink(missing_ok=True)
     return serializar(carga(db, fila.id))
 
 

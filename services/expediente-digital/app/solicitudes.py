@@ -350,6 +350,14 @@ def serializar(fila: Solicitud, quien: dict | None = None) -> dict:
 ESTADOS_LISTA = {"recibida", "dictaminada_juridico", "dictaminada_tecnico", "resuelta", "formalizada", "seguimiento", "cerrada", "archivada"}
 
 
+def dictamenes_listos(fila: Solicitud) -> bool:
+    juridico = (fila.dictamen_juridico or "").strip()
+    tecnico = (fila.dictamen_tecnico or "").strip()
+    if juridico == "no_procedente":
+        return True
+    return juridico == "procedente" and tecnico in {"factible", "no_factible"}
+
+
 def exige_lista(quien: dict) -> None:
     if quien.get("clase") != "personal" or quien.get("puesto") not in {"area_tecnica", "comite"}:
         raise HTTPException(status_code=403, detail="Esta lista es del área técnica y del comité")
@@ -800,14 +808,14 @@ def listar_listas(db: Session = Depends(sesion), quien: dict = Depends(actor)):
         .options(selectinload(Solicitud.personas), selectinload(Solicitud.documentos), selectinload(Solicitud.refrendos), selectinload(Solicitud.resolucion), selectinload(Solicitud.contrato).selectinload(ContratoExpediente.compromisos), selectinload(Solicitud.entregas), selectinload(Solicitud.quejas))
         .order_by(Solicitud.id.desc())
     ).all()
-    return [serializar(fila, quien) for fila in filas if fila.estado in ESTADOS_LISTA]
+    return [serializar(fila, quien) for fila in filas if fila.estado in ESTADOS_LISTA and dictamenes_listos(fila)]
 
 
 @router.put("/listas/solicitudes/{solicitud_id}/superficie")
 def asignar_superficie(solicitud_id: int, cuerpo: SuperficieAsignadaEntrada, db: Session = Depends(sesion), quien: dict = Depends(actor)):
     exige_lista(quien)
     fila = carga(db, solicitud_id)
-    if fila is None or fila.estado not in ESTADOS_LISTA:
+    if fila is None or fila.estado not in ESTADOS_LISTA or not dictamenes_listos(fila):
         raise HTTPException(status_code=404, detail="La solicitud no está en la lista del ejercicio")
     registro = dict(fila.validacion_superficie or {})
     actual = dict(registro.get("dictamen_superficie") or {})
