@@ -16,6 +16,7 @@ from app.db import sesion
 from app.geometria import carpeta_solicitud
 from app.modelos import DocumentoSolicitud, ResolucionComite, Solicitud
 from app.nombres import uniformar_nombres
+from app.presupuesto import anotar_lista_publicada
 from app.solicitudes import ESTADOS_LISTA, carga, dictamenes_listos, marcar, puede_ver, serializar
 from app.superficie import numero_superficie
 
@@ -378,6 +379,15 @@ def publicar_listas(
             if fila.estado in {"recibida", "dictaminada_juridico", "dictaminada_tecnico"}:
                 fila.estado = "resuelta"
             marcar(fila, quien)
+        anotar_lista_publicada(
+            db,
+            programa,
+            [(fila.id, renglon.monto) for fila, renglon, resultado, _aviso, _previa in preparados if resultado == "aprobada"],
+            sesion,
+            acuerdo,
+            cuerpo.fecha,
+            quien["id"],
+        )
         beneficiarios = [_renglon_publico(fila, renglon) for fila, renglon, resultado, _aviso, _previa in preparados if resultado == "aprobada"]
         espera = [_renglon_publico(fila, renglon) for fila, renglon, resultado, _aviso, _previa in preparados if resultado == "lista_espera"]
         no_factibles = [_renglon_publico(fila, renglon) for fila, renglon, resultado, _aviso, _previa in preparados if resultado == "no_aprobada"]

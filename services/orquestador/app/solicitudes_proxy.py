@@ -261,6 +261,18 @@ async def publicar_lista(convocatoria_id: int, cuenta: Cuenta = Depends(cuenta_a
     )
 
 
+@router.get("/finanzas/presupuesto")
+async def consultar_presupuesto(programa: str = "CC", cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"administracion_finanzas"})
+    return await pedir("GET", f"/interno/v1/finanzas/presupuesto?programa={programa}", cuenta)
+
+
+@router.post("/finanzas/presupuesto", status_code=201)
+async def registrar_presupuesto(cuerpo: dict, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"administracion_finanzas"})
+    return await pedir("POST", "/interno/v1/finanzas/presupuesto", cuenta, cuerpo)
+
+
 @router.get("/finanzas/solicitudes")
 async def bandeja_finanzas(cuenta: Cuenta = Depends(cuenta_actual)):
     exigir(cuenta, {"administracion_finanzas"})
