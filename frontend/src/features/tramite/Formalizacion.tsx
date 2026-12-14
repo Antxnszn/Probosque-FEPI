@@ -58,6 +58,51 @@ function Tabla({ filas, destino }: { filas: Expediente[]; destino: string }) {
   </tbody></table>{filas.length === 0 ? <p className="nota" style={{ padding: 16 }}>No hay solicitudes en esta sección.</p> : null}</div>;
 }
 
+type Pago = {
+  id: number;
+  folio: string;
+  nombre_solicitante: string;
+  nombre_predio: string;
+  programa: string;
+  es_navidad: boolean;
+  pide_clabe: boolean;
+  banco: string;
+  cuenta: string;
+  clabe: string;
+  piezas: { clave: string; titulo: string; documento_id: number | null }[];
+};
+
+export function DatosPagoFinanzas() {
+  const [filas, setFilas] = useState<Pago[]>([]);
+  const [error, setError] = useState('');
+  const [cargando, setCargando] = useState(true);
+  useEffect(() => {
+    if (leerCuenta()?.puesto === 'administracion_finanzas') apiTramite<Pago[]>('/finanzas/pagos').then(setFilas).catch((causa) => setError(mensaje(causa))).finally(() => setCargando(false));
+  }, []);
+  return <Permitido puesto="administracion_finanzas">
+    <h1>Datos de pago</h1>
+    <p className="subtitle">En esta pantalla están el banco, el número de cuenta y la CLABE que quedaron en el expediente con el contrato de adhesión. Con esos datos se entrega el recurso. El contrato lo elabora el área técnica.</p>
+    {error ? <p className="aviso">{error}</p> : null}
+    {cargando ? <p>Cargando datos de pago...</p> : <div className="tabla" style={{ overflowX: 'auto' }}><table>
+      <thead><tr><th>Folio</th><th>Persona y predio</th><th>Programa</th><th>Banco</th><th>Número de cuenta</th><th>CLABE</th><th>Documento</th></tr></thead>
+      <tbody>
+        {filas.map((fila) => {
+          const bancario = fila.piezas.find((pieza) => pieza.clave === 'documento_bancario');
+          return <tr key={fila.id}>
+            <td>{fila.folio || 'Sin folio'}</td>
+            <td>{fila.nombre_solicitante}<br />{fila.nombre_predio || 'Sin predio'}</td>
+            <td>{PROGRAMAS[fila.programa] || fila.programa}{fila.es_navidad ? ', navidad' : ''}</td>
+            <td>{fila.pide_clabe ? (fila.banco || 'Sin banco') : '—'}</td>
+            <td>{fila.pide_clabe ? (fila.cuenta || 'Sin cuenta') : '—'}</td>
+            <td>{fila.pide_clabe ? (fila.clabe || 'Sin CLABE') : fila.programa === 'PSA' ? 'Cheque nominativo' : 'Sin entrega en dinero'}</td>
+            <td>{bancario?.documento_id ? <button type="button" className="btn btn-outline" style={{ margin: '8px 0' }} onClick={() => abrirArchivo(`/api/tramite/v1/solicitudes/${fila.id}/archivos/${bancario.documento_id}`).catch((causa) => setError(mensaje(causa)))}>Ver documento</button> : <span className="nota">Sin documento</span>}</td>
+          </tr>;
+        })}
+      </tbody>
+    </table>{filas.length === 0 ? <p className="nota" style={{ padding: 16 }}>El contrato de adhesión todavía no está en el expediente.</p> : null}</div>}
+  </Permitido>;
+}
+
 export function BandejaFinanzas() {
   const { filas, error, cargando } = usarLista('/finanzas/solicitudes', 'administracion_finanzas');
   return <Permitido puesto="administracion_finanzas"><h1>Por formalizar</h1><p className="subtitle">En esta pantalla están las personas que el comité marcó como beneficiarias.</p>{error ? <p className="aviso">{error}</p> : cargando ? <p>Cargando contratos...</p> : <Tabla filas={filas} destino="/tramite/finanzas" />}</Permitido>;

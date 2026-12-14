@@ -10,7 +10,7 @@ from sqlalchemy.pool import StaticPool
 from app.config import settings
 from app.db import Base, sesion
 from app.main import app
-from app.modelos import Solicitud
+from app.modelos import DocumentoSolicitud, ResolucionComite, Solicitud
 
 PDF = b'%PDF-1.4\n%%EOF'
 
@@ -38,7 +38,7 @@ def entorno(tmp_path, monkeypatch):
 
     app.dependency_overrides[sesion] = db_prueba
     monkeypatch.setattr(settings, 'archivos_dir', str(tmp_path))
-    yield TestClient(app)
+    yield TestClient(app), Session
     app.dependency_overrides.clear()
     engine.dispose()
 
@@ -77,7 +77,7 @@ def avisar(cliente, ruta, puesto, usuario, monto='96000', contenido=PDF):
 
 
 def test_el_aviso_lo_deja_quien_hizo_la_entrega(entorno):
-    cliente = entorno
+    cliente, _sesion = entorno
     assert formalizar(cliente, 1).status_code == 201
     assert formalizar(cliente, 2).status_code == 201
     finanzas = cliente.get('/interno/v1/finanzas/entregas', headers=cabecera('administracion_finanzas', '4'))
@@ -101,3 +101,35 @@ def test_el_aviso_lo_deja_quien_hizo_la_entrega(entorno):
     assert confirmada.status_code == 200
     assert confirmada.json()['entregas'][0]['confirmada'] is True
     assert cliente.post(f'/interno/v1/entregas/{entrega_id}/confirmar', headers=cabecera('solicitante', '1', 'solicitante')).status_code == 409
+
+
+def test_la_adhesion_entra_a_entregas(entorno):
+    cliente, Session = entorno
+    with Session() as db:
+        fila = Solicitud(
+            cuenta_id=3, convocatoria_id=1, programa='CC', nombre_solicitante='Rosa Méndez',
+            nombre_predio='Loma de San Miguel', delegacion='Toluca', estado='resuelta',
+            superficie_ha=7.0144, validacion_superficie={'dictamen_superficie': {'superficie_asignada': '7.0144'}},
+        )
+        db.add(fila)
+        db.flush()
+        acuerdo = DocumentoSolicitud(solicitud_id=fila.id, clase='acuerdo_comite', nombre='acuerdo.pdf', titulo='Acuerdo', ruta='acuerdo.pdf')
+        contrato = DocumentoSolicitud(solicitud_id=fila.id, clase='contrato_adhesion', nombre='contrato.pdf', titulo='Contrato de adhesión', ruta='contrato.pdf')
+        db.add_all([acuerdo, contrato])
+        db.flush()
+        db.add(ResolucionComite(
+            solicitud_id=fila.id, documento_id=acuerdo.id, resultado='aprobada', sesion='S-1', acuerdo='A-1',
+            fecha_resolucion=date(2026, 12, 4), motivo='Beneficiaria', usuario_id=7,
+        ))
+        db.commit()
+        identificador = fila.id
+    lista = cliente.get('/interno/v1/finanzas/entregas', headers=cabecera('administracion_finanzas', '4'))
+    assert lista.status_code == 200
+    encontrada = next(item for item in lista.json() if item['id'] == identificador)
+    assert encontrada['pago']['monto'] == '14028.80'
+    assert encontrada['pago']['porcentaje'] == 70
+    assert encontrada['pago']['monto_inicial'] == '9820.16'
+    assert encontrada['pago']['documento_id']
+    detalle = cliente.get(f'/interno/v1/finanzas/entregas/{identificador}', headers=cabecera('administracion_finanzas', '4'))
+    assert detalle.status_code == 200
+    assert '70 %' in detalle.json()['pago']['texto']

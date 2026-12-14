@@ -53,6 +53,10 @@ def resolver(cliente, identificador, resultado='aprobada'):
     )
 
 
+def tecnica():
+    return {'X-Interno': settings.interno_token, 'X-Usuario-Id': '5', 'X-Clase': 'personal', 'X-Puesto': 'area_tecnica'}
+
+
 def finanzas(puesto='administracion_finanzas', usuario='4'):
     return {'X-Interno': settings.interno_token, 'X-Usuario-Id': usuario, 'X-Clase': 'personal', 'X-Puesto': puesto}
 
@@ -155,3 +159,75 @@ def test_clabe_metas_y_navidad(entorno):
     assert nucleo.status_code == 201
     titulos = [pieza['titulo'] for pieza in nucleo.json()['anexos']]
     assert 'Cuenta mancomunada' in titulos and 'Anexo técnico' in titulos
+
+
+def test_adhesion_solo_beneficiaria(entorno):
+    cliente, Session = entorno
+    assert cliente.get('/interno/v1/tecnica/adhesion').status_code == 401
+    assert cliente.get('/interno/v1/tecnica/adhesion', headers=finanzas()).status_code == 403
+    assert resolver(cliente, 1).status_code == 201
+    with Session() as db:
+        fila = db.get(Solicitud, 2)
+        fila.estado = 'dictaminada_tecnico'
+        fila.dictamen_juridico = 'procedente'
+        fila.dictamen_tecnico = 'factible'
+        db.add(Solicitud(
+            cuenta_id=9, convocatoria_id=1, programa='RHF', nombre_solicitante='Pedro', nombre_predio='Los Pinos',
+            delegacion='Tejupilco', estado='dictaminada_tecnico', dictamen_juridico='procedente', dictamen_tecnico='factible',
+            superficie_ha=10, validacion_superficie={'dictamen_superficie': {'superficie_asignada': '4'}},
+        ))
+        db.commit()
+        restauracion = db.query(Solicitud).filter_by(nombre_solicitante='Pedro').one().id
+    assert resolver(cliente, 2, 'lista_espera').status_code == 201
+    lista = cliente.get('/interno/v1/tecnica/adhesion', headers=tecnica())
+    assert lista.status_code == 200
+    assert [fila['id'] for fila in lista.json()['filas']] == [1]
+    assert lista.json()['fuera']['espera'] == 1
+    assert cliente.get('/interno/v1/tecnica/adhesion/2', headers=tecnica()).status_code == 404
+    incompleto = cliente.post(
+        '/interno/v1/tecnica/adhesion/1',
+        headers=tecnica(),
+        data={'instrumento': 'adhesion'},
+        files=[('archivo', ('contrato.pdf', BytesIO(PDF), 'application/pdf'))],
+    )
+    assert incompleto.status_code == 422
+    assert 'FO-PB-520-B' in incompleto.json()['detail']
+    guardado = cliente.post(
+        '/interno/v1/tecnica/adhesion/1',
+        headers=tecnica(),
+        data={'banco': 'Banco del Bienestar', 'cuenta': '0123456789', 'clabe': '012345678901234567'},
+        files=[
+            ('archivo', ('contrato.pdf', BytesIO(PDF), 'application/pdf')),
+            ('metas', ('actividades.pdf', BytesIO(PDF), 'application/pdf')),
+            ('documento_bancario', ('banco.pdf', BytesIO(PDF), 'application/pdf')),
+        ],
+    )
+    assert guardado.status_code == 201, guardado.text
+    assert guardado.json()['adhesion'] == 'en_expediente'
+    repetido = cliente.post(
+        '/interno/v1/tecnica/adhesion/1',
+        headers=tecnica(),
+        data={'banco': 'Banco del Bienestar', 'cuenta': '0123456789', 'clabe': '012345678901234567'},
+        files=[
+            ('archivo', ('contrato.pdf', BytesIO(PDF), 'application/pdf')),
+            ('metas', ('actividades.pdf', BytesIO(PDF), 'application/pdf')),
+            ('documento_bancario', ('banco.pdf', BytesIO(PDF), 'application/pdf')),
+        ],
+    )
+    assert repetido.status_code == 409
+    assert 'expediente' in repetido.json()['detail']
+    assert guardado.json()['clabe'] == '012345678901234567'
+    assert guardado.json()['piezas'][1]['documento_id']
+    pagos = cliente.get('/interno/v1/finanzas/pagos', headers=finanzas())
+    assert pagos.status_code == 200
+    assert pagos.json()[0]['cuenta'] == '0123456789'
+    despues = cliente.get('/interno/v1/tecnica/adhesion', headers=tecnica())
+    assert all(fila['id'] != 1 for fila in despues.json()['filas'])
+    assert resolver(cliente, restauracion).status_code == 201
+    bloqueo = cliente.post(
+        f'/interno/v1/tecnica/adhesion/{restauracion}',
+        headers=tecnica(),
+        files=[('archivo', ('contrato.pdf', BytesIO(PDF), 'application/pdf'))],
+    )
+    assert bloqueo.status_code == 409
+    assert 'proyecto técnico' in bloqueo.json()['detail']
