@@ -57,11 +57,13 @@ function menuDe(cuenta: CuentaTramite | null, ruta: string) {
     { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
     { id: 'presupuesto', nombre: 'Presupuesto', to: '/tramite/finanzas/presupuesto' },
     { id: 'pagos', nombre: 'Datos de pago', to: '/tramite/finanzas/pagos' },
-    { id: 'entregas', nombre: 'Entregas', to: '/tramite/finanzas/entregas' },
+    { id: 'pedidos', nombre: 'Pedidos de pago', to: '/tramite/finanzas/pedidos' },
+    { id: 'reintegros', nombre: 'Reintegros', to: '/tramite/finanzas/reintegros' },
   ];
   if (cuenta.puesto === 'fiduciaria') return [
     { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
-    { id: 'entregas', nombre: 'Entregas', to: '/tramite/fiduciaria' },
+    { id: 'pedidos', nombre: 'Pedidos de cheque', to: '/tramite/fiduciaria' },
+    { id: 'reintegros', nombre: 'Reintegros', to: '/tramite/fiduciaria/reintegros' },
   ];
   if (cuenta.puesto === 'seguimiento') return [
     { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
@@ -85,12 +87,15 @@ function menuDe(cuenta: CuentaTramite | null, ruta: string) {
     { id: 'bandeja', nombre: 'Bandeja', to: '/tramite/comite' },
     { id: 'sesion', nombre: 'Sesión', to: '/tramite/comite/sesion' },
     { id: 'resultados', nombre: 'Publicación', to: '/tramite/comite/resultados' },
+    { id: 'reintegros', nombre: 'Reintegros', to: '/tramite/comite/reintegros' },
   ];
   if (cuenta.puesto === 'delegacion') {
     return [
       { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
       { id: 'bandeja', nombre: 'Bandeja', to: '/tramite/bandeja' },
       { id: 'recepcion', nombre: 'Recepción', to: ruta.startsWith('/tramite/solicitudes/') ? ruta : '/tramite/recepcion' },
+      { id: 'pedidos', nombre: 'Pedidos de pago', to: '/tramite/pedidos' },
+      { id: 'periodo', nombre: 'Seguimiento', to: '/tramite/periodo' },
     ];
   }
   if (cuenta.puesto === 'area_tecnica') {
@@ -99,6 +104,7 @@ function menuDe(cuenta: CuentaTramite | null, ruta: string) {
       { id: 'bandeja', nombre: 'Bandeja', to: '/tramite/bandeja' },
       { id: 'listas', nombre: 'Listas', to: '/tramite/listas' },
       { id: 'adhesion', nombre: 'Adhesión', to: '/tramite/adhesion' },
+      { id: 'pedidos', nombre: 'Pedidos de pago', to: '/tramite/pedidos' },
       ...(ruta.startsWith('/tramite/solicitudes/') ? [{ id: 'dictamen', nombre: 'Dictamen', to: ruta }] : []),
     ];
   }
@@ -106,6 +112,7 @@ function menuDe(cuenta: CuentaTramite | null, ruta: string) {
     return [
       { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
       { id: 'bandeja', nombre: 'Bandeja', to: '/tramite/bandeja' },
+      { id: 'reintegros', nombre: 'Reintegros', to: '/tramite/juridica/reintegros' },
       ...(ruta.startsWith('/tramite/solicitudes/') ? [{ id: 'dictamen', nombre: 'Dictamen', to: ruta }] : []),
     ];
   }
@@ -114,12 +121,16 @@ function menuDe(cuenta: CuentaTramite | null, ruta: string) {
 
 function activoDe(ruta: string, cuenta: CuentaTramite | null) {
   if (cuenta?.puesto === 'administracion_finanzas') {
+    if (ruta.startsWith('/tramite/finanzas/reintegros')) return 'reintegros';
     if (ruta.startsWith('/tramite/finanzas/presupuesto')) return 'presupuesto';
-    if (ruta.startsWith('/tramite/finanzas/entregas')) return 'entregas';
+    if (ruta.startsWith('/tramite/finanzas/pedidos') || ruta.startsWith('/tramite/finanzas/entregas')) return 'pedidos';
     if (ruta.startsWith('/tramite/finanzas/pagos') || ruta.startsWith('/tramite/finanzas')) return 'pagos';
     return 'inicio';
   }
-  if (cuenta?.puesto === 'fiduciaria') return ruta.startsWith('/tramite/fiduciaria') ? 'entregas' : 'inicio';
+  if (cuenta?.puesto === 'fiduciaria') {
+    if (ruta.startsWith('/tramite/fiduciaria/reintegros')) return 'reintegros';
+    return ruta.startsWith('/tramite/fiduciaria') ? 'pedidos' : 'inicio';
+  }
   if (cuenta?.puesto === 'seguimiento') return ruta.startsWith('/tramite/seguimiento') ? 'expedientes' : 'inicio';
   if (cuenta?.puesto === 'gestion_documental') return ruta.startsWith('/tramite/archivo') ? 'expedientes' : 'inicio';
   if (cuenta?.puesto === 'uippe') {
@@ -128,11 +139,13 @@ function activoDe(ruta: string, cuenta: CuentaTramite | null) {
   }
   if (cuenta?.puesto === 'organo_control') return ruta.startsWith('/tramite/quejas') ? 'quejas' : 'inicio';
   if (cuenta?.puesto === 'comite') {
+    if (ruta.startsWith('/tramite/comite/reintegros')) return 'reintegros';
     if (ruta.startsWith('/tramite/comite/resultados')) return 'resultados';
     if (ruta.startsWith('/tramite/comite/sesion')) return 'sesion';
     return ruta.startsWith('/tramite/comite') ? 'bandeja' : 'inicio';
   }
   if (cuenta?.puesto === 'area_tecnica') {
+    if (ruta.startsWith('/tramite/pedidos')) return 'pedidos';
     if (ruta.startsWith('/tramite/adhesion')) return 'adhesion';
     if (ruta.startsWith('/tramite/listas')) return 'listas';
     if (ruta.startsWith('/tramite/solicitudes')) return 'dictamen';
@@ -140,11 +153,14 @@ function activoDe(ruta: string, cuenta: CuentaTramite | null) {
     return 'inicio';
   }
   if (cuenta?.puesto === 'unidad_juridica') {
+    if (ruta.startsWith('/tramite/juridica/reintegros')) return 'reintegros';
     if (ruta.startsWith('/tramite/solicitudes')) return 'dictamen';
     if (ruta.startsWith('/tramite/bandeja')) return 'bandeja';
     return 'inicio';
   }
   if (cuenta?.puesto === 'delegacion') {
+    if (ruta.startsWith('/tramite/periodo')) return 'periodo';
+    if (ruta.startsWith('/tramite/pedidos')) return 'pedidos';
     if (ruta.startsWith('/tramite/bandeja') || ruta.startsWith('/tramite/solicitantes')) return 'bandeja';
     if (ruta.startsWith('/tramite/recepcion') || ruta.startsWith('/tramite/solicitudes')) return 'recepcion';
     return 'inicio';

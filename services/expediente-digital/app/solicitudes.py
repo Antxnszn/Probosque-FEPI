@@ -282,6 +282,7 @@ def serializar(fila: Solicitud, quien: dict | None = None) -> dict:
         "entregas": _entregas(fila),
         "verificacion": _verificacion(fila),
         "informe": _informe(fila),
+        "periodo": _periodo(fila),
         "pide_clabe": pide_clabe(fila),
         "anexos": _anexos(fila),
         "cierre": _cierre(fila),
@@ -342,7 +343,7 @@ def serializar(fila: Solicitud, quien: dict | None = None) -> dict:
                 "titulo": archivo.titulo or titulo_de(archivo, {persona.id: persona for persona in fila.personas}),
                 "persona_id": archivo.persona_id,
             }
-            for archivo in fila.documentos if archivo.clase not in {"fo_pb_501_preliminar", "comprobante_visita", "informe_visita_diagnostico", "informe_visita_acta", "minuta_visita", *CLASES_LLENADO, "acuerdo_comite", "contrato", "evidencia_compromiso", "comprobante_entrega", *CLASES_VERIFICACION, *CLASES_INFORME, *CLASES_CIERRE, *CLASES_ANEXO} and not (archivo.clase == 'evidencia_visita' and quien and quien.get('clase') == 'solicitante')
+            for archivo in fila.documentos if archivo.clase not in {"fo_pb_501_preliminar", "comprobante_visita", "informe_visita_diagnostico", "informe_visita_acta", "minuta_visita", *CLASES_LLENADO, "acuerdo_comite", "contrato", "evidencia_compromiso", "comprobante_entrega", "oficio_pago", *CLASES_VERIFICACION, *CLASES_INFORME, *CLASES_PERIODO, *CLASES_CIERRE, *CLASES_ANEXO} and not (archivo.clase == 'evidencia_visita' and quien and quien.get('clase') == 'solicitante')
         ],
     }
 
@@ -418,26 +419,31 @@ def _contrato(fila: Solicitud) -> dict | None:
     }
 
 
-VERIFICACION = {
-    "PS": (("fo_pb_510", "verificacion_510", "Verificación FO-PB-510"), ("fo_pb_511", "acta_511", "Acta FO-PB-511")),
-    "RHF": (("fo_pb_510", "verificacion_510", "Verificación FO-PB-510"), ("fo_pb_511", "acta_511", "Acta FO-PB-511")),
-    "CC": (("minuta", "minuta_verificacion", "Minuta de verificación"),),
-    "PSA": (("minuta", "minuta_verificacion", "Minuta de verificación"),),
-    "MFS": (("bitacora", "bitacora_auditoria", "Bitácora o plan de auditoría"),),
-}
-CLASES_VERIFICACION = {clase for piezas in VERIFICACION.values() for _, clase, _ in piezas}
+VERIFICACION: dict[str, tuple] = {}
+CLASES_VERIFICACION: set[str] = set()
 INFORME = {
     "CC": (("fo_pb_509_a", "informe_509", "FO-PB-509-A"),),
     "PSA": (
+        ("informe", "informe_actividades", "Informe final de actividades"),
         ("facturas", "informe_facturas", "Facturas"),
         ("listas_raya", "informe_listas", "Listas de raya"),
         ("fotografias", "informe_fotografias", "Fotografías del avance"),
     ),
-    "RHF": (("informe", "informe_final", "Informe final"),),
-    "PS": (("informe", "informe_final", "Informe final"),),
-    "MFS": (("informe", "informe_final", "Informe final"),),
+    "MFS": (("entregable", "entregable_manejo", "Bitácora para la autorización, o la autorización. En certificación, la solicitud de auditoría o el plan de auditoría"),),
 }
 CLASES_INFORME = {clase for piezas in INFORME.values() for _, clase, _ in piezas}
+CIERRE_DELEGACION = {
+    "RHF": (("formato", "formato_conclusion", "Formato de verificación de conclusión"),),
+    "PS": (("verificacion", "verificacion_campo", "Documento de verificación en campo"),),
+}
+CLASE_MINUTA = "minuta_seguimiento"
+CLASES_PERIODO = {
+    CLASE_MINUTA, "formato_conclusion", "verificacion_campo", "entregable_manejo",
+    "informe_actividades", "informe_509", "informe_facturas", "informe_listas", "informe_fotografias",
+    "informe_final", "bitacora_auditoria", "verificacion_510", "acta_511", "minuta_verificacion",
+}
+PROGRAMAS_AVISO = {"CC", "RHF", "PS"}
+PROGRAMAS_MARCA_VISITA = {"CC", "PSA"}
 CIERRE_ARCHIVOS = (
     ("pagos", "expediente_pagos", "Expediente de pagos"),
     ("predio", "expediente_predio", "Expediente del predio"),
@@ -508,6 +514,72 @@ def _verificacion(fila: Solicitud) -> list[dict]:
         {"clave": clave, "titulo": titulo, "documento_id": por_clase[clase].id if clase in por_clase else None}
         for clave, clase, titulo in piezas
     ]
+
+
+def en_periodo(fila: Solicitud) -> bool:
+    if fila.resolucion is None or fila.resolucion.resultado != "aprobada":
+        return False
+    if fila.estado not in {"resuelta", "formalizada", "seguimiento", "cerrada", "archivada"}:
+        return False
+    if fila.contrato is not None and fila.contrato.documento_id:
+        return True
+    return any(documento.clase in {"contrato_adhesion", "contrato"} for documento in fila.documentos)
+
+
+def paquete_listo(fila: Solicitud) -> bool:
+    if any(visita.resultado == "incumplimiento" for visita in fila.visitas):
+        return False
+    clases = {documento.clase for documento in fila.documentos}
+    hay_cierre = any(visita.cierre for visita in fila.visitas)
+    if fila.programa == "CC":
+        return "informe_509" in clases or hay_cierre
+    if fila.programa == "PSA":
+        necesarias = {"informe_actividades", "informe_facturas", "informe_listas", "informe_fotografias"}
+        return hay_cierre and necesarias <= clases
+    if fila.programa == "RHF":
+        return "formato_conclusion" in clases
+    if fila.programa == "PS":
+        return "verificacion_campo" in clases
+    if fila.programa == "MFS":
+        return bool(clases & {"entregable_manejo", "bitacora_auditoria", "informe_final"})
+    return False
+
+
+def _periodo(fila: Solicitud) -> dict:
+    piezas_persona = INFORME.get(fila.programa, ())
+    piezas_delegacion = CIERRE_DELEGACION.get(fila.programa, ())
+    por_clase = {documento.clase: documento for documento in fila.documentos}
+    visitas = sorted(fila.visitas, key=lambda visita: (visita.fecha, visita.id))
+    return {
+        "abierto": en_periodo(fila),
+        "aviso": fila.aviso_termino.isoformat() if fila.aviso_termino else "",
+        "pide_aviso": fila.programa in PROGRAMAS_AVISO,
+        "marca_visita": fila.programa in PROGRAMAS_MARCA_VISITA,
+        "navidad": es_navidad(fila),
+        "visitas": [
+            {"id": visita.id, "fecha": visita.fecha.isoformat(), "documento_id": visita.documento_id, "cierre": visita.cierre, "resultado": visita.resultado or "", "superficie_acreditada": visita.superficie_acreditada}
+            for visita in visitas
+        ],
+        "archivos_persona": [
+            {"clave": clave, "titulo": titulo, "documento_id": por_clase[clase].id if clase in por_clase else None}
+            for clave, clase, titulo in piezas_persona
+        ],
+        "archivos_delegacion": [
+            {"clave": clave, "titulo": titulo, "documento_id": por_clase[clase].id if clase in por_clase else None}
+            for clave, clase, titulo in piezas_delegacion
+        ],
+        "paquete": paquete_listo(fila),
+        "marca": fila.informe_marca or "",
+        "reintegro": _dato_reintegro(fila),
+    }
+
+
+def _dato_reintegro(fila: Solicitud) -> dict | None:
+    caso = fila.reintegro
+    if caso is None:
+        return None
+    from app.reintegro import pieza
+    return pieza(caso, fila)
 
 
 def _informe(fila: Solicitud) -> dict:
@@ -1149,6 +1221,36 @@ def _baja_contrato_entrega(fila: Solicitud, archivo: DocumentoSolicitud, quien: 
     return False
 
 
+def _baja_seguimiento(fila: Solicitud, archivo: DocumentoSolicitud, quien: dict) -> bool:
+    if archivo.clase not in CLASES_PERIODO or not en_periodo(fila):
+        return False
+    puesto = quien.get("puesto")
+    if puesto == "seguimiento":
+        return True
+    if puesto == "delegacion":
+        return fila.delegacion == quien.get("delegacion")
+    return False
+
+
+def _baja_pedido(fila: Solicitud, archivo: DocumentoSolicitud, quien: dict) -> bool:
+    if quien.get("clase") != "personal" or archivo.clase not in {"oficio_pago", "comprobante_entrega", "contrato_adhesion", "contrato", "identificacion", "dictamen_tecnico"}:
+        return False
+    tiene_contrato = any(documento.clase == "contrato_adhesion" for documento in fila.documentos) or (fila.contrato is not None and fila.contrato.formalizado)
+    aprobada = fila.resolucion is not None and fila.resolucion.resultado == "aprobada" and fila.estado in {"resuelta", "formalizada", "seguimiento", "cerrada", "archivada"}
+    if not tiene_contrato or not (aprobada or (fila.contrato is not None and fila.contrato.formalizado)):
+        return False
+    puesto = quien.get("puesto")
+    if puesto == "delegacion":
+        return fila.delegacion == quien.get("delegacion")
+    if puesto == "area_tecnica":
+        return True
+    if puesto == "fiduciaria":
+        return fila.programa == "PSA"
+    if puesto == "administracion_finanzas":
+        return fila.programa != "PSA" and not es_navidad(fila)
+    return False
+
+
 def _baja_adhesion(fila: Solicitud, archivo: DocumentoSolicitud, quien: dict) -> bool:
     resolucion = fila.resolucion
     return (
@@ -1166,7 +1268,7 @@ def bajar(solicitud_id: int, archivo_id: int, db: Session = Depends(sesion), qui
     if fila is None:
         raise HTTPException(status_code=404, detail="La solicitud no existe")
     archivo = next((item for item in fila.documentos if item.id == archivo_id), None)
-    if archivo is None or (quien['clase'] != 'personal' and archivo.clase in {'evidencia_visita', 'informe_visita_diagnostico', 'informe_visita_acta', 'minuta_visita'}) or not (puede_ver(fila, quien) or _baja_cierre(fila, archivo, quien) or _baja_adhesion(fila, archivo, quien) or _baja_contrato_entrega(fila, archivo, quien)):
+    if archivo is None or (quien['clase'] != 'personal' and archivo.clase in {'evidencia_visita', 'informe_visita_diagnostico', 'informe_visita_acta', 'minuta_visita'}) or not (puede_ver(fila, quien) or _baja_cierre(fila, archivo, quien) or _baja_adhesion(fila, archivo, quien) or _baja_contrato_entrega(fila, archivo, quien) or _baja_pedido(fila, archivo, quien) or _baja_seguimiento(fila, archivo, quien)):
         raise HTTPException(status_code=404, detail="El archivo no está")
     return FileResponse(carpeta_solicitud(fila.id) / archivo.ruta, filename=archivo.nombre or "documento.pdf")
 

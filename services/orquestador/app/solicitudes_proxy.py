@@ -356,15 +356,129 @@ async def marcar_compromiso(compromiso_id: int, marcado: str = Form(...), archiv
     return await pedir("POST", f"/interno/v1/seguimiento/compromisos/{compromiso_id}", cuenta, archivos=archivos)
 
 
-@router.post("/seguimiento/solicitudes/{solicitud_id}/verificacion")
-async def guardar_verificacion(solicitud_id: int, clave: str = Form(...), archivo: UploadFile | None = File(None),
-                               cuenta: Cuenta = Depends(cuenta_actual)):
-    exigir(cuenta, {"seguimiento"})
+@router.get("/delegacion/seguimiento")
+async def bandeja_periodo(cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"delegacion"})
+    return await pedir("GET", "/interno/v1/delegacion/seguimiento", cuenta)
+
+
+@router.get("/delegacion/seguimiento/{solicitud_id}")
+async def detalle_periodo(solicitud_id: int, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"delegacion"})
+    return await pedir("GET", f"/interno/v1/delegacion/seguimiento/{solicitud_id}", cuenta)
+
+
+@router.post("/delegacion/seguimiento/{solicitud_id}/visitas", status_code=201)
+async def guardar_visita(solicitud_id: int, fecha: str = Form(...), archivo: UploadFile | None = File(None),
+                         cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"delegacion"})
+    archivos = [("fecha", (None, fecha))]
+    if archivo is not None and archivo.filename:
+        campo, carga = await empaquetar(archivo, "archivo")
+        archivos.append((campo, carga))
+    return await pedir("POST", f"/interno/v1/delegacion/seguimiento/{solicitud_id}/visitas", cuenta, archivos=archivos)
+
+
+@router.post("/delegacion/seguimiento/{solicitud_id}/visitas/{visita_id}")
+async def marcar_visita(solicitud_id: int, visita_id: int, cierre: str = Form(""), resultado: str = Form(""),
+                        causa: str = Form(""), superficie: str = Form(""), cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"delegacion"})
+    archivos = []
+    if cierre:
+        archivos.append(("cierre", (None, cierre)))
+    if resultado:
+        archivos.append(("resultado", (None, resultado)))
+        archivos.append(("causa", (None, causa)))
+        archivos.append(("superficie", (None, superficie)))
+    return await pedir(
+        "POST",
+        f"/interno/v1/delegacion/seguimiento/{solicitud_id}/visitas/{visita_id}",
+        cuenta,
+        archivos=archivos,
+    )
+
+
+@router.post("/delegacion/seguimiento/{solicitud_id}/archivo")
+async def guardar_formato(solicitud_id: int, clave: str = Form(...), archivo: UploadFile | None = File(None),
+                          cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"delegacion"})
     archivos = [("clave", (None, clave))]
     if archivo is not None and archivo.filename:
         campo, carga = await empaquetar(archivo, "archivo")
         archivos.append((campo, carga))
-    return await pedir("POST", f"/interno/v1/seguimiento/solicitudes/{solicitud_id}/verificacion", cuenta, archivos=archivos)
+    return await pedir("POST", f"/interno/v1/delegacion/seguimiento/{solicitud_id}/archivo", cuenta, archivos=archivos)
+
+
+@router.get("/comite/reintegros")
+async def bandeja_reintegros(cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"comite"})
+    return await pedir("GET", "/interno/v1/comite/reintegros", cuenta)
+
+
+@router.get("/comite/reintegros/{solicitud_id}")
+async def detalle_reintegro(solicitud_id: int, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"comite"})
+    return await pedir("GET", f"/interno/v1/comite/reintegros/{solicitud_id}", cuenta)
+
+
+@router.post("/comite/reintegros/{solicitud_id}/acuerdo")
+async def acuerdo_reintegro(solicitud_id: int, acuerdo: str = Form(...), fecha: str = Form(...),
+                            cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"comite"})
+    return await pedir(
+        "POST",
+        f"/interno/v1/comite/reintegros/{solicitud_id}/acuerdo",
+        cuenta,
+        archivos=[("acuerdo", (None, acuerdo)), ("fecha", (None, fecha))],
+    )
+
+
+@router.get("/finanzas/reintegros")
+async def bandeja_dinero(cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"administracion_finanzas", "fiduciaria"})
+    return await pedir("GET", "/interno/v1/finanzas/reintegros", cuenta)
+
+
+@router.get("/finanzas/reintegros/{solicitud_id}")
+async def detalle_dinero(solicitud_id: int, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"administracion_finanzas", "fiduciaria"})
+    return await pedir("GET", f"/interno/v1/finanzas/reintegros/{solicitud_id}", cuenta)
+
+
+@router.post("/finanzas/reintegros/{solicitud_id}/cuenta")
+async def cuenta_reintegro(solicitud_id: int, banco: str = Form(...), clabe: str = Form(...),
+                           cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"administracion_finanzas", "fiduciaria"})
+    return await pedir(
+        "POST",
+        f"/interno/v1/finanzas/reintegros/{solicitud_id}/cuenta",
+        cuenta,
+        archivos=[("banco", (None, banco)), ("clabe", (None, clabe))],
+    )
+
+
+@router.post("/finanzas/reintegros/{solicitud_id}/deposito")
+async def deposito_reintegro(solicitud_id: int, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"administracion_finanzas", "fiduciaria"})
+    return await pedir("POST", f"/interno/v1/finanzas/reintegros/{solicitud_id}/deposito", cuenta)
+
+
+@router.get("/juridica/reintegros")
+async def bandeja_juridica(cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"unidad_juridica"})
+    return await pedir("GET", "/interno/v1/juridica/reintegros", cuenta)
+
+
+@router.get("/juridica/reintegros/{solicitud_id}")
+async def detalle_juridica(solicitud_id: int, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"unidad_juridica"})
+    return await pedir("GET", f"/interno/v1/juridica/reintegros/{solicitud_id}", cuenta)
+
+
+@router.post("/solicitudes/{solicitud_id}/aviso")
+async def guardar_aviso(solicitud_id: int, fecha: str = Form(...), cuenta: Cuenta = Depends(cuenta_actual)):
+    _solicitante(cuenta)
+    return await pedir("POST", f"/interno/v1/solicitudes/{solicitud_id}/aviso", cuenta, archivos=[("fecha", (None, fecha))])
 
 
 @router.post("/solicitudes/{solicitud_id}/informe")
@@ -425,6 +539,90 @@ async def listar_quejas(cuenta: Cuenta = Depends(cuenta_actual)):
 async def responder_queja(queja_id: int, respuesta: str = Form(...), cuenta: Cuenta = Depends(cuenta_actual)):
     exigir(cuenta, {"organo_control"})
     return await pedir("POST", f"/interno/v1/quejas/{queja_id}/respuesta", cuenta, archivos=[("respuesta", (None, respuesta))])
+
+
+@router.get("/delegacion/pedidos")
+async def bandeja_pedidos_delegacion(cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"delegacion"})
+    return await pedir("GET", "/interno/v1/delegacion/pedidos", cuenta)
+
+
+@router.get("/delegacion/pedidos/{solicitud_id}")
+async def detalle_pedido_delegacion(solicitud_id: int, orden: int, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"delegacion"})
+    return await pedir("GET", f"/interno/v1/delegacion/pedidos/{solicitud_id}?orden={orden}", cuenta)
+
+
+@router.post("/delegacion/pedidos/{solicitud_id}", status_code=201)
+async def oficio_pedido_delegacion(solicitud_id: int, orden: str = Form(...), medio: str = Form(""),
+                                    cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"delegacion"})
+    archivos = [("orden", (None, orden)), ("medio", (None, medio)), ("emisor", (None, cuenta.nombre or ""))]
+    return await pedir("POST", f"/interno/v1/delegacion/pedidos/{solicitud_id}", cuenta, archivos=archivos)
+
+
+@router.get("/tecnica/pedidos")
+async def bandeja_pedidos_tecnica(cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"area_tecnica"})
+    return await pedir("GET", "/interno/v1/tecnica/pedidos", cuenta)
+
+
+@router.get("/tecnica/pedidos/{solicitud_id}")
+async def detalle_pedido_tecnica(solicitud_id: int, orden: int, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"area_tecnica"})
+    return await pedir("GET", f"/interno/v1/tecnica/pedidos/{solicitud_id}?orden={orden}", cuenta)
+
+
+@router.post("/tecnica/pedidos/{solicitud_id}/turnar")
+async def turnar_pedido_tecnica(solicitud_id: int, orden: str = Form(...), cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"area_tecnica"})
+    return await pedir("POST", f"/interno/v1/tecnica/pedidos/{solicitud_id}/turnar", cuenta, archivos=[("orden", (None, orden))])
+
+
+@router.get("/finanzas/pedidos")
+async def bandeja_pedidos_finanzas(cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"administracion_finanzas"})
+    return await pedir("GET", "/interno/v1/finanzas/pedidos", cuenta)
+
+
+@router.get("/finanzas/pedidos/{solicitud_id}")
+async def detalle_pedido_finanzas(solicitud_id: int, orden: int, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"administracion_finanzas"})
+    return await pedir("GET", f"/interno/v1/finanzas/pedidos/{solicitud_id}?orden={orden}", cuenta)
+
+
+@router.post("/finanzas/pedidos/{solicitud_id}")
+async def aviso_pedido_finanzas(solicitud_id: int, orden: str = Form(...), fecha: str = Form(...),
+                                 archivo: UploadFile | None = File(None), cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"administracion_finanzas"})
+    return await _aviso_pedido("finanzas", solicitud_id, orden, fecha, archivo, cuenta)
+
+
+@router.get("/fiduciaria/pedidos")
+async def bandeja_pedidos_fiduciaria(cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"fiduciaria"})
+    return await pedir("GET", "/interno/v1/fiduciaria/pedidos", cuenta)
+
+
+@router.get("/fiduciaria/pedidos/{solicitud_id}")
+async def detalle_pedido_fiduciaria(solicitud_id: int, orden: int, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"fiduciaria"})
+    return await pedir("GET", f"/interno/v1/fiduciaria/pedidos/{solicitud_id}?orden={orden}", cuenta)
+
+
+@router.post("/fiduciaria/pedidos/{solicitud_id}")
+async def aviso_pedido_fiduciaria(solicitud_id: int, orden: str = Form(...), fecha: str = Form(...),
+                                   archivo: UploadFile | None = File(None), cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"fiduciaria"})
+    return await _aviso_pedido("fiduciaria", solicitud_id, orden, fecha, archivo, cuenta)
+
+
+async def _aviso_pedido(puesto: str, solicitud_id: int, orden: str, fecha: str, archivo: UploadFile | None, cuenta: Cuenta):
+    archivos = [("orden", (None, orden)), ("fecha", (None, fecha))]
+    if archivo is not None and archivo.filename:
+        nombre, empaque = await empaquetar(archivo, "archivo")
+        archivos.append((nombre, empaque))
+    return await pedir("POST", f"/interno/v1/{puesto}/pedidos/{solicitud_id}", cuenta, archivos=archivos)
 
 
 @router.get("/finanzas/entregas")

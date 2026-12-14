@@ -82,7 +82,7 @@ def aprobar_informe(cliente, identificador, usuario, clave):
     return cliente.post(
         f'/interno/v1/seguimiento/solicitudes/{identificador}/informe',
         headers=cabecera('seguimiento', '8'),
-        data={'marca': 'aprobado', 'correccion': ''},
+        data={'marca': 'completo', 'correccion': ''},
     )
 
 
@@ -125,17 +125,29 @@ def test_el_cierre_deja_los_tres_archivos_y_la_queja_se_responde(entorno):
     descarga = cliente.get(f'/interno/v1/solicitudes/1/archivos/{documento}', headers=cabecera('uippe', '10'))
     assert descarga.status_code == 200
     assert descarga.content.startswith(b'%PDF-')
-    for clave in ('facturas', 'listas_raya', 'fotografias'):
+    for clave in ('informe', 'facturas', 'listas_raya', 'fotografias'):
         cliente.post(
             '/interno/v1/solicitudes/2/informe',
             headers=cabecera('solicitante', '3', 'solicitante'),
             data={'clave': clave},
             files=[('archivo', ('informe.pdf', BytesIO(PDF), 'application/pdf'))],
         )
+    visita = cliente.post(
+        '/interno/v1/delegacion/seguimiento/2/visitas',
+        headers={**cabecera('delegacion', '5'), 'X-Delegacion': 'Toluca'},
+        data={'fecha': '2026-11-01'},
+        files=[('archivo', ('minuta.pdf', BytesIO(PDF), 'application/pdf'))],
+    )
+    visita_id = visita.json()['periodo']['visitas'][0]['id']
+    cliente.post(
+        f'/interno/v1/delegacion/seguimiento/2/visitas/{visita_id}',
+        headers={**cabecera('delegacion', '5'), 'X-Delegacion': 'Toluca'},
+        data={'cierre': 'si'},
+    )
     aprobar = cliente.post(
         '/interno/v1/seguimiento/solicitudes/2/informe',
         headers=cabecera('seguimiento', '8'),
-        data={'marca': 'aprobado'},
+        data={'marca': 'completo'},
     )
     assert aprobar.status_code == 200
     reintegro = cerrar(cliente, 2, 'reintegro')

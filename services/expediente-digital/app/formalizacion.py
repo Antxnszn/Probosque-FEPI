@@ -11,7 +11,7 @@ from app.db import sesion
 from app.geometria import carpeta_solicitud
 from app.modelos import Compromiso, ContratoExpediente, DocumentoSolicitud, Solicitud
 from app.nombres import uniformar_nombres
-from app.solicitudes import INFORME, VERIFICACION, dictamenes_listos, es_navidad, marcar, pide_clabe, piezas_anexo, puede_ver, serializar
+from app.solicitudes import INFORME, dictamenes_listos, en_periodo, es_navidad, marcar, paquete_listo, pide_clabe, piezas_anexo, puede_ver, serializar
 from app.superficie import numero_superficie
 
 router = APIRouter(prefix="/interno/v1", tags=["formalizacion"])
@@ -23,6 +23,8 @@ CARGA = (
     selectinload(Solicitud.contrato).selectinload(ContratoExpediente.compromisos),
     selectinload(Solicitud.entregas),
     selectinload(Solicitud.quejas),
+    selectinload(Solicitud.visitas),
+    selectinload(Solicitud.reintegro),
 )
 
 
@@ -196,14 +198,14 @@ def guardar_contrato(solicitud_id: int, formalizado: str = Form(...), compromiso
 def bandeja_seguimiento(db: Session = Depends(sesion), quien: dict = Depends(actor)):
     acceso_seguimiento(quien)
     filas = db.scalars(select(Solicitud).options(*CARGA).order_by(Solicitud.id.desc())).all()
-    return [{**serializar(fila, quien), "nombre_solicitante": fila.nombre_solicitante} for fila in filas if puede_ver(fila, quien)]
+    return [resumen_periodo(fila) for fila in filas if en_periodo(fila)]
 
 
 @router.get("/seguimiento/solicitudes/{solicitud_id}")
 def detalle_seguimiento(solicitud_id: int, db: Session = Depends(sesion), quien: dict = Depends(actor)):
     acceso_seguimiento(quien)
     fila = fila_de(db, solicitud_id)
-    if fila is None or not puede_ver(fila, quien):
+    if fila is None or not en_periodo(fila):
         raise HTTPException(status_code=404, detail="La solicitud no existe")
     return {**serializar(fila, quien), "nombre_solicitante": fila.nombre_solicitante}
 
@@ -234,35 +236,22 @@ def marcar_compromiso(compromiso_id: int, marcado: str = Form(...), archivo: Upl
     return respuesta
 
 
-@router.post("/seguimiento/solicitudes/{solicitud_id}/verificacion")
-def guardar_verificacion(solicitud_id: int, clave: str = Form(...), archivo: UploadFile | None = File(None),
-                         db: Session = Depends(sesion), quien: dict = Depends(actor)):
-    acceso_seguimiento(quien)
-    fila = fila_de(db, solicitud_id)
-    if fila is None or not puede_ver(fila, quien) or fila.contrato is None or not fila.contrato.formalizado:
-        raise HTTPException(status_code=404, detail="La solicitud no existe")
-    pieza = next((item for item in VERIFICACION.get(fila.programa, ()) if item[0] == clave), None)
-    if pieza is None:
-        raise HTTPException(status_code=422, detail="Ese archivo no corresponde a este programa")
-    pdf = leer_pdf(archivo)
-    if pdf is None:
-        raise HTTPException(status_code=422, detail="La evidencia debe ser un PDF válido")
-    _, clase, titulo = pieza
-    for viejo in [documento for documento in list(fila.documentos) if documento.clase == clase]:
-        ruta = carpeta_solicitud(fila.id) / viejo.ruta
-        if ruta.is_file():
-            ruta.unlink()
-        db.delete(viejo)
-    db.flush()
-    guardar_archivo(fila.id, pdf[0], pdf[1], clase, titulo, quien["id"], db)
-    marcar(fila, quien)
-    db.flush()
-    db.expire(fila, ["documentos"])
-    fila = fila_de(db, fila.id)
-    uniformar_nombres(fila)
-    respuesta = {**serializar(fila, quien), "nombre_solicitante": fila.nombre_solicitante}
-    db.commit()
-    return respuesta
+def resumen_periodo(fila: Solicitud) -> dict:
+    periodo = serializar(fila)["periodo"]
+    return {
+        "id": fila.id,
+        "folio": fila.folio or "",
+        "nombre_solicitante": fila.nombre_solicitante,
+        "nombre_predio": fila.nombre_predio or "",
+        "programa": fila.programa,
+        "delegacion": fila.delegacion,
+        "visitas": len(periodo["visitas"]),
+        "marca": periodo["marca"],
+        "paquete": periodo["paquete"],
+        "reintegro": bool(periodo.get("reintegro")),
+        "navidad": periodo["navidad"],
+        "estado": periodo["marca"] or ("listo" if periodo["paquete"] else "abierto"),
+    }
 
 
 def _pieza_informe(fila: Solicitud, clave: str) -> tuple[str, str, str]:
@@ -285,8 +274,8 @@ def guardar_informe(solicitud_id: int, clave: str = Form(...), archivo: UploadFi
     fila = fila_de(db, solicitud_id)
     if fila is None or fila.cuenta_id != quien["id"]:
         raise HTTPException(status_code=404, detail="La solicitud no existe")
-    if fila.contrato is None or not fila.contrato.formalizado:
-        raise HTTPException(status_code=422, detail="Sin contrato formalizado no se entrega el informe")
+    if not en_periodo(fila) or fila.estado in {"cerrada", "archivada"}:
+        raise HTTPException(status_code=422, detail="El expediente todavía no está en seguimiento")
     _, clase, titulo = _pieza_informe(fila, clave)
     pdf = leer_pdf(archivo)
     if pdf is None:
@@ -314,21 +303,17 @@ def guardar_informe(solicitud_id: int, clave: str = Form(...), archivo: UploadFi
 def marcar_informe(solicitud_id: int, marca: str = Form(...), correccion: str = Form(""),
                    db: Session = Depends(sesion), quien: dict = Depends(actor)):
     acceso_seguimiento(quien)
-    if marca not in {"aprobado", "pendiente"}:
-        raise HTTPException(status_code=422, detail="La marca del informe es aprobado o pendiente")
+    if marca not in {"completo", "pendiente"}:
+        raise HTTPException(status_code=422, detail="La marca del paquete es completo o pendiente")
     fila = fila_de(db, solicitud_id)
-    if fila is None or not puede_ver(fila, quien) or fila.contrato is None or not fila.contrato.formalizado:
+    if fila is None or not en_periodo(fila):
         raise HTTPException(status_code=404, detail="La solicitud no existe")
-    if not _informe_completo(fila):
-        raise HTTPException(status_code=422, detail="Falta un archivo del informe")
-    texto = " ".join(correccion.split())
-    if marca == "pendiente":
-        if not texto:
-            raise HTTPException(status_code=422, detail="Falta la corrección del informe")
-        if len(texto) > 500:
-            raise HTTPException(status_code=422, detail="La corrección del informe admite 500 caracteres")
+    if marca == "completo" and not paquete_listo(fila):
+        if any(visita.resultado == "incumplimiento" for visita in fila.visitas):
+            raise HTTPException(status_code=422, detail="El hallazgo de la delegación está en reintegro. Este programa no se marca completo.")
+        raise HTTPException(status_code=422, detail="Falta el cierre de este programa")
     fila.informe_marca = marca
-    fila.informe_correccion = texto if marca == "pendiente" else ""
+    fila.informe_correccion = ""
     marcar(fila, quien)
     db.flush()
     db.expire(fila, ["documentos"])

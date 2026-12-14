@@ -66,46 +66,41 @@ def formalizar(cliente, identificador):
     )
 
 
-def subir(cliente, identificador, clave, contenido=PDF):
-    archivos = [('archivo', ('verificacion.pdf', BytesIO(contenido), 'application/pdf'))] if contenido is not None else []
-    return cliente.post(
-        f'/interno/v1/seguimiento/solicitudes/{identificador}/verificacion',
-        headers=cabecera('seguimiento', '8'),
-        data={'clave': clave},
-        files=archivos,
-    )
-
-
-def test_la_verificacion_solo_acepta_el_archivo_del_programa(entorno):
+def test_la_visita_la_guarda_la_delegacion_y_seguimiento_no_sube_el_formato(entorno):
     cliente = entorno
-    assert subir(cliente, 1, 'fo_pb_510').status_code == 404
-    assert formalizar(cliente, 1).status_code == 201
-    assert formalizar(cliente, 2).status_code == 201
-    assert subir(cliente, 1, 'minuta').status_code == 422
     assert cliente.post(
         '/interno/v1/seguimiento/solicitudes/1/verificacion',
-        headers=cabecera('administracion_finanzas', '4'),
+        headers=cabecera('seguimiento', '8'),
         data={'clave': 'fo_pb_510'},
         files=[('archivo', ('verificacion.pdf', BytesIO(PDF), 'application/pdf'))],
-    ).status_code == 403
-    assert subir(cliente, 1, 'fo_pb_510', contenido=b'no').status_code == 422
-    primera = subir(cliente, 1, 'fo_pb_510')
-    assert primera.status_code == 200
-    assert primera.json()['estado'] == 'formalizada'
-    assert [pieza['clave'] for pieza in primera.json()['verificacion']] == ['fo_pb_510', 'fo_pb_511']
-    assert primera.json()['verificacion'][0]['documento_id']
-    assert primera.json()['verificacion'][1]['documento_id'] is None
+    ).status_code == 404
+    assert formalizar(cliente, 1).status_code == 201
+    assert formalizar(cliente, 2).status_code == 201
+    delegacion = {**cabecera('delegacion', '5'), 'X-Delegacion': 'Toluca'}
+    primera = cliente.post(
+        '/interno/v1/delegacion/seguimiento/1/visitas',
+        headers=delegacion,
+        data={'fecha': '2026-08-14'},
+        files=[('archivo', ('minuta.pdf', BytesIO(PDF), 'application/pdf'))],
+    )
+    assert primera.status_code == 201
+    assert len(primera.json()['periodo']['visitas']) == 1
+    assert primera.json()['periodo']['visitas'][0]['cierre'] is False
     otro = b'%PDF-1.4\nsegundo\n%%EOF'
-    segunda = subir(cliente, 1, 'fo_pb_510', contenido=otro)
-    archivo_id = segunda.json()['verificacion'][0]['documento_id']
+    segunda = cliente.post(
+        '/interno/v1/delegacion/seguimiento/1/visitas',
+        headers=delegacion,
+        data={'fecha': '2026-10-03'},
+        files=[('archivo', ('minuta.pdf', BytesIO(otro), 'application/pdf'))],
+    )
+    assert len(segunda.json()['periodo']['visitas']) == 2
+    archivo_id = segunda.json()['periodo']['visitas'][1]['documento_id']
     descarga = cliente.get(f'/interno/v1/solicitudes/1/archivos/{archivo_id}', headers=cabecera('seguimiento', '8'))
     assert descarga.status_code == 200
     assert b'segundo' in descarga.content
-    acta = subir(cliente, 1, 'fo_pb_511')
-    assert acta.json()['verificacion'][1]['documento_id']
-    minuta = subir(cliente, 2, 'minuta')
-    assert minuta.status_code == 200
-    assert [pieza['clave'] for pieza in minuta.json()['verificacion']] == ['minuta']
-    vista = cliente.get('/interno/v1/solicitudes/1', headers=cabecera('solicitante', '1', 'solicitante'))
-    assert vista.status_code == 200
-    assert [pieza['titulo'] for pieza in vista.json()['verificacion'] if pieza['documento_id']] == ['Verificación FO-PB-510', 'Acta FO-PB-511']
+    assert cliente.post(
+        '/interno/v1/delegacion/seguimiento/1/archivo',
+        headers=delegacion,
+        data={'clave': 'formato'},
+        files=[('archivo', ('formato.pdf', BytesIO(PDF), 'application/pdf'))],
+    ).status_code == 422
