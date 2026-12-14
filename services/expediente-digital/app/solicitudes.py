@@ -1132,13 +1132,41 @@ def _baja_cierre(fila: Solicitud, archivo: DocumentoSolicitud, quien: dict) -> b
     return bool(fila.cierre_tipo) and archivo.clase in CLASES_CIERRE and quien["puesto"] in {"gestion_documental", "uippe"}
 
 
+CLASES_ADHESION = {"contrato_adhesion", "metas_520_b", "metas_520_a", "contrato_asesor", "documento_bancario"}
+
+
+def _baja_contrato_entrega(fila: Solicitud, archivo: DocumentoSolicitud, quien: dict) -> bool:
+    if archivo.clase not in {"contrato_adhesion", "contrato"}:
+        return False
+    en_expediente = fila.estado in {"resuelta", "formalizada"} and fila.resolucion is not None and fila.resolucion.resultado == "aprobada"
+    if not en_expediente and not (fila.contrato is not None and fila.contrato.formalizado):
+        return False
+    puesto = quien.get("puesto")
+    if puesto == "fiduciaria":
+        return fila.programa == "PSA"
+    if puesto == "administracion_finanzas":
+        return fila.programa != "PSA" and not es_navidad(fila)
+    return False
+
+
+def _baja_adhesion(fila: Solicitud, archivo: DocumentoSolicitud, quien: dict) -> bool:
+    resolucion = fila.resolucion
+    return (
+        quien.get("puesto") == "area_tecnica"
+        and archivo.clase in CLASES_ADHESION
+        and fila.estado == "resuelta"
+        and resolucion is not None
+        and resolucion.resultado == "aprobada"
+    )
+
+
 @router.get("/solicitudes/{solicitud_id}/archivos/{archivo_id}")
 def bajar(solicitud_id: int, archivo_id: int, db: Session = Depends(sesion), quien: dict = Depends(actor)):
     fila = carga(db, solicitud_id)
     if fila is None:
         raise HTTPException(status_code=404, detail="La solicitud no existe")
     archivo = next((item for item in fila.documentos if item.id == archivo_id), None)
-    if archivo is None or (quien['clase'] != 'personal' and archivo.clase in {'evidencia_visita', 'informe_visita_diagnostico', 'informe_visita_acta', 'minuta_visita'}) or not (puede_ver(fila, quien) or _baja_cierre(fila, archivo, quien)):
+    if archivo is None or (quien['clase'] != 'personal' and archivo.clase in {'evidencia_visita', 'informe_visita_diagnostico', 'informe_visita_acta', 'minuta_visita'}) or not (puede_ver(fila, quien) or _baja_cierre(fila, archivo, quien) or _baja_adhesion(fila, archivo, quien) or _baja_contrato_entrega(fila, archivo, quien)):
         raise HTTPException(status_code=404, detail="El archivo no está")
     return FileResponse(carpeta_solicitud(fila.id) / archivo.ruta, filename=archivo.nombre or "documento.pdf")
 

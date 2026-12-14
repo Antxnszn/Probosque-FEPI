@@ -44,7 +44,8 @@ import { InformeVisita } from './features/tramite/InformeVisita';
 import { AvisosSolicitante, ExpedienteSolicitante, NuevaCuenta, QuejaSolicitante, ResultadosConvocatoria } from './features/tramite/Pantallas';
 import { BandejaComite, ExpedienteComite, ResultadosComite } from './features/tramite/Comite';
 import { ListasTecnica, SesionComite } from './features/tramite/ListasVista';
-import { BandejaFinanzas, BandejaSeguimiento, ContratoFinanzas, ExpedienteSeguimiento } from './features/tramite/Formalizacion';
+import { BandejaAdhesion, SubirAdhesion } from './features/tramite/Adhesion';
+import { BandejaSeguimiento, DatosPagoFinanzas, ExpedienteSeguimiento } from './features/tramite/Formalizacion';
 import { PresupuestoFinanzas } from './features/tramite/Presupuesto';
 import { BandejaEntregasFiduciaria, BandejaEntregasFinanzas, EntregaFiduciaria, EntregaFinanzas } from './features/tramite/Entregas';
 import { BandejaArchivo, BandejaQuejas, Indicadores } from './features/tramite/Cierre';
@@ -68,12 +69,15 @@ export function App() {
           <Route path="/tramite/comite/sesion" element={<SesionComite />} />
           <Route path="/tramite/comite/resultados" element={<ResultadosComite />} />
           <Route path="/tramite/listas" element={<ListasTecnica />} />
+          <Route path="/tramite/adhesion" element={<BandejaAdhesion />} />
+          <Route path="/tramite/adhesion/:id" element={<SubirAdhesion />} />
           <Route path="/tramite/comite/:id" element={<ExpedienteComite />} />
-          <Route path="/tramite/finanzas" element={<BandejaFinanzas />} />
+          <Route path="/tramite/finanzas" element={<Navigate to="/tramite/finanzas/pagos" replace />} />
+          <Route path="/tramite/finanzas/pagos" element={<DatosPagoFinanzas />} />
           <Route path="/tramite/finanzas/presupuesto" element={<PresupuestoFinanzas />} />
           <Route path="/tramite/finanzas/entregas" element={<BandejaEntregasFinanzas />} />
           <Route path="/tramite/finanzas/entregas/:id" element={<EntregaFinanzas />} />
-          <Route path="/tramite/finanzas/:id" element={<ContratoFinanzas />} />
+          <Route path="/tramite/finanzas/:id" element={<Navigate to="/tramite/finanzas/pagos" replace />} />
           <Route path="/tramite/fiduciaria" element={<BandejaEntregasFiduciaria />} />
           <Route path="/tramite/fiduciaria/:id" element={<EntregaFiduciaria />} />
           <Route path="/tramite/seguimiento" element={<BandejaSeguimiento />} />

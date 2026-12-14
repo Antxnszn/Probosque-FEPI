@@ -85,6 +85,7 @@ class Solicitud(Base):
     tipo_certificado: Mapped[str] = mapped_column(String(120), default="")
     datos_tecnicos: Mapped[dict] = mapped_column(JSON, default=dict)
     validacion_superficie: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    datos_bancarios: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     dictamen_juridico: Mapped[str] = mapped_column(String(20), default="")
     dictamen_tecnico: Mapped[str] = mapped_column(String(20), default="")
     revision_delegacion: Mapped[list] = mapped_column(JSON, default=list)

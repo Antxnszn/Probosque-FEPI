@@ -11,7 +11,8 @@ from app.db import sesion
 from app.geometria import carpeta_solicitud
 from app.modelos import Compromiso, ContratoExpediente, DocumentoSolicitud, Solicitud
 from app.nombres import uniformar_nombres
-from app.solicitudes import INFORME, VERIFICACION, marcar, pide_clabe, piezas_anexo, puede_ver, serializar
+from app.solicitudes import INFORME, VERIFICACION, dictamenes_listos, es_navidad, marcar, pide_clabe, piezas_anexo, puede_ver, serializar
+from app.superficie import numero_superficie
 
 router = APIRouter(prefix="/interno/v1", tags=["formalizacion"])
 CARGA = (
@@ -72,6 +73,13 @@ def renglones(textos: list[str]) -> list[str]:
     return limpios
 
 
+@router.get("/finanzas/pagos")
+def datos_pago(db: Session = Depends(sesion), quien: dict = Depends(actor)):
+    acceso_finanzas(quien)
+    filas = db.scalars(select(Solicitud).options(*CARGA).order_by(Solicitud.id.desc())).all()
+    return [lectura_adhesion(fila) for fila in filas if _documento(fila, CLASE_CONTRATO) is not None and fila.resolucion is not None and fila.resolucion.resultado == "aprobada"]
+
+
 @router.get("/finanzas/solicitudes")
 def bandeja_finanzas(db: Session = Depends(sesion), quien: dict = Depends(actor)):
     acceso_finanzas(quien)
@@ -101,7 +109,7 @@ def _clabe_de(fila: Solicitud, texto: str, formalizado: str) -> str:
     return digitos
 
 
-def _pieza_nueva(fila: Solicitud, clave: str, clase: str, archivo: UploadFile | None, quien_id: int, db: Session) -> bool:
+def _pieza_nueva(fila: Solicitud, clave: str, clase: str, archivo: UploadFile | None, quien_id: int, db: Session, titulo: str = "") -> bool:
     pdf = leer_pdf(archivo)
     if pdf is None:
         return any(documento.clase == clase for documento in fila.documentos)
@@ -111,7 +119,7 @@ def _pieza_nueva(fila: Solicitud, clave: str, clase: str, archivo: UploadFile | 
             ruta.unlink()
         db.delete(viejo)
     db.flush()
-    guardar_archivo(fila.id, pdf[0], pdf[1], clase, "", quien_id, db)
+    guardar_archivo(fila.id, pdf[0], pdf[1], clase, titulo, quien_id, db)
     return True
 
 
@@ -328,3 +336,251 @@ def marcar_informe(solicitud_id: int, marca: str = Form(...), correccion: str = 
     respuesta = {**serializar(fila, quien), "nombre_solicitante": fila.nombre_solicitante}
     db.commit()
     return respuesta
+
+
+MESES = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+CLASE_CONTRATO = "contrato_adhesion"
+BANCOS = {
+    "Afirme", "Banca Mifel", "Banco Azteca", "Banco del Bajío", "Banco del Bienestar", "BanCoppel",
+    "Banorte", "Banregio", "BBVA México", "Citibanamex", "Compartamos", "HSBC", "Inbursa", "Nu México",
+    "Santander", "Scotiabank",
+}
+ANEXOS_ADHESION = {
+    "CC": ("metas", "metas_520_b", "FO-PB-520-B. Propuesta de actividades que permitan mantener o incrementar los almacenes de carbono"),
+    "PSA": ("metas", "metas_520_a", "FO-PB-520 A. Aplicación de los recursos asignados al pago por servicios ambientales hidrológicos del Estado de México"),
+    "MFS": ("asesor", "contrato_asesor", "Contrato con el asesor o la certificadora"),
+}
+
+
+def acceso_tecnica(quien: dict):
+    exige(quien, {"area_tecnica"})
+    if not quien["id"]:
+        raise HTTPException(status_code=403, detail="Falta la identidad del responsable")
+
+
+def _asignada(fila: Solicitud):
+    registro = dict(fila.validacion_superficie or {})
+    actual = dict(registro.get("dictamen_superficie") or {})
+    return numero_superficie(actual.get("superficie_asignada"))
+
+
+def _hectareas(fila: Solicitud):
+    asignada = _asignada(fila)
+    if asignada is not None:
+        return asignada
+    return numero_superficie(fila.superficie_ha)
+
+
+def _falta_proyecto(fila: Solicitud) -> bool:
+    if fila.programa != "RHF":
+        return False
+    asignada = _asignada(fila)
+    pedida = numero_superficie(fila.superficie_ha)
+    if asignada is None or pedida is None or asignada >= pedida:
+        return False
+    return not any(documento.clase == "proyecto_tecnico_ajustado" for documento in fila.documentos)
+
+
+def _beneficiaria(fila: Solicitud) -> bool:
+    return fila.estado in {"resuelta", "formalizada"} and fila.resolucion is not None and fila.resolucion.resultado == "aprobada"
+
+
+def _pendiente(fila: Solicitud) -> bool:
+    if fila.estado != "resuelta" or fila.resolucion is None or fila.resolucion.resultado != "aprobada":
+        return False
+    if fila.contrato is not None and fila.contrato.formalizado:
+        return False
+    return not any(documento.clase == CLASE_CONTRATO for documento in fila.documentos)
+
+
+def _piezas_adhesion(fila: Solicitud) -> list[tuple[str, str, str]]:
+    piezas = [("archivo", CLASE_CONTRATO, "Contrato de adhesión")]
+    extra = ANEXOS_ADHESION.get(fila.programa)
+    if extra:
+        piezas.append(extra)
+    if pide_clabe(fila):
+        piezas.append(("documento_bancario", "documento_bancario", "Documento bancario"))
+    return piezas
+
+
+def _documento(fila: Solicitud, clase: str) -> DocumentoSolicitud | None:
+    return next((documento for documento in fila.documentos if documento.clase == clase), None)
+
+
+def _fecha(valor) -> str:
+    return f"{valor.day} {MESES[valor.month - 1]} {valor.year}"
+
+
+def _plazo(fila: Solicitud) -> str:
+    fecha = fila.resolucion.fecha_resolucion if fila.resolucion is not None else None
+    if fila.programa == "CC" and fecha is not None:
+        return f"Diez días hábiles desde la publicación del {_fecha(fecha)}."
+    if fila.programa == "PSA" and fecha is not None:
+        return f"Diez días hábiles desde la publicación del {_fecha(fecha)}. En una reasignación, el último día hábil de septiembre de 2026."
+    if fila.programa == "RHF":
+        return "Diez días hábiles desde el aviso de que ya hay recurso."
+    if fila.programa == "PS":
+        return "Diez días hábiles desde la publicación de resultados."
+    if fila.programa == "MFS":
+        return "Después de la lista y antes del primer pago, hasta el 15 de julio de 2026."
+    return ""
+
+
+def _hechos(fila: Solicitud) -> str:
+    superficie = _hectareas(fila)
+    partes = [fila.nombre_predio or "Sin predio"]
+    if superficie is not None:
+        partes.append(f"{superficie:g} ha")
+    partes.append("Beneficiaria")
+    if fila.resolucion is not None:
+        partes.append(f"Publicada el {_fecha(fila.resolucion.fecha_resolucion)}")
+    partes.append(f"Firma en persona en la delegación de {fila.delegacion}")
+    texto = " · ".join(partes) + "."
+    if fila.programa == "CC" and superficie is not None and superficie > 5:
+        texto += " La superficie asignada es mayor a 5 ha: el primer pago es del 70 % y el resto queda después del cumplimiento."
+    elif fila.programa == "CC" and superficie is not None:
+        texto += " La superficie asignada es de hasta 5 ha: el pago es del 100 % después de la firma."
+    elif fila.programa == "PSA":
+        texto += " El pago es con cheque nominativo."
+    elif es_navidad(fila):
+        texto += " El apoyo es planta y asesoría."
+    return texto
+
+
+def _adhesion(fila: Solicitud) -> str:
+    if _falta_proyecto(fila):
+        return "falta_proyecto"
+    if _documento(fila, CLASE_CONTRATO) is not None:
+        return "en_expediente"
+    return "pendiente"
+
+
+def _instrumento(fila: Solicitud) -> str:
+    documento = _documento(fila, CLASE_CONTRATO)
+    if documento is not None and "convenio" in (documento.titulo or "").lower():
+        return "convenio"
+    return "adhesion"
+
+
+def lectura_adhesion(fila: Solicitud) -> dict:
+    piezas = []
+    for clave, clase, titulo in _piezas_adhesion(fila):
+        documento = _documento(fila, clase)
+        if clase == CLASE_CONTRATO and _instrumento(fila) == "convenio":
+            titulo = "Convenio de concertación"
+        piezas.append({"clave": clave, "titulo": titulo, "documento_id": documento.id if documento else None, "nombre": documento.nombre if documento else ""})
+    return {
+        "id": fila.id,
+        "folio": fila.folio or "",
+        "nombre_solicitante": fila.nombre_solicitante,
+        "nombre_predio": fila.nombre_predio or "",
+        "programa": fila.programa,
+        "delegacion": fila.delegacion,
+        "es_navidad": es_navidad(fila),
+        "plazo": _plazo(fila),
+        "hechos": _hechos(fila),
+        "adhesion": _adhesion(fila),
+        "instrumento": _instrumento(fila),
+        "pide_clabe": pide_clabe(fila),
+        "banco": (fila.datos_bancarios or {}).get("banco", ""),
+        "cuenta": (fila.datos_bancarios or {}).get("cuenta", ""),
+        "clabe": (fila.datos_bancarios or {}).get("clabe", ""),
+        "piezas": piezas,
+    }
+
+
+def _fuera(filas: list[Solicitud]) -> dict:
+    publicadas = {fila.convocatoria_id for fila in filas if fila.resolucion is not None}
+    espera = no_factibles = sin_dictamen = 0
+    for fila in filas:
+        if fila.convocatoria_id not in publicadas:
+            continue
+        if fila.resolucion is not None and fila.resolucion.resultado == "lista_espera":
+            espera += 1
+        elif fila.resolucion is not None and fila.resolucion.resultado == "no_aprobada":
+            no_factibles += 1
+        elif fila.resolucion is None and fila.estado in {"enviada", "subsanacion", "recibida", "dictaminada_juridico", "dictaminada_tecnico"} and not dictamenes_listos(fila):
+            sin_dictamen += 1
+    return {"espera": espera, "no_factibles": no_factibles, "sin_dictamen": sin_dictamen}
+
+
+def _exigir_beneficiaria(fila: Solicitud | None) -> Solicitud:
+    if fila is None or not _beneficiaria(fila):
+        raise HTTPException(status_code=404, detail="La solicitud no existe")
+    return fila
+
+
+@router.get("/tecnica/adhesion")
+def bandeja_adhesion(db: Session = Depends(sesion), quien: dict = Depends(actor)):
+    acceso_tecnica(quien)
+    filas = db.scalars(select(Solicitud).options(*CARGA).order_by(Solicitud.id.desc())).all()
+    return {"filas": [lectura_adhesion(fila) for fila in filas if _pendiente(fila)], "fuera": _fuera(filas)}
+
+
+@router.get("/tecnica/adhesion/{solicitud_id}")
+def detalle_adhesion(solicitud_id: int, db: Session = Depends(sesion), quien: dict = Depends(actor)):
+    acceso_tecnica(quien)
+    return lectura_adhesion(_exigir_beneficiaria(fila_de(db, solicitud_id)))
+
+
+def _datos_bancarios(fila: Solicitud, banco: str, cuenta: str, clabe: str) -> dict | None:
+    if not pide_clabe(fila):
+        return None
+    nombre = " ".join(banco.split())
+    numero = "".join(caracter for caracter in cuenta if caracter.isdigit())
+    digitos = "".join(caracter for caracter in clabe if caracter.isdigit())
+    if nombre not in BANCOS:
+        raise HTTPException(status_code=422, detail="Elige el banco")
+    if not numero or len(numero) > 20:
+        raise HTTPException(status_code=422, detail="El número de cuenta es el de ese banco")
+    if not re.fullmatch(r"\d{18}", digitos):
+        raise HTTPException(status_code=422, detail="La CLABE tiene 18 dígitos")
+    return {"banco": nombre, "cuenta": numero, "clabe": digitos}
+
+
+@router.post("/tecnica/adhesion/{solicitud_id}", status_code=201)
+def guardar_adhesion(solicitud_id: int, instrumento: str = Form("adhesion"), archivo: UploadFile | None = File(None),
+                     metas: UploadFile | None = File(None), asesor: UploadFile | None = File(None),
+                     documento_bancario: UploadFile | None = File(None), banco: str = Form(""),
+                     cuenta: str = Form(""), clabe: str = Form(""),
+                     db: Session = Depends(sesion), quien: dict = Depends(actor)):
+    acceso_tecnica(quien)
+    fila = db.scalar(select(Solicitud).options(*CARGA).where(Solicitud.id == solicitud_id).with_for_update())
+    fila = _exigir_beneficiaria(fila)
+    if fila.estado != "resuelta" or (fila.contrato is not None and fila.contrato.formalizado):
+        raise HTTPException(status_code=409, detail="El contrato ya quedó formalizado")
+    if _falta_proyecto(fila):
+        raise HTTPException(status_code=409, detail="El contrato espera el proyecto técnico ajustado")
+    if _documento(fila, CLASE_CONTRATO) is not None:
+        raise HTTPException(status_code=409, detail="El contrato ya está en el expediente")
+    if fila.programa == "PSA" and instrumento not in {"adhesion", "convenio"}:
+        raise HTTPException(status_code=422, detail="El instrumento es contrato de adhesión o convenio de concertación")
+    titulo_contrato = "Convenio de concertación" if fila.programa == "PSA" and instrumento == "convenio" else "Contrato de adhesión"
+    cargas = {"archivo": archivo, "metas": metas, "asesor": asesor, "documento_bancario": documento_bancario}
+    for clave, clase, titulo in _piezas_adhesion(fila):
+        llega = cargas.get(clave)
+        if not any(documento.clase == clase for documento in fila.documentos) and (llega is None or not (llega.filename or "").strip()):
+            raise HTTPException(status_code=422, detail=f"Falta {titulo}")
+    bancarios = _datos_bancarios(fila, banco, cuenta, clabe)
+    try:
+        for clave, clase, titulo in _piezas_adhesion(fila):
+            _pieza_nueva(fila, clave, clase, cargas.get(clave), quien["id"], db, titulo_contrato if clase == CLASE_CONTRATO else titulo)
+        documento = db.scalar(select(DocumentoSolicitud).where(DocumentoSolicitud.solicitud_id == fila.id, DocumentoSolicitud.clase == CLASE_CONTRATO))
+        if documento is not None:
+            documento.titulo = titulo_contrato
+        if bancarios is not None:
+            bancario = db.scalar(select(DocumentoSolicitud).where(DocumentoSolicitud.solicitud_id == fila.id, DocumentoSolicitud.clase == "documento_bancario"))
+            fila.datos_bancarios = {**bancarios, "documento_id": bancario.id if bancario is not None else None}
+        marcar(fila, quien)
+        db.flush()
+        db.expire(fila, ["documentos"])
+        fila = fila_de(db, solicitud_id)
+        respuesta = lectura_adhesion(fila)
+        db.commit()
+        return respuesta
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception:
+        db.rollback()
+        raise

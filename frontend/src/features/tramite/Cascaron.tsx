@@ -56,7 +56,7 @@ function menuDe(cuenta: CuentaTramite | null, ruta: string) {
   if (cuenta.puesto === 'administracion_finanzas') return [
     { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
     { id: 'presupuesto', nombre: 'Presupuesto', to: '/tramite/finanzas/presupuesto' },
-    { id: 'contratos', nombre: 'Contratos', to: '/tramite/finanzas' },
+    { id: 'pagos', nombre: 'Datos de pago', to: '/tramite/finanzas/pagos' },
     { id: 'entregas', nombre: 'Entregas', to: '/tramite/finanzas/entregas' },
   ];
   if (cuenta.puesto === 'fiduciaria') return [
@@ -98,6 +98,7 @@ function menuDe(cuenta: CuentaTramite | null, ruta: string) {
       { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
       { id: 'bandeja', nombre: 'Bandeja', to: '/tramite/bandeja' },
       { id: 'listas', nombre: 'Listas', to: '/tramite/listas' },
+      { id: 'adhesion', nombre: 'Adhesión', to: '/tramite/adhesion' },
       ...(ruta.startsWith('/tramite/solicitudes/') ? [{ id: 'dictamen', nombre: 'Dictamen', to: ruta }] : []),
     ];
   }
@@ -115,7 +116,8 @@ function activoDe(ruta: string, cuenta: CuentaTramite | null) {
   if (cuenta?.puesto === 'administracion_finanzas') {
     if (ruta.startsWith('/tramite/finanzas/presupuesto')) return 'presupuesto';
     if (ruta.startsWith('/tramite/finanzas/entregas')) return 'entregas';
-    return ruta.startsWith('/tramite/finanzas') ? 'contratos' : 'inicio';
+    if (ruta.startsWith('/tramite/finanzas/pagos') || ruta.startsWith('/tramite/finanzas')) return 'pagos';
+    return 'inicio';
   }
   if (cuenta?.puesto === 'fiduciaria') return ruta.startsWith('/tramite/fiduciaria') ? 'entregas' : 'inicio';
   if (cuenta?.puesto === 'seguimiento') return ruta.startsWith('/tramite/seguimiento') ? 'expedientes' : 'inicio';
@@ -131,6 +133,7 @@ function activoDe(ruta: string, cuenta: CuentaTramite | null) {
     return ruta.startsWith('/tramite/comite') ? 'bandeja' : 'inicio';
   }
   if (cuenta?.puesto === 'area_tecnica') {
+    if (ruta.startsWith('/tramite/adhesion')) return 'adhesion';
     if (ruta.startsWith('/tramite/listas')) return 'listas';
     if (ruta.startsWith('/tramite/solicitudes')) return 'dictamen';
     if (ruta.startsWith('/tramite/bandeja')) return 'bandeja';
@@ -166,7 +169,7 @@ function rolDe(cuenta: CuentaTramite) {
   if (cuenta.puesto === 'unidad_juridica') return 'Dictamina en lo jurídico';
   if (cuenta.puesto === 'area_tecnica') return 'Dictamina en lo técnico';
   if (cuenta.puesto === 'comite') return 'Comité de Admisión y Seguimiento';
-  if (cuenta.puesto === 'administracion_finanzas') return 'Formaliza el contrato';
+  if (cuenta.puesto === 'administracion_finanzas') return 'Consulta los datos de pago';
   if (cuenta.puesto === 'seguimiento') return 'Da seguimiento al apoyo';
   if (cuenta.puesto === 'gestion_documental') return 'Archiva los expedientes';
   if (cuenta.puesto === 'uippe') return 'Consulta los indicadores';

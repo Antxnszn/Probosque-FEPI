@@ -273,6 +273,39 @@ async def registrar_presupuesto(cuerpo: dict, cuenta: Cuenta = Depends(cuenta_ac
     return await pedir("POST", "/interno/v1/finanzas/presupuesto", cuenta, cuerpo)
 
 
+@router.get("/tecnica/adhesion")
+async def bandeja_adhesion(cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"area_tecnica"})
+    return await pedir("GET", "/interno/v1/tecnica/adhesion", cuenta)
+
+
+@router.get("/tecnica/adhesion/{solicitud_id}")
+async def detalle_adhesion(solicitud_id: int, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"area_tecnica"})
+    return await pedir("GET", f"/interno/v1/tecnica/adhesion/{solicitud_id}", cuenta)
+
+
+@router.post("/tecnica/adhesion/{solicitud_id}", status_code=201)
+async def guardar_adhesion(solicitud_id: int, instrumento: str = Form("adhesion"), archivo: UploadFile | None = File(None),
+                           metas: UploadFile | None = File(None), asesor: UploadFile | None = File(None),
+                           documento_bancario: UploadFile | None = File(None), banco: str = Form(""),
+                           cuenta_bancaria: str = Form("", alias="cuenta"), clabe: str = Form(""),
+                           cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"area_tecnica"})
+    archivos = [("instrumento", (None, instrumento)), ("banco", (None, banco)), ("cuenta", (None, cuenta_bancaria)), ("clabe", (None, clabe))]
+    for carga, campo in ((archivo, "archivo"), (metas, "metas"), (asesor, "asesor"), (documento_bancario, "documento_bancario")):
+        if carga is not None and carga.filename:
+            nombre, empaque = await empaquetar(carga, campo)
+            archivos.append((nombre, empaque))
+    return await pedir("POST", f"/interno/v1/tecnica/adhesion/{solicitud_id}", cuenta, archivos=archivos)
+
+
+@router.get("/finanzas/pagos")
+async def datos_pago(cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"administracion_finanzas"})
+    return await pedir("GET", "/interno/v1/finanzas/pagos", cuenta)
+
+
 @router.get("/finanzas/solicitudes")
 async def bandeja_finanzas(cuenta: Cuenta = Depends(cuenta_actual)):
     exigir(cuenta, {"administracion_finanzas"})
