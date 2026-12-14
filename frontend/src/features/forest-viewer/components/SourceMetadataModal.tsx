@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { X, Database, BookOpen, Layers, Globe, ShieldCheck, ExternalLink } from 'lucide-react';
+import { X, Database, BookOpen, Layers, Globe, ShieldCheck, ExternalLink, Flame } from 'lucide-react';
 import type { ForestMetadata } from '../types/forest';
 
 interface SourceMetadataModalProps {
@@ -22,6 +22,8 @@ export const SourceMetadataModal: React.FC<SourceMetadataModalProps> = ({ isOpen
 
   const mapbiomas = metadata?.sources?.mapbiomas_mexico;
   const hansen = metadata?.sources?.hansen_gfc;
+  const umdFire = metadata?.sources?.umd_fire_loss;
+  const firms = metadata?.sources?.nasa_firms;
   const inegi = metadata?.sources?.inegi_marco_geoestadistico || metadata?.sources?.inegi_mg;
   const esri = metadata?.sources?.esri_basemaps;
   const groupingVersion = metadata?.forest_grouping_version || 'probosque-v1.0';
@@ -161,6 +163,27 @@ export const SourceMetadataModal: React.FC<SourceMetadataModalProps> = ({ isOpen
               <div>
                 <strong className="text-[#355044]">Cita científica:</strong> {hansen?.citation || 'Hansen et al. (2013) Science 342: 850–53'}
               </div>
+            </div>
+          </div>
+
+          {/* Section 3B: Wildfires — UMD/GLAD Fire Loss & NASA FIRMS Thermal Anomalies */}
+          <div className="rounded-2xl bg-[#EAE4D3] p-5 space-y-3 shadow-inner">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div className="flex items-center gap-2.5">
+                <Flame className="w-4 h-4 text-[#B8431D]" />
+                <h3 className="font-['Outfit',sans-serif] text-sm font-semibold text-[#1B2A24]">
+                  Incendios Forestales: UMD/GLAD ({umdFire?.collection_version || 'v1.13'}) y NASA FIRMS
+                </h3>
+              </div>
+              <span className="text-[11px] font-semibold bg-[#F9DFD5] text-[#B8431D] px-2.5 py-0.5 rounded-full">
+                {umdFire?.license || 'CC BY 4.0'} · Dominio Público NASA
+              </span>
+            </div>
+            <p className="text-[#6B8B78] leading-relaxed text-xs">
+              La vista de incendios integra dos escalas complementarias y estrictamente separadas: (1) la serie histórica anual 2010–2025 de <strong>pérdida de dosel arbóreo causada directamente por incendios</strong> a 30 m (UMD/GLAD, Tyukavina et al., 2022, alineada sobre Hansen GFC v1.13), y (2) el monitoreo cuasi en tiempo real (24 h, 48 h y 7 días) de <strong>anomalías térmicas satelitales</strong> ({firms?.product || 'VIIRS 375 m NOAA-20/21/S-NPP y MODIS C6.1 1 km'}) recortadas espacialmente con los 125 polígonos municipales oficiales del INEGI, acompañado de telemetría meteorológica superficial de Open-Meteo.
+            </p>
+            <div className="rounded-xl bg-[#F4F1EA] p-3 text-xs text-[#1B2A24] leading-relaxed">
+              <strong>Distinción científica obligatoria:</strong> Un punto de calor satelital (NASA FIRMS) mide radiación infrarroja activa al paso del sensor y puede originarse en incendio forestal, quema agropecuaria o actividad industrial; no equivale por sí mismo a superficie forestal siniestrada oficial. A su vez, el indicador UMD/GLAD mide apertura de dosel (&ge; 30%) por fuego y no incluye incendios superficiales de sotobosque que conservaron el dosel vivo.
             </div>
           </div>
 

@@ -7,6 +7,10 @@ import type {
   TransitionStatsResponse,
   MunicipalChangeMapResponse,
   LayerSpec,
+  FireLossStatsResponse,
+  MunicipalFireSummaryResponse,
+  ActiveFiresResponse,
+  FireWeatherResponse,
 } from '../types/forest';
 
 const API_BASE = '/api/v1/forest';
@@ -94,6 +98,34 @@ export async function fetchForestMetadata(): Promise<ForestMetadata> {
         resolution_m: 1,
         license: 'Esri Master License Agreement / ODbL',
         citation: 'Esri, Maxar, Earthstar Geographics, HERE, Garmin, © OpenStreetMap contributors',
+      },
+      umd_fire_loss: {
+        key: 'umd_fire_loss',
+        provider: 'UMD / GLAD / Global Forest Watch',
+        product: 'Tree Cover Loss Due to Fires v1.13 (2001-2025)',
+        collection_version: 'v1.13',
+        asset_id: 'umd_tree_cover_loss_from_fires/v1.13/tcd_30',
+        first_year: 2001,
+        last_year: 2025,
+        mvp_first_year: 2010,
+        mvp_last_year: 2025,
+        resolution_m: 30,
+        license: 'CC BY 4.0',
+        citation: 'Tyukavina, A., Potapov, P., Hansen, M. C., et al. (2022). Frontiers in Remote Sensing 3: 825190.',
+      },
+      nasa_firms: {
+        key: 'nasa_firms',
+        provider: 'NASA / LANCE / EOSDIS FIRMS',
+        product: 'Active Fire / Thermal Anomalies (VIIRS 375 m & MODIS C6.1 1 km)',
+        collection_version: 'C2 / C6.1 NRT',
+        asset_id: 'FIRMS/VIIRS_C2_MODIS_C6_1_Central_America',
+        first_year: 2012,
+        last_year: 2025,
+        mvp_first_year: 2010,
+        mvp_last_year: 2025,
+        resolution_m: 375,
+        license: 'NASA Earthdata Open Data Policy',
+        citation: 'NASA FIRMS VIIRS 375 m & MODIS Active Fire Products, https://firms.modaps.eosdis.nasa.gov',
       },
     },
     legend_classes: [
@@ -289,4 +321,124 @@ export async function fetchLayers(
     throw new Error(`Layers service unavailable (HTTP ${res.status})`);
   }
   return (await res.json()) as LayerSpec[];
+}
+
+export async function fetchFireLossStats(
+  regionId: string,
+  fromYear: number = 2010,
+  toYear: number = 2025,
+  signal?: AbortSignal
+): Promise<FireLossStatsResponse> {
+  try {
+    const res = await fetch(`${API_BASE}/stats/fires?region_id=${regionId}&from=${fromYear}&to=${toYear}`, { signal });
+    const contentType = res.headers.get('content-type') || '';
+    if (res.ok && contentType.includes('application/json')) {
+      return await res.json();
+    }
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err;
+    console.warn('API /stats/fires error', err);
+  }
+
+  return {
+    region_id: regionId,
+    region_name: regionId === '15' ? 'Estado de México' : regionId,
+    indicator: 'tree_cover_loss_from_fires',
+    unit: 'ha',
+    source: { key: 'umd_fire_loss', collection: 'v1.13' },
+    canopy_threshold_pct: 30,
+    scientific_disclaimer:
+      'La pérdida de cobertura arbórea por incendios (UMD/GLAD v1.13, Tyukavina et al., 2022) cuantifica perturbaciones del dosel (>= 30%) cuyo agente directo fue el fuego.',
+    series: [],
+    data_status: 'unavailable',
+  };
+}
+
+export async function fetchMunicipalFireSummary(
+  fromYear: number = 2010,
+  toYear: number = 2025,
+  signal?: AbortSignal
+): Promise<MunicipalFireSummaryResponse> {
+  try {
+    const res = await fetch(`${API_BASE}/stats/municipal-fires?from=${fromYear}&to=${toYear}`, { signal });
+    const contentType = res.headers.get('content-type') || '';
+    if (res.ok && contentType.includes('application/json')) {
+      return await res.json();
+    }
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err;
+    console.warn('API /stats/municipal-fires error', err);
+  }
+
+  return {
+    year_from: fromYear,
+    year_to: toYear,
+    source: { key: 'umd_fire_loss', collection: 'v1.13' },
+    municipalities_with_fire_loss: 0,
+    items: [],
+    data_status: 'unavailable',
+  };
+}
+
+export async function fetchActiveFires(
+  window: '24h' | '48h' | '7d' = '7d',
+  regionId: string = '15',
+  signal?: AbortSignal
+): Promise<ActiveFiresResponse> {
+  try {
+    const res = await fetch(`${API_BASE}/fires/active?window=${window}&region_id=${regionId}`, { signal });
+    const contentType = res.headers.get('content-type') || '';
+    if (res.ok && contentType.includes('application/json')) {
+      return await res.json();
+    }
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err;
+    console.warn('API /fires/active error', err);
+  }
+
+  return {
+    window,
+    region_id: regionId,
+    region_name: regionId === '15' ? 'Estado de México' : regionId,
+    source: { key: 'nasa_firms' },
+    scientific_disclaimer:
+      'Una anomalía térmica satelital (NASA FIRMS) detecta radiación infrarroja activa y requiere verificación en campo.',
+    state_total_hotspots: 0,
+    region_hotspots_count: 0,
+    high_confidence_count: 0,
+    affected_municipalities_count: 0,
+    max_frp_mw: 0,
+    total_frp_mw: 0,
+    by_sensor: {},
+    by_date: [],
+    by_municipality: [],
+    hotspots: [],
+    data_status: 'unavailable',
+  };
+}
+
+export async function fetchFireWeather(
+  regionId: string = '15',
+  signal?: AbortSignal
+): Promise<FireWeatherResponse> {
+  try {
+    const res = await fetch(`${API_BASE}/fires/weather?region_id=${regionId}`, { signal });
+    const contentType = res.headers.get('content-type') || '';
+    if (res.ok && contentType.includes('application/json')) {
+      return await res.json();
+    }
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err;
+    console.warn('API /fires/weather error', err);
+  }
+
+  return {
+    region_id: regionId,
+    region_name: regionId === '15' ? 'Estado de México' : regionId,
+    latitude: 19.35,
+    longitude: -99.65,
+    propensity_note: 'Telemetría meteorológica externa no disponible temporalmente.',
+    source: { key: 'open_meteo' },
+    data_status: 'unavailable',
+  };
 }

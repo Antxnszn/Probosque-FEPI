@@ -4,6 +4,8 @@ import { ViewerHeader } from '../components/ViewerHeader';
 import { ViewerSidebar } from '../components/ViewerSidebar';
 import { ForestMap } from '../components/ForestMap';
 import { ForestStatsPanel } from '../components/ForestStatsPanel';
+import { ForestHistogramsView } from '../components/ForestHistogramsView';
+import { ForestFiresView } from '../components/ForestFiresView';
 import { SourceMetadataModal } from '../components/SourceMetadataModal';
 import {
   fetchForestMetadata,
@@ -15,6 +17,10 @@ import {
   fetchTransitionStats,
   fetchMunicipalChanges,
   fetchLayers,
+  fetchFireLossStats,
+  fetchMunicipalFireSummary,
+  fetchActiveFires,
+  fetchFireWeather,
 } from '../services/forestApi';
 import type {
   ForestMetadata,
@@ -24,6 +30,10 @@ import type {
   TransitionStatsResponse,
   MunicipalChangeMapResponse,
   LayerSpec,
+  FireLossStatsResponse,
+  MunicipalFireSummaryResponse,
+  ActiveFiresResponse,
+  FireWeatherResponse,
 } from '../types/forest';
 
 const MIN_MVP_YEAR = 2010;
@@ -50,7 +60,11 @@ function parseValidYear(raw: string | null, fallback: number): { year: number; s
   return { year: fallback, sanitized: true };
 }
 
-export const ForestViewerPage: React.FC = () => {
+interface ForestViewerPageProps {
+  initialView?: 'map' | 'histograms' | 'fires';
+}
+
+export const ForestViewerPage: React.FC<ForestViewerPageProps> = ({ initialView }) => {
   const [searchParams, setSearchParams] = useSearchParams();
 
   // Primary State
@@ -64,9 +78,14 @@ export const ForestViewerPage: React.FC = () => {
     const reg = parseValidRegion(searchParams.get('region'));
     const yr = parseValidYear(searchParams.get('year'), MAX_MVP_YEAR);
     const rawInd = searchParams.get('indicator');
-    const validInd: 'land_cover' | 'tree_cover_loss' =
-      rawInd === 'tree_cover_loss' ? 'tree_cover_loss' : 'land_cover';
-    const indSanitized = !!rawInd && rawInd !== 'land_cover' && rawInd !== 'tree_cover_loss';
+    const validInd: 'land_cover' | 'tree_cover_loss' | 'fire_loss' =
+      rawInd === 'fire_loss'
+        ? 'fire_loss'
+        : rawInd === 'tree_cover_loss'
+        ? 'tree_cover_loss'
+        : 'land_cover';
+    const indSanitized =
+      !!rawInd && rawInd !== 'land_cover' && rawInd !== 'tree_cover_loss' && rawInd !== 'fire_loss';
 
     const rawCompare = searchParams.get('compare');
     const compareActive = rawCompare === '1' || rawCompare === 'true';
@@ -88,11 +107,30 @@ export const ForestViewerPage: React.FC = () => {
     const rawChanges = searchParams.get('changes');
     const changesActive = (rawChanges === '1' || rawChanges === 'true') && validInd === 'land_cover';
     const statsExpanded = searchParams.get('stats') === 'expanded';
+    const rawView = searchParams.get('view');
+    const resolvedView: 'map' | 'histograms' | 'fires' =
+      rawView === 'fires' || rawView === 'incendios'
+        ? 'fires'
+        : rawView === 'histograms' || rawView === 'charts'
+        ? 'histograms'
+        : rawView === 'map'
+        ? 'map'
+        : initialView === 'fires'
+        ? 'fires'
+        : initialView === 'histograms'
+        ? 'histograms'
+        : 'map';
+
+    const rawFirmsWin = searchParams.get('firms');
+    const firmsWindow: '24h' | '48h' | '7d' =
+      rawFirmsWin === '24h' || rawFirmsWin === '48h' || rawFirmsWin === '7d' ? rawFirmsWin : '7d';
 
     return {
       region: reg.code,
       year: yr.year,
       indicator: validInd,
+      view: resolvedView,
+      firmsWindow,
       compare: compareActive,
       yearA: finalYearA,
       yearB: finalYearB,
@@ -111,8 +149,12 @@ export const ForestViewerPage: React.FC = () => {
   }, []);
 
   const [selectedCode, setSelectedCode] = useState<string>(initialHydration.region);
-  const [activeIndicator, setActiveIndicator] = useState<'land_cover' | 'tree_cover_loss'>(initialHydration.indicator);
+  const [activeIndicator, setActiveIndicator] = useState<'land_cover' | 'tree_cover_loss' | 'fire_loss'>(
+    initialHydration.indicator
+  );
+  const [activeView, setActiveView] = useState<'map' | 'histograms' | 'fires'>(initialHydration.view);
   const [selectedYear, setSelectedYear] = useState<number>(initialHydration.year);
+  const [activeFirmsWindow, setActiveFirmsWindow] = useState<'24h' | '48h' | '7d'>(initialHydration.firmsWindow);
 
   // Compare mode & Change highlight (HU-VIS-10, HU-VIS-11, HU-VIS-12)
   const [isCompareMode, setIsCompareMode] = useState<boolean>(initialHydration.compare);
@@ -145,6 +187,16 @@ export const ForestViewerPage: React.FC = () => {
   const [statsReloadTick, setStatsReloadTick] = useState<number>(0);
   const [layerReloadTick, setLayerReloadTick] = useState<number>(0);
   const [resetViewTick, setResetViewTick] = useState<number>(0);
+
+  // Wildfire Intelligence View State (UMD/GLAD v1.13 + NASA FIRMS + Open-Meteo)
+  const [fireLossStats, setFireLossStats] = useState<FireLossStatsResponse | null>(null);
+  const [fireRasterLayer, setFireRasterLayer] = useState<LayerSpec | null>(null);
+  const [fireRasterLayerError, setFireRasterLayerError] = useState<string | null>(null);
+  const [municipalFireSummary, setMunicipalFireSummary] = useState<MunicipalFireSummaryResponse | null>(null);
+  const [activeFires, setActiveFires] = useState<ActiveFiresResponse | null>(null);
+  const [fireWeather, setFireWeather] = useState<FireWeatherResponse | null>(null);
+  const [isLoadingFires, setIsLoadingFires] = useState<boolean>(false);
+  const [fireReloadTick, setFireReloadTick] = useState<number>(0);
 
   // Load initial metadata and geometries
   useEffect(() => {
@@ -184,6 +236,22 @@ export const ForestViewerPage: React.FC = () => {
     if (selectedCode) params.set('region', selectedCode);
     params.set('year', selectedYear.toString());
     params.set('indicator', activeIndicator);
+    if (activeView === 'histograms') {
+      params.set('view', 'histograms');
+      if (compareYearA !== MIN_MVP_YEAR || compareYearB !== MAX_MVP_YEAR) {
+        params.set('yearA', compareYearA.toString());
+        params.set('yearB', compareYearB.toString());
+      }
+    } else if (activeView === 'fires') {
+      params.set('view', 'fires');
+      if (activeFirmsWindow !== '7d') {
+        params.set('firms', activeFirmsWindow);
+      }
+      if (compareYearA !== MIN_MVP_YEAR || compareYearB !== MAX_MVP_YEAR) {
+        params.set('yearA', compareYearA.toString());
+        params.set('yearB', compareYearB.toString());
+      }
+    }
     if (isCompareMode) {
       params.set('compare', '1');
       params.set('yearA', compareYearA.toString());
@@ -200,6 +268,8 @@ export const ForestViewerPage: React.FC = () => {
     selectedCode,
     selectedYear,
     activeIndicator,
+    activeView,
+    activeFirmsWindow,
     isCompareMode,
     compareYearA,
     compareYearB,
@@ -217,13 +287,15 @@ export const ForestViewerPage: React.FC = () => {
     async function loadStats() {
       setIsLoadingStats(true);
       try {
-        const [annual, loss] = await Promise.all([
+        const [annual, loss, fireLoss] = await Promise.all([
           fetchAnnualStats(selectedCode, MIN_MVP_YEAR, MAX_MVP_YEAR, controller.signal),
           fetchLossStats(selectedCode, MIN_MVP_YEAR, MAX_MVP_YEAR, controller.signal),
+          fetchFireLossStats(selectedCode, MIN_MVP_YEAR, MAX_MVP_YEAR, controller.signal),
         ]);
         if (isMounted) {
           setAnnualStats(annual);
           setLossStats(loss);
+          setFireLossStats(fireLoss);
         }
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
@@ -239,6 +311,99 @@ export const ForestViewerPage: React.FC = () => {
       controller.abort();
     };
   }, [selectedCode, statsReloadTick]);
+
+  // Load region-scoped live thermal anomalies & surface meteorology when wildfire view is active
+  useEffect(() => {
+    if (activeView !== 'fires' || !selectedCode) return;
+    const controller = new AbortController();
+    let isMounted = true;
+
+    async function loadRegionFireData() {
+      setIsLoadingFires(true);
+      try {
+        const [fActive, fWeather] = await Promise.all([
+          fetchActiveFires(activeFirmsWindow, selectedCode, controller.signal),
+          fetchFireWeather(selectedCode, controller.signal),
+        ]);
+        if (isMounted) {
+          setActiveFires(fActive);
+          setFireWeather(fWeather);
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        console.warn('Error loading wildfire telemetry', err);
+      } finally {
+        if (isMounted) setIsLoadingFires(false);
+      }
+    }
+
+    loadRegionFireData();
+    return () => {
+      isMounted = false;
+      controller.abort();
+    };
+  }, [activeView, selectedCode, activeFirmsWindow, fireReloadTick]);
+
+  useEffect(() => {
+    if (activeView !== 'fires') return;
+    const controller = new AbortController();
+    let isMounted = true;
+
+    async function loadFireRasterLayer() {
+      setFireRasterLayer(null);
+      setFireRasterLayerError(null);
+      try {
+        const layers = await fetchLayers(selectedYear, {
+          indicator: 'fire_loss',
+          signal: controller.signal,
+        });
+        if (isMounted) {
+          const fireLayer = layers.find((item) => item.indicator === 'fire_loss') || null;
+          if (!fireLayer) throw new Error('El servicio no devolvió la capa raster de incendios.');
+          setFireRasterLayer(fireLayer);
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        console.warn('Error loading wildfire raster layer', err);
+        if (isMounted) {
+          setFireRasterLayer(null);
+          setFireRasterLayerError(err instanceof Error ? err.message : 'Error desconocido.');
+        }
+      }
+    }
+
+    loadFireRasterLayer();
+    return () => {
+      isMounted = false;
+      controller.abort();
+    };
+  }, [activeView, selectedYear, fireReloadTick]);
+
+  // Load 125-municipality fire pressure choropleth summary when wildfire view or period range changes
+  useEffect(() => {
+    if (activeView !== 'fires') return;
+    const fromYr = Math.min(compareYearA, compareYearB);
+    const toYr = Math.max(compareYearA, compareYearB);
+    const safeFromYr = Math.max(MIN_MVP_YEAR, Math.min(MAX_MVP_YEAR - 1, fromYr));
+    const safeToYr = Math.max(safeFromYr + 1, Math.min(MAX_MVP_YEAR, toYr));
+    const controller = new AbortController();
+    let isMounted = true;
+
+    async function loadMunicipalFires() {
+      try {
+        const summary = await fetchMunicipalFireSummary(safeFromYr, safeToYr, controller.signal);
+        if (isMounted) setMunicipalFireSummary(summary);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+      }
+    }
+
+    loadMunicipalFires();
+    return () => {
+      isMounted = false;
+      controller.abort();
+    };
+  }, [activeView, compareYearA, compareYearB, fireReloadTick]);
 
   // Load transition matrix for selected region and year pair (HU-VIS-12)
   useEffect(() => {
@@ -442,33 +607,52 @@ export const ForestViewerPage: React.FC = () => {
     setIsSidebarMobileOpen(false);
   }, []);
 
-  const handleChangeIndicator = useCallback((ind: 'land_cover' | 'tree_cover_loss') => {
+  const handleChangeIndicator = useCallback((ind: 'land_cover' | 'tree_cover_loss' | 'fire_loss') => {
     setActiveIndicator(ind);
-    if (ind === 'tree_cover_loss') {
+    if (ind !== 'land_cover') {
       setIsChangeHighlightActive(false);
     }
   }, []);
 
+  const handleOpenYearOnMap = useCallback(
+    (year: number, indicator?: 'land_cover' | 'tree_cover_loss' | 'fire_loss') => {
+      setSelectedYear(year);
+      if (indicator) {
+        setActiveIndicator(indicator);
+        if (indicator !== 'land_cover') {
+          setIsChangeHighlightActive(false);
+        }
+      }
+      setIsCompareMode(false);
+      setActiveView('map');
+    },
+    []
+  );
+
   const isHansenReady = lossStats?.data_status === 'ready';
   const isHansenUnavailable = lossStats?.data_status === 'unavailable';
+  const isFireLossReady = fireLossStats?.data_status === 'ready';
 
   return (
-    <div className="flex flex-col h-screen w-screen overflow-hidden bg-[#F4F1EA] text-[#1B2A24] font-['Plus_Jakarta_Sans',sans-serif]">
-      {/* 1. Top Navbar */}
+    <div className="flex flex-col h-screen w-full overflow-hidden bg-[#F4F1EA] text-[#1B2A24] font-['Plus_Jakarta_Sans',sans-serif]">
+      {/* 1. Slim Precision Top Navbar */}
       <ViewerHeader
         onToggleSidebarMobile={() => setIsSidebarMobileOpen((prev) => !prev)}
+        isSidebarOpen={isSidebarMobileOpen}
         onOpenMetadataModal={() => setIsMetadataModalOpen(true)}
         selectedMuniName={selectedMunicipality?.name || 'Estado de México'}
         selectedMuniCode={selectedMunicipality?.inegi_code || selectedCode}
         onResetStateView={handleResetStateView}
+        activeView={activeView}
+        onChangeView={setActiveView}
       />
       {isLoadingData && (
-        <div className="h-1 w-full bg-[#D9D1B8] overflow-hidden">
+        <div className="h-0.5 w-full bg-[#D9D1B8] overflow-hidden shrink-0">
           <div className="w-1/2 h-full bg-[#E0643A] animate-pulse" />
         </div>
       )}
       {urlSanitizedNotice && (
-        <div className="bg-[#EAE4D3] border-b border-[#6B8B78]/20 px-4 py-1.5 text-xs text-[#355044] flex items-center justify-between">
+        <div className="bg-[#EAE4D3] border-b border-[#6B8B78]/20 px-4 py-1 text-xs text-[#355044] flex items-center justify-between shrink-0">
           <span>
             Algunos parámetros del enlace estaban fuera del rango oficial (2010–2025 o claves INEGI 15001–15125) y se ajustaron a valores válidos.
           </span>
@@ -482,17 +666,17 @@ export const ForestViewerPage: React.FC = () => {
         </div>
       )}
 
-      {/* 2. Main Body (Sidebar + Map Viewport + Bottom Stats) */}
+      {/* 2. Map-First Full-Bleed Workspace (Floating Collapsible Controls + Edge-to-Edge Map + Slim Bottom Strip) */}
       <div className="flex flex-1 overflow-hidden relative">
-        {/* Mobile backdrop */}
+        {/* Mobile backdrop (desktop keeps map interactive alongside floating drawer) */}
         {isSidebarMobileOpen && (
           <div
-            className="fixed inset-0 z-20 bg-black/60 backdrop-blur-xs lg:hidden"
+            className="fixed inset-0 z-20 bg-black/50 backdrop-blur-xs sm:hidden"
             onClick={() => setIsSidebarMobileOpen(false)}
           />
         )}
 
-        {/* Left Sidebar */}
+        {/* Collapsible Floating Left Control Drawer */}
         <ViewerSidebar
           municipalities={municipalities}
           selectedCode={selectedCode}
@@ -501,6 +685,7 @@ export const ForestViewerPage: React.FC = () => {
           onChangeIndicator={handleChangeIndicator}
           isHansenReady={isHansenReady}
           isHansenUnavailable={isHansenUnavailable}
+          isFireLossReady={isFireLossReady}
           selectedYear={selectedYear}
           onChangeYear={setSelectedYear}
           isCompareMode={isCompareMode}
@@ -518,64 +703,153 @@ export const ForestViewerPage: React.FC = () => {
           onCloseMobile={() => setIsSidebarMobileOpen(false)}
         />
 
-        {/* Center / Right Viewport: Map & Stats Drawer */}
+        {/* Full-Width Map Viewport OR Dedicated Histograms / Wildfires Analytics View */}
         <main className="flex-1 flex flex-col min-w-0 h-full relative">
-          {/* Map Area */}
-          <div className="flex-1 relative">
-            <ForestMap
+          {activeView === 'fires' ? (
+            <ForestFiresView
+              selectedMunicipality={selectedMunicipality}
+              municipalities={municipalities}
               municipalitiesGeoJSON={municipalitiesGeoJSON}
               stateGeoJSON={stateGeoJSON}
-              selectedMunicipalityCode={selectedCode}
-              selectedMunicipality={selectedMunicipality}
-              onSelectMunicipality={handleSelectMunicipality}
-              activeIndicator={activeIndicator}
+              fireMap={
+                <ForestMap
+                  municipalitiesGeoJSON={municipalitiesGeoJSON}
+                  stateGeoJSON={stateGeoJSON}
+                  selectedMunicipalityCode={selectedCode}
+                  selectedMunicipality={selectedMunicipality}
+                  onSelectMunicipality={handleSelectMunicipality}
+                  activeIndicator="fire_loss"
+                  selectedYear={selectedYear}
+                  onChangeYear={setSelectedYear}
+                  activeRasterLayer={fireRasterLayer}
+                  annualStats={annualStats}
+                  lossStats={lossStats}
+                  fireLossStats={fireLossStats}
+                  legendClasses={metadata?.legend_classes || []}
+                  layerError={fireRasterLayerError}
+                  onRetryLayer={() => setFireReloadTick((prev) => prev + 1)}
+                  resetViewTick={resetViewTick}
+                  isCompareMode={false}
+                  compareYearA={compareYearA}
+                  compareYearB={compareYearB}
+                  isSidebarOpen={isSidebarMobileOpen}
+                />
+              }
               selectedYear={selectedYear}
-              activeRasterLayer={activeRasterLayer}
-              compareRasterLayerA={compareRasterLayerA}
-              compareRasterLayerB={compareRasterLayerB}
-              transitionRasterLayer={transitionRasterLayer}
-              isChangeHighlightActive={isChangeHighlightActive && activeIndicator === 'land_cover'}
-              onToggleChangeHighlight={setIsChangeHighlightActive}
-              changeDiffFilter={changeDiffFilter}
-              onChangeDiffFilter={setChangeDiffFilter}
-              municipalChanges={municipalChanges}
-              transitionStats={transitionStats}
+              rangeFrom={Math.min(compareYearA, compareYearB)}
+              rangeTo={Math.max(compareYearA, compareYearB)}
+              activeWindow={activeFirmsWindow}
+              onChangeRange={(fromYr, toYr) => {
+                setCompareYearA(fromYr);
+                setCompareYearB(toYr);
+              }}
+              onChangeActiveWindow={setActiveFirmsWindow}
+              onSelectMunicipality={handleSelectMunicipality}
+              onSelectYear={setSelectedYear}
+              onOpenYearOnMap={handleOpenYearOnMap}
+              onOpenMetadataModal={() => setIsMetadataModalOpen(true)}
+              onRetryFireData={() => {
+                setStatsReloadTick((prev) => prev + 1);
+                setFireReloadTick((prev) => prev + 1);
+              }}
+              fireLossStats={fireLossStats}
+              fireRasterLayer={fireRasterLayer}
+              municipalFireSummary={municipalFireSummary}
+              activeFires={activeFires}
+              fireWeather={fireWeather}
               annualStats={annualStats}
-              legendClasses={metadata?.legend_classes || []}
-              layerError={isCompareMode ? compareLayerError : layerError}
-              onRetryLayer={() => setLayerReloadTick((prev) => prev + 1)}
-              resetViewTick={resetViewTick}
-              isCompareMode={isCompareMode}
-              compareYearA={compareYearA}
-              compareYearB={compareYearB}
+              isLoadingFires={isLoadingFires}
             />
-          </div>
+          ) : activeView === 'histograms' ? (
+            <ForestHistogramsView
+              selectedMunicipality={selectedMunicipality}
+              municipalities={municipalities}
+              selectedYear={selectedYear}
+              rangeFrom={Math.min(compareYearA, compareYearB)}
+              rangeTo={Math.max(compareYearA, compareYearB)}
+              onChangeRange={(fromYr, toYr) => {
+                setCompareYearA(fromYr);
+                setCompareYearB(toYr);
+              }}
+              onSelectMunicipality={handleSelectMunicipality}
+              onSelectYear={setSelectedYear}
+              onOpenYearOnMap={handleOpenYearOnMap}
+              onOpenMetadataModal={() => setIsMetadataModalOpen(true)}
+              onRetryStats={() => setStatsReloadTick((prev) => prev + 1)}
+              annualStats={annualStats}
+              lossStats={lossStats}
+              municipalChanges={municipalChanges}
+              legendClasses={metadata?.legend_classes || []}
+              isLoadingStats={isLoadingStats}
+            />
+          ) : (
+            <>
+              {/* Map Area */}
+              <div className="flex-1 relative min-h-0">
+                <ForestMap
+                  municipalitiesGeoJSON={municipalitiesGeoJSON}
+                  stateGeoJSON={stateGeoJSON}
+                  selectedMunicipalityCode={selectedCode}
+                  selectedMunicipality={selectedMunicipality}
+                  onSelectMunicipality={handleSelectMunicipality}
+                  activeIndicator={activeIndicator}
+                  selectedYear={selectedYear}
+                  onChangeYear={setSelectedYear}
+                  activeRasterLayer={activeRasterLayer}
+                  compareRasterLayerA={compareRasterLayerA}
+                  compareRasterLayerB={compareRasterLayerB}
+                  transitionRasterLayer={transitionRasterLayer}
+                  isChangeHighlightActive={isChangeHighlightActive && activeIndicator === 'land_cover'}
+                  onToggleChangeHighlight={setIsChangeHighlightActive}
+                  changeDiffFilter={changeDiffFilter}
+                  onChangeDiffFilter={setChangeDiffFilter}
+                  municipalChanges={municipalChanges}
+                  transitionStats={transitionStats}
+                  annualStats={annualStats}
+                  lossStats={lossStats}
+                  fireLossStats={fireLossStats}
+                  legendClasses={metadata?.legend_classes || []}
+                  layerError={isCompareMode ? compareLayerError : layerError}
+                  onRetryLayer={() => setLayerReloadTick((prev) => prev + 1)}
+                  resetViewTick={resetViewTick}
+                  isCompareMode={isCompareMode}
+                  onToggleCompare={setIsCompareMode}
+                  compareYearA={compareYearA}
+                  compareYearB={compareYearB}
+                  isSidebarOpen={isSidebarMobileOpen}
+                />
+              </div>
 
-          {/* Bottom Forest Stats Panel */}
-          <ForestStatsPanel
-            selectedMunicipality={selectedMunicipality}
-            selectedYear={selectedYear}
-            activeIndicator={activeIndicator}
-            annualStats={annualStats}
-            lossStats={lossStats}
-            transitionStats={transitionStats}
-            legendClasses={metadata?.legend_classes || []}
-            isLoadingStats={isLoadingStats}
-            isCompareMode={isCompareMode}
-            compareYearA={compareYearA}
-            compareYearB={compareYearB}
-            onChangeCompareYears={(a, b) => {
-              setCompareYearA(a);
-              setCompareYearB(b);
-            }}
-            isExpanded={isStatsExpanded}
-            onToggleExpand={() => setIsStatsExpanded((prev) => !prev)}
-            onRetryStats={() => setStatsReloadTick((prev) => prev + 1)}
-            onOpenMetadataModal={() => setIsMetadataModalOpen(true)}
-            onChangeYear={setSelectedYear}
-            onSelectMunicipality={handleSelectMunicipality}
-            onSwitchToLandCover={() => handleChangeIndicator('land_cover')}
-          />
+              {/* Bottom Forest Stats Panel */}
+              <ForestStatsPanel
+                selectedMunicipality={selectedMunicipality}
+                selectedYear={selectedYear}
+                activeIndicator={activeIndicator}
+                annualStats={annualStats}
+                lossStats={lossStats}
+                fireLossStats={fireLossStats}
+                transitionStats={transitionStats}
+                legendClasses={metadata?.legend_classes || []}
+                isLoadingStats={isLoadingStats}
+                isCompareMode={isCompareMode}
+                compareYearA={compareYearA}
+                compareYearB={compareYearB}
+                onChangeCompareYears={(a, b) => {
+                  setCompareYearA(a);
+                  setCompareYearB(b);
+                }}
+                isExpanded={isStatsExpanded}
+                onToggleExpand={() => setIsStatsExpanded((prev) => !prev)}
+                onRetryStats={() => setStatsReloadTick((prev) => prev + 1)}
+                onOpenMetadataModal={() => setIsMetadataModalOpen(true)}
+                onChangeYear={setSelectedYear}
+                onSelectMunicipality={handleSelectMunicipality}
+                onSwitchToLandCover={() => handleChangeIndicator('land_cover')}
+                onOpenHistograms={() => setActiveView('histograms')}
+                onOpenFires={() => setActiveView('fires')}
+              />
+            </>
+          )}
         </main>
       </div>
 

@@ -107,6 +107,7 @@ services:
     volumes:
       - ../data:/data:ro
       - ../modules/probosque/pipelines/configs:/pipelines/configs:ro
+      - ../modules/probosque/pipelines/scripts:/pipelines/scripts:ro
     depends_on:
       db:
         condition: service_healthy

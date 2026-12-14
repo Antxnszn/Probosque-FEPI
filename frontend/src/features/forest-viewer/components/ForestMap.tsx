@@ -10,7 +10,6 @@ import type {
 import 'maplibre-gl/dist/maplibre-gl.css';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import {
-  Layers,
   RotateCcw,
   Moon,
   Sun,
@@ -18,9 +17,10 @@ import {
   Eye,
   AlertTriangle,
   RefreshCw,
-  ChevronDown,
-  ChevronUp,
+  ChevronLeft,
+  ChevronRight,
   ChevronsLeftRight,
+  SplitSquareHorizontal,
 } from 'lucide-react';
 import type {
   RegionSummary,
@@ -30,7 +30,10 @@ import type {
   MunicipalChangeMapResponse,
   TransitionStatsResponse,
   AnnualStatsResponse,
+  LossStatsResponse,
+  FireLossStatsResponse,
 } from '../types/forest';
+import { InteractiveLegend } from './InteractiveLegend';
 
 // Explicitly register worker for Vite bundler
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
@@ -41,8 +44,9 @@ interface ForestMapProps {
   selectedMunicipalityCode: string | null;
   selectedMunicipality: RegionSummary | null;
   onSelectMunicipality: (code: string) => void;
-  activeIndicator: 'land_cover' | 'tree_cover_loss';
+  activeIndicator: 'land_cover' | 'tree_cover_loss' | 'fire_loss';
   selectedYear: number;
+  onChangeYear?: (year: number) => void;
   activeRasterLayer?: LayerSpec | null;
   compareRasterLayerA?: LayerSpec | null;
   compareRasterLayerB?: LayerSpec | null;
@@ -54,13 +58,17 @@ interface ForestMapProps {
   municipalChanges?: MunicipalChangeMapResponse | null;
   transitionStats?: TransitionStatsResponse | null;
   annualStats?: AnnualStatsResponse | null;
+  lossStats?: LossStatsResponse | null;
+  fireLossStats?: FireLossStatsResponse | null;
   legendClasses?: LegendClass[];
   layerError?: string | null;
   onRetryLayer?: () => void;
   resetViewTick?: number;
   isCompareMode: boolean;
+  onToggleCompare?: (active: boolean) => void;
   compareYearA: number;
   compareYearB: number;
+  isSidebarOpen?: boolean;
 }
 
 // Bounding box for entire Estado de México
@@ -291,6 +299,10 @@ function syncMapSourcesAndLayers(
   const MASK_LYR = 'edomex-outside-mask';
   const isRasterReady = rasterLayer?.status === 'ready' && !!rasterLayer?.tile_url_template;
   const isPixelDiffLayer = isRasterReady && rasterLayer?.indicator === 'transitions';
+  const isCrispPixelLayer =
+    isPixelDiffLayer ||
+    (isRasterReady &&
+      (rasterLayer?.indicator === 'fire_loss' || rasterLayer?.indicator === 'tree_cover_loss'));
 
   // Attenuate basemap to calm grayscale when inspecting high-contrast pixel differences
   const basemapLayerId = BASEMAP_LAYER_IDS[basemapMode];
@@ -357,14 +369,14 @@ function syncMapSourcesAndLayers(
         'raster-fade-duration': 200,
         'raster-saturation': isAttenuatedContextRaster ? -0.7 : 0,
         'raster-contrast': isPixelDiffLayer ? 0.12 : 0,
-        'raster-resampling': isPixelDiffLayer ? 'nearest' : 'linear',
+        'raster-resampling': isCrispPixelLayer ? 'nearest' : 'linear',
       },
     });
   } else if (map.getLayer(RASTER_LYR)) {
     map.setPaintProperty(RASTER_LYR, 'raster-opacity', effectiveRasterOpacity);
     map.setPaintProperty(RASTER_LYR, 'raster-saturation', isAttenuatedContextRaster ? -0.7 : 0);
     map.setPaintProperty(RASTER_LYR, 'raster-contrast', isPixelDiffLayer ? 0.12 : 0);
-    map.setPaintProperty(RASTER_LYR, 'raster-resampling', isPixelDiffLayer ? 'nearest' : 'linear');
+    map.setPaintProperty(RASTER_LYR, 'raster-resampling', isCrispPixelLayer ? 'nearest' : 'linear');
   }
 
   const { fillColor, fillOpacity } = buildMunicipalFillPaint(
@@ -469,6 +481,7 @@ export const ForestMap: React.FC<ForestMapProps> = ({
   onSelectMunicipality,
   activeIndicator,
   selectedYear,
+  onChangeYear,
   activeRasterLayer,
   compareRasterLayerA = null,
   compareRasterLayerB = null,
@@ -480,13 +493,17 @@ export const ForestMap: React.FC<ForestMapProps> = ({
   municipalChanges = null,
   transitionStats = null,
   annualStats = null,
+  lossStats = null,
+  fireLossStats = null,
   legendClasses = [],
   layerError = null,
   onRetryLayer,
   resetViewTick = 0,
   isCompareMode,
+  onToggleCompare,
   compareYearA,
   compareYearB,
+  isSidebarOpen = false,
 }) => {
   const viewportRef = useRef<HTMLDivElement>(null);
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -504,8 +521,6 @@ export const ForestMap: React.FC<ForestMapProps> = ({
   const [compareMapLoaded, setCompareMapLoaded] = useState(false);
   const [rasterOpacity, setRasterOpacity] = useState<number>(0.9);
   const rasterOpacityRef = useRef<number>(0.9);
-  const [showAllLegend, setShowAllLegend] = useState<boolean>(false);
-  const [isMobileLegendOpen, setIsMobileLegendOpen] = useState<boolean>(false);
   const [splitPercent, setSplitPercent] = useState<number>(50);
   const isDraggingSplitRef = useRef<boolean>(false);
 
@@ -1032,7 +1047,7 @@ export const ForestMap: React.FC<ForestMapProps> = ({
       ]
     : primaryLayer?.legend && primaryLayer.legend.length > 0
     ? primaryLayer.legend
-    : activeIndicator === 'tree_cover_loss'
+    : activeIndicator === 'tree_cover_loss' || activeIndicator === 'fire_loss'
     ? [
         { label: 'Pérdida temprana (2010–2014)', color: '#f59e0b' },
         { label: 'Pérdida intermedia (2015–2019)', color: '#ea580c' },
@@ -1040,13 +1055,14 @@ export const ForestMap: React.FC<ForestMapProps> = ({
       ]
     : legendClasses.map((c) => ({ code: c.code, label: c.name_es, color: c.hex_color }));
 
-  const legendSourceBadge = hasPixelTransitionRaster
-    ? `Cambios ${fromYr}→${toYr}`
-    : activeIndicator === 'land_cover'
-    ? 'MapBiomas Col. 1.0'
-    : 'Hansen v1.13';
-
-  const visibleLegendItems = showAllLegend ? resolvedLegendItems : resolvedLegendItems.slice(0, 8);
+  const legendSourceBadge =
+    activeIndicator === 'fire_loss' || primaryLayer?.indicator === 'fire_loss'
+      ? 'UMD Incendios v1.13'
+      : hasPixelTransitionRaster
+      ? `Cambios ${fromYr}→${toYr}`
+      : activeIndicator === 'land_cover'
+      ? 'MapBiomas Col. 1.0'
+      : 'Hansen v1.13';
 
   return (
     <div
@@ -1094,181 +1110,216 @@ export const ForestMap: React.FC<ForestMapProps> = ({
         </div>
       )}
 
-      {/* Floating Header Badge / Year A Pill */}
-      <div className="absolute top-4 left-4 z-10 flex flex-col gap-2 pointer-events-none">
-        {isCompareMode ? (
-          <div className="bg-[#EAE4D3]/95 backdrop-blur-md border border-[#6B8B78]/30 px-3.5 py-2 rounded-full shadow-lg flex items-center gap-2 text-xs text-[#1B2A24] pointer-events-auto">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#355044]" />
-            <span className="font-semibold text-[#1B2A24]">
-              {compareYearA} {compareYearA === 2010 ? '(Línea base)' : '(Año A · Izquierda)'}
+      {/* Consolidated Top-Left Floating Map Command HUD (shifts cleanly when floating drawer opens) */}
+      <div
+        className={`absolute top-3 z-10 flex flex-col gap-1.5 pointer-events-none transition-[left] duration-300 max-w-[calc(100%-24px)] ${
+          isSidebarOpen ? 'left-3 sm:left-[356px]' : 'left-3'
+        }`}
+      >
+        {/* Single Compact Command Bar: Mode + Quick Year Stepper + Compare + Solo Cambios */}
+        <div className="pointer-events-auto flex flex-wrap items-center gap-1 sm:gap-1.5 bg-[#EAE4D3]/95 backdrop-blur-md border border-[#6B8B78]/30 px-2 py-1 rounded-full shadow-lg text-xs text-[#1B2A24]">
+          {/* Status Indicator Dot + Mode Label */}
+          <div
+            className="flex items-center gap-1.5 pl-1 pr-0.5"
+            title={
+              isRasterActive
+                ? 'Capa satelital 30 m activa'
+                : isLayerUnavailable
+                ? 'Capa satelital no disponible temporalmente'
+                : 'Capa en cola de ingesta estatal'
+            }
+          >
+            <span
+              className={`w-2 h-2 rounded-full shrink-0 ${
+                isRasterActive
+                  ? 'bg-[#10B981]'
+                  : isLayerUnavailable
+                  ? 'bg-[#E0643A]'
+                  : 'bg-[#6B8B78]'
+              }`}
+            />
+            <span className="font-semibold text-[#1B2A24] tracking-tight text-[11px] sm:text-xs">
+              {hasPixelTransitionRaster
+                ? 'Cambios'
+                : activeIndicator === 'fire_loss' || primaryLayer?.indicator === 'fire_loss'
+                ? 'Zonas incendiadas'
+                : activeIndicator === 'land_cover'
+                ? 'Cobertura'
+                : 'Pérdida Hansen'}
             </span>
           </div>
-        ) : (
-          <div className="bg-[#EAE4D3]/95 backdrop-blur-md border border-[#6B8B78]/25 px-3.5 py-2 rounded-full shadow-lg flex items-center gap-2.5 text-xs text-[#1B2A24] pointer-events-auto">
-            <div className="w-2.5 h-2.5 rounded-full bg-[#355044] animate-pulse" />
-            <span className="font-semibold text-[#1B2A24] tracking-wide">
-              {activeIndicator === 'land_cover' ? 'Cobertura y Uso del Suelo' : 'Pérdida Arbórea Bruta'}
-            </span>
-            <span className="text-[#6B8B78]/40">|</span>
-            <span className="bg-[#E0643A] text-white px-2.5 py-0.5 rounded-full font-bold tabular-nums">
-              {selectedYear}
-            </span>
-          </div>
-        )}
 
-        {/* Raster Layer Status Pill */}
-        <div className="pointer-events-auto">
-          {isRasterActive ? (
-            <div className="bg-[#E5ECE3] backdrop-blur border border-[#B9C8B2] px-3.5 py-1.5 rounded-full text-xs text-[#355044] shadow-md font-medium flex items-center gap-2 animate-fadeIn">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#6B8B78] opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-[#355044]"></span>
-              </span>
-              <span>
-                {isCompareMode && hasPixelTransitionRaster
-                  ? `Antes (${compareYearA}) vs. Solo cambios hacia ${compareYearB} (30 m)`
-                  : isCompareMode
-                  ? `Comparación sincronizada ${compareYearA} vs ${compareYearB} (30 m)`
-                  : hasPixelTransitionRaster
-                  ? `Diferencia píxel a píxel ${fromYr}→${toYr} · Terreno sin cambio atenuado (30 m)`
-                  : activeIndicator === 'land_cover'
-                  ? `MapBiomas México Col. 1.0 (30 m) · Corte ${selectedYear}`
-                  : `Hansen GFC v1.13 (30 m, copa ≥ 30%) · Hasta ${selectedYear}`}
-              </span>
-            </div>
-          ) : isLayerUnavailable ? (
-            <div className="bg-[#F9DFD5]/95 backdrop-blur border border-[#E0643A]/40 px-3.5 py-1.5 rounded-full text-xs text-[#1B2A24] shadow-md font-medium flex items-center gap-2.5">
-              <AlertTriangle className="w-3.5 h-3.5 text-[#E0643A] shrink-0" />
-              <span>Capa satelital no disponible temporalmente</span>
-              {onRetryLayer && (
+          <div className="w-px h-4 bg-[#6B8B78]/25" />
+
+          {/* Direct Year Stepper (Single Mode) or Compare / Diff Range Badge */}
+          {isCompareMode || hasPixelTransitionRaster ? (
+            <span className="inline-flex items-center gap-1 bg-[#355044] text-[#F4F1EA] px-2 py-0.5 rounded-full text-[11px] font-semibold tabular-nums">
+              <span>{fromYr}</span>
+              <span className="text-[#A3C962]">{isCompareMode ? '↔' : '→'}</span>
+              <span>{toYr}</span>
+            </span>
+          ) : (
+            <div className="inline-flex items-center gap-0.5 bg-[#D9D1B8]/80 rounded-full p-0.5">
+              {onChangeYear && (
                 <button
                   type="button"
-                  onClick={onRetryLayer}
-                  className="inline-flex items-center gap-1 bg-[#E0643A] hover:bg-[#c9532b] text-white px-2.5 py-0.5 rounded-full text-[11px] font-semibold transition-colors"
+                  disabled={selectedYear <= 2010}
+                  onClick={() => onChangeYear(Math.max(2010, selectedYear - 1))}
+                  aria-label="Año anterior"
+                  title="Año anterior"
+                  className="p-0.5 rounded-full text-[#355044] hover:bg-[#EAE4D3] disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
                 >
-                  <RefreshCw className="w-3 h-3" />
-                  <span>Reintentar</span>
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+              )}
+              <span className="px-2 py-0.5 rounded-full bg-[#E0643A] text-white text-[11px] font-bold tabular-nums">
+                {selectedYear}
+              </span>
+              {onChangeYear && (
+                <button
+                  type="button"
+                  disabled={selectedYear >= 2025}
+                  onClick={() => onChangeYear(Math.min(2025, selectedYear + 1))}
+                  aria-label="Año siguiente"
+                  title="Año siguiente"
+                  className="p-0.5 rounded-full text-[#355044] hover:bg-[#EAE4D3] disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
                 </button>
               )}
             </div>
-          ) : (
-            <div className="bg-[#EAE4D3]/95 backdrop-blur border border-[#6B8B78]/20 px-3.5 py-1.5 rounded-full text-xs text-[#6B8B78] shadow-md font-medium flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-[#6B8B78]" />
-              <span>Ráster: En cola de ingesta estatal</span>
-            </div>
+          )}
+
+          {/* Quick Compare Mode Toggle */}
+          {onToggleCompare && (
+            <button
+              type="button"
+              aria-pressed={isCompareMode}
+              onClick={() => onToggleCompare(!isCompareMode)}
+              className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors ${
+                isCompareMode
+                  ? 'bg-[#E0643A] text-white shadow-xs'
+                  : 'bg-[#D9D1B8]/80 text-[#1B2A24] hover:bg-[#B9C8B2]'
+              }`}
+              title="Activar o desactivar cortinilla comparativa"
+            >
+              <SplitSquareHorizontal className="w-3 h-3" />
+              <span className="hidden md:inline">Comparar</span>
+            </button>
+          )}
+
+          {/* Quick High-Contrast Change Diff Toggle (strictly MapBiomas land_cover per RN-05) */}
+          {onToggleChangeHighlight && activeIndicator === 'land_cover' && (
+            <button
+              type="button"
+              aria-pressed={effectiveChangeHighlight}
+              onClick={() => onToggleChangeHighlight(!isChangeHighlightActive)}
+              className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors ${
+                effectiveChangeHighlight
+                  ? 'bg-[#355044] text-[#F4F1EA] shadow-xs'
+                  : 'bg-[#D9D1B8]/80 text-[#1B2A24] hover:bg-[#B9C8B2]'
+              }`}
+              title={`Resaltar solo píxeles modificados (${fromYr}→${toYr})`}
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  effectiveChangeHighlight ? 'bg-[#F59E0B]' : 'bg-[#6B8B78]'
+                }`}
+              />
+              <span>Solo cambios</span>
+            </button>
           )}
         </div>
 
-        {/* High-Contrast Difference Summary Strip (Territory Delta + 1-Click Toggle) */}
-        {showDiffSummary && (
-          <div className="pointer-events-auto max-w-sm bg-[#EAE4D3]/95 backdrop-blur-md border border-[#6B8B78]/30 px-3.5 py-2.5 rounded-2xl shadow-lg text-xs text-[#1B2A24] space-y-1.5 animate-fadeIn">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-semibold text-[#1B2A24] truncate">
-                Diferencia {fromYr} → {toYr} · {selectedMunicipality?.name || 'Estado de México'}
-              </span>
-              {onToggleChangeHighlight && (
-                <button
-                  type="button"
-                  onClick={() => onToggleChangeHighlight(!isChangeHighlightActive)}
-                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold transition-colors shrink-0 ${
-                    effectiveChangeHighlight
-                      ? 'bg-[#355044] text-white'
-                      : 'bg-[#D9D1B8] text-[#1B2A24] hover:bg-[#B9C8B2]'
-                  }`}
-                >
-                  {effectiveChangeHighlight ? 'Solo cambios: Activo' : 'Resaltar solo cambios'}
-                </button>
-              )}
-            </div>
-
-            {selectedForestDeltaHa !== null && (
-              <div className="flex items-baseline justify-between gap-3 text-[11px]">
-                <span className="text-[#6B8B78]">Balance forestal neto:</span>
-                <span
-                  className={`font-semibold tabular-nums ${
-                    selectedForestDeltaHa < -5
-                      ? 'text-[#B45309]'
-                      : selectedForestDeltaHa > 5
-                      ? 'text-[#047857]'
-                      : 'text-[#355044]'
-                  }`}
-                >
-                  {selectedForestDeltaHa >= 0 ? '+' : ''}
-                  {Math.round(selectedForestDeltaHa).toLocaleString('es-MX')} ha
-                  {selectedForestDeltaPct !== null
-                    ? ` (${selectedForestDeltaPct >= 0 ? '+' : ''}${selectedForestDeltaPct.toFixed(1)}%)`
-                    : ''}
-                </span>
-              </div>
+        {/* Layer Unavailable Alert (only shown on real error) */}
+        {isLayerUnavailable && (
+          <div className="pointer-events-auto self-start bg-[#F9DFD5]/95 backdrop-blur border border-[#E0643A]/40 px-3 py-1.5 rounded-full text-xs text-[#1B2A24] shadow-md font-medium flex items-center gap-2">
+            <AlertTriangle className="w-3.5 h-3.5 text-[#E0643A] shrink-0" />
+            <span>Capa satelital no disponible temporalmente</span>
+            {onRetryLayer && (
+              <button
+                type="button"
+                onClick={onRetryLayer}
+                className="inline-flex items-center gap-1 bg-[#E0643A] hover:bg-[#c9532b] text-white px-2.5 py-0.5 rounded-full text-[11px] font-semibold transition-colors"
+              >
+                <RefreshCw className="w-3 h-3" />
+                <span>Reintentar</span>
+              </button>
             )}
+          </div>
+        )}
 
+        {/* Slim Single-Row Difference Summary Chip */}
+        {showDiffSummary && (selectedForestDeltaHa !== null || transitionStats?.changed_area_ha != null) && (
+          <div className="pointer-events-auto self-start bg-[#EAE4D3]/95 backdrop-blur-md border border-[#6B8B78]/30 px-3 py-1.5 rounded-full shadow-md text-[11px] text-[#1B2A24] flex flex-wrap items-center gap-2 tabular-nums">
+            <span className="font-semibold text-[#355044]">
+              {fromYr}→{toYr}
+            </span>
+            {selectedForestDeltaHa !== null && (
+              <span
+                className={`font-semibold ${
+                  selectedForestDeltaHa < -5
+                    ? 'text-[#B45309]'
+                    : selectedForestDeltaHa > 5
+                    ? 'text-[#047857]'
+                    : 'text-[#355044]'
+                }`}
+              >
+                Balance: {selectedForestDeltaHa >= 0 ? '+' : ''}
+                {Math.round(selectedForestDeltaHa).toLocaleString('es-MX')} ha
+                {selectedForestDeltaPct !== null
+                  ? ` (${selectedForestDeltaPct >= 0 ? '+' : ''}${selectedForestDeltaPct.toFixed(1)}%)`
+                  : ''}
+              </span>
+            )}
             {transitionStats?.data_status === 'ready' && transitionStats.changed_area_ha != null && (
-              <div className="flex items-center justify-between gap-3 text-[11px] pt-1 border-t border-[#6B8B78]/15 tabular-nums">
+              <>
+                <span className="text-[#6B8B78]/50">·</span>
                 <span className="text-[#6B8B78]">
                   Modificado:{' '}
                   <strong className="text-[#1B2A24]">
                     {Math.round(transitionStats.changed_area_ha).toLocaleString('es-MX')} ha
                   </strong>
                 </span>
-                {transitionStats.unchanged_area_ha != null && (
-                  <span className="text-[#6B8B78]">
-                    Sin cambio:{' '}
-                    <strong className="text-[#355044]">
-                      {Math.round(transitionStats.unchanged_area_ha).toLocaleString('es-MX')} ha
-                    </strong>
-                  </span>
-                )}
-              </div>
+              </>
             )}
           </div>
         )}
 
-        {/* Hovered municipality tooltip banner (enriched with exact Year A -> Year B variation) */}
+        {/* Compact Hovered Municipality Tooltip Pill */}
         {hoveredMuni && (
-          <div className="bg-[#EAE4D3]/95 backdrop-blur border border-[#6B8B78]/30 px-3.5 py-2 rounded-2xl text-xs text-[#1B2A24] shadow-lg font-medium space-y-0.5 animate-fadeIn">
-            <div className="flex items-center gap-2">
-              <span className="text-[#6B8B78]">Municipio:</span>
-              <span className="font-semibold text-[#1B2A24]">
-                {hoveredMuni.name} ({hoveredMuni.code})
-              </span>
-            </div>
+          <div className="self-start bg-[#EAE4D3]/95 backdrop-blur border border-[#6B8B78]/30 px-3 py-1.5 rounded-full text-xs text-[#1B2A24] shadow-md font-medium flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-[#1B2A24]">
+              {hoveredMuni.name} ({hoveredMuni.code})
+            </span>
             {showDiffSummary && hoveredMuniChange && hoveredMuniChange.delta_forest_ha != null && (
-              <div className="flex items-center gap-2 text-[11px] tabular-nums">
-                <span className="text-[#6B8B78]">Variación {fromYr}→{toYr}:</span>
-                <span
-                  className={`font-semibold ${
-                    hoveredMuniChange.delta_forest_ha < -5
-                      ? 'text-[#B45309]'
-                      : hoveredMuniChange.delta_forest_ha > 5
-                      ? 'text-[#047857]'
-                      : 'text-[#355044]'
-                  }`}
-                >
-                  {hoveredMuniChange.delta_forest_ha >= 0 ? '+' : ''}
-                  {hoveredMuniChange.delta_forest_ha.toLocaleString('es-MX', { maximumFractionDigits: 1 })} ha
-                  {hoveredMuniChange.forest_from_ha != null && hoveredMuniChange.forest_from_ha > 0
-                    ? ` (${((hoveredMuniChange.delta_forest_ha / hoveredMuniChange.forest_from_ha) * 100).toFixed(1)}%)`
-                    : ''}
-                </span>
-                {hoveredMuniChange.forest_from_ha != null && hoveredMuniChange.forest_to_ha != null && (
-                  <span className="text-[#6B8B78]">
-                    ({Math.round(hoveredMuniChange.forest_from_ha).toLocaleString('es-MX')} →{' '}
-                    {Math.round(hoveredMuniChange.forest_to_ha).toLocaleString('es-MX')} ha)
-                  </span>
-                )}
-              </div>
+              <span
+                className={`text-[11px] font-semibold tabular-nums ${
+                  hoveredMuniChange.delta_forest_ha < -5
+                    ? 'text-[#B45309]'
+                    : hoveredMuniChange.delta_forest_ha > 5
+                    ? 'text-[#047857]'
+                    : 'text-[#355044]'
+                }`}
+              >
+                Δ {fromYr}→{toYr}: {hoveredMuniChange.delta_forest_ha >= 0 ? '+' : ''}
+                {hoveredMuniChange.delta_forest_ha.toLocaleString('es-MX', { maximumFractionDigits: 1 })} ha
+                {hoveredMuniChange.forest_from_ha != null && hoveredMuniChange.forest_from_ha > 0
+                  ? ` (${((hoveredMuniChange.delta_forest_ha / hoveredMuniChange.forest_from_ha) * 100).toFixed(1)}%)`
+                  : ''}
+              </span>
             )}
           </div>
         )}
       </div>
 
-      {/* Top-Right Floating Controls (Basemap Switcher, Opacity, Reset & Year B Badge) */}
-      <div className="absolute top-4 right-4 z-10 flex flex-col items-end gap-2">
-        <div className="flex items-center gap-1.5 bg-[#EAE4D3]/95 backdrop-blur-md border border-[#6B8B78]/25 p-1.5 rounded-full shadow-[6px_10px_20px_rgba(27,42,36,0.1)]">
+      {/* Top-Right Compact Floating Controls (drops below command bar on mobile so they never overlap) */}
+      <div className="absolute top-14 md:top-3 right-3 z-10 flex flex-col items-end gap-1.5">
+        <div className="flex items-center gap-1 bg-[#EAE4D3]/95 backdrop-blur-md border border-[#6B8B78]/25 p-1 rounded-full shadow-lg">
           {/* Opacity slider for active raster layer */}
           {isRasterActive && (
-            <div className="flex items-center gap-2 px-3 py-1 bg-[#F4F1EA] rounded-full text-xs text-[#1B2A24] border border-[#6B8B78]/20 shadow-inner">
-              <Eye className="w-3.5 h-3.5 text-[#355044] shrink-0" />
+            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-0.5 bg-[#F4F1EA] rounded-full text-[11px] text-[#1B2A24] border border-[#6B8B78]/20">
+              <Eye className="w-3 h-3 text-[#355044] shrink-0" />
               <input
                 type="range"
                 min="0.2"
@@ -1276,149 +1327,87 @@ export const ForestMap: React.FC<ForestMapProps> = ({
                 step="0.05"
                 value={rasterOpacity}
                 onChange={(e) => setRasterOpacity(parseFloat(e.target.value))}
-                className="w-16 h-1.5 accent-[#355044] cursor-pointer"
+                className="w-14 h-1 accent-[#355044] cursor-pointer"
+                aria-label="Opacidad de capa satelital"
                 title={`Opacidad del mosaico: ${Math.round(rasterOpacity * 100)}%`}
               />
-              <span className="text-xs font-semibold text-[#355044] w-8 text-right tabular-nums">
+              <span className="text-[11px] font-semibold text-[#355044] w-7 text-right tabular-nums">
                 {Math.round(rasterOpacity * 100)}%
               </span>
-              <div className="w-px h-4 bg-[#6B8B78]/20 mx-0.5" />
             </div>
           )}
 
           <button
+            type="button"
             onClick={() => handleBasemapChange('carto_dark')}
-            className={`p-2 rounded-full transition-all ${basemap === 'carto_dark' ? 'bg-[#355044] text-white shadow-sm' : 'text-[#355044] hover:bg-[#D9D1B8]'}`}
+            className={`p-1.5 rounded-full transition-all ${basemap === 'carto_dark' ? 'bg-[#355044] text-white shadow-xs' : 'text-[#355044] hover:bg-[#D9D1B8]'}`}
             title="Mapa Oscuro"
+            aria-label="Mapa Oscuro"
           >
-            <Moon className="w-4 h-4" />
+            <Moon className="w-3.5 h-3.5" />
           </button>
           <button
+            type="button"
             onClick={() => handleBasemapChange('carto_positron')}
-            className={`p-2 rounded-full transition-all ${basemap === 'carto_positron' ? 'bg-[#355044] text-white shadow-sm' : 'text-[#355044] hover:bg-[#D9D1B8]'}`}
+            className={`p-1.5 rounded-full transition-all ${basemap === 'carto_positron' ? 'bg-[#355044] text-white shadow-xs' : 'text-[#355044] hover:bg-[#D9D1B8]'}`}
             title="Mapa Claro"
+            aria-label="Mapa Claro"
           >
-            <Sun className="w-4 h-4" />
+            <Sun className="w-3.5 h-3.5" />
           </button>
           <button
+            type="button"
             onClick={() => handleBasemapChange('satellite')}
-            className={`p-2 rounded-full transition-all ${basemap === 'satellite' ? 'bg-[#355044] text-white shadow-sm' : 'text-[#355044] hover:bg-[#D9D1B8]'}`}
+            className={`p-1.5 rounded-full transition-all ${basemap === 'satellite' ? 'bg-[#355044] text-white shadow-xs' : 'text-[#355044] hover:bg-[#D9D1B8]'}`}
             title="Satélite"
+            aria-label="Satélite"
           >
-            <Globe className="w-4 h-4" />
+            <Globe className="w-3.5 h-3.5" />
           </button>
-          <div className="w-px h-5 bg-[#6B8B78]/20 mx-0.5" />
+          <div className="w-px h-4 bg-[#6B8B78]/20 mx-0.5" />
           <button
+            type="button"
             onClick={resetView}
-            className="p-2 rounded-full text-[#355044] hover:bg-[#D9D1B8] transition-all"
+            className="p-1.5 rounded-full text-[#355044] hover:bg-[#D9D1B8] transition-all"
             title="Centrar en Estado de México"
+            aria-label="Centrar en Estado de México"
           >
-            <RotateCcw className="w-4 h-4" />
+            <RotateCcw className="w-3.5 h-3.5" />
           </button>
         </div>
 
         {isCompareMode && (
-          <div className="bg-[#EAE4D3]/95 backdrop-blur-md border border-[#F59E0B]/40 px-3.5 py-2 rounded-full shadow-lg flex items-center gap-2 text-xs text-[#1B2A24]">
-            <span className={`w-2.5 h-2.5 rounded-full ${hasPixelTransitionRaster ? 'bg-[#F59E0B]' : 'bg-[#E0643A]'}`} />
+          <div className="bg-[#EAE4D3]/95 backdrop-blur-md border border-[#F59E0B]/40 px-3 py-1 rounded-full shadow-md flex items-center gap-1.5 text-[11px] text-[#1B2A24]">
+            <span className={`w-2 h-2 rounded-full ${hasPixelTransitionRaster ? 'bg-[#F59E0B]' : 'bg-[#E0643A]'}`} />
             <span className="font-semibold text-[#1B2A24]">
               {hasPixelTransitionRaster
-                ? `Solo cambios (${fromYr} → ${toYr})`
-                : `${compareYearB} ${compareYearB === 2025 ? '(Corte reciente)' : '(Año B · Derecha)'}`}
+                ? `Derecha: Solo cambios (${fromYr} → ${toYr})`
+                : `Derecha: ${compareYearB}`}
             </span>
           </div>
         )}
       </div>
 
-      {/* Mobile Legend Toggle Button (HU-VIS-08 & HU-VIS-21) */}
-      {resolvedLegendItems.length > 0 && (
-        <button
-          type="button"
-          onClick={() => setIsMobileLegendOpen((prev) => !prev)}
-          className="sm:hidden absolute bottom-6 right-14 z-10 bg-[#EAE4D3]/95 backdrop-blur-md border border-[#6B8B78]/30 px-3 py-2 rounded-full shadow-lg text-xs font-semibold text-[#1B2A24] flex items-center gap-1.5"
-          aria-expanded={isMobileLegendOpen}
-          aria-label="Mostrar u ocultar leyenda oficial"
-        >
-          <Layers className="w-3.5 h-3.5 text-[#355044]" />
-          <span>{isMobileLegendOpen ? 'Ocultar leyenda' : 'Leyenda'}</span>
-        </button>
-      )}
-
-      {/* In-Map Dynamic Official Legend (HU-VIS-08 — offset right-14 so NavigationControl is never obscured) */}
-      {resolvedLegendItems.length > 0 && (
-        <div
-          className={`absolute bottom-16 sm:bottom-6 right-4 sm:right-14 z-10 ${
-            isMobileLegendOpen ? 'block' : 'hidden sm:block'
-          } w-72 sm:w-80 bg-[#EAE4D3]/95 backdrop-blur-md border border-[#6B8B78]/25 p-3.5 rounded-2xl shadow-xl text-xs text-[#1B2A24]`}
-        >
-          <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#6B8B78]/20 gap-2">
-            <span className="font-semibold text-[#1B2A24] flex items-center gap-1.5 font-['Outfit',sans-serif]">
-              <Layers className="w-3.5 h-3.5 text-[#355044]" />
-              <span>Leyenda oficial ({resolvedLegendItems.length})</span>
-            </span>
-            <span className="text-[11px] text-[#355044] bg-[#D9D1B8] px-2 py-0.5 rounded-full font-semibold truncate">
-              {legendSourceBadge}
-            </span>
-          </div>
-
-          {hasPixelTransitionRaster && onChangeDiffFilter && (
-            <div className="grid grid-cols-3 gap-1 mb-2.5 bg-[#D9D1B8]/70 p-1 rounded-xl text-[10px] font-semibold">
-              {(
-                [
-                  { id: 'all', label: 'Todos' },
-                  { id: 'loss', label: 'Solo pérdida' },
-                  { id: 'gain', label: 'Recuperación' },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => onChangeDiffFilter(opt.id)}
-                  className={`py-1 px-1.5 rounded-lg transition-colors ${
-                    changeDiffFilter === opt.id
-                      ? 'bg-[#355044] text-white shadow-xs'
-                      : 'text-[#1B2A24] hover:bg-[#D9D1B8]'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          )}
-
-          <div className="grid grid-cols-2 gap-x-2.5 gap-y-1.5 text-[11px] max-h-52 overflow-y-auto pr-1">
-            {visibleLegendItems.map((item, idx) => (
-              <div key={item.code ?? `${item.label}-${idx}`} className="flex items-center gap-1.5 min-w-0" title={item.label}>
-                <span
-                  className="w-3 h-3 rounded-full shrink-0 border border-[#1B2A24]/15"
-                  style={{ backgroundColor: item.color }}
-                />
-                <span className="truncate">{item.label}</span>
-              </div>
-            ))}
-          </div>
-
-          {activeIndicator === 'tree_cover_loss' && (
-            <p className="mt-2 pt-2 border-t border-[#6B8B78]/15 text-[10px] leading-snug text-[#6B8B78]">
-              Umbral de dosel ≥ 30%. Mide pérdida bruta de cobertura arbórea y no equivale automáticamente a deforestación permanente ni cambio de uso del suelo (RN-05 / RN-06).
-            </p>
-          )}
-
-          {resolvedLegendItems.length > 8 && (
-            <button
-              type="button"
-              onClick={() => setShowAllLegend((prev) => !prev)}
-              className="mt-2.5 pt-2 border-t border-[#6B8B78]/15 w-full flex items-center justify-center gap-1 text-[11px] font-semibold text-[#355044] hover:text-[#E0643A] transition-colors"
-            >
-              <span>
-                {showAllLegend
-                  ? 'Mostrar resumen principal'
-                  : `Ver las ${resolvedLegendItems.length} categorías oficiales`}
-              </span>
-              {showAllLegend ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
-            </button>
-          )}
-        </div>
-      )}
+      {/* Interactive Data-Driven Legend Widget */}
+      <InteractiveLegend
+        activeIndicator={activeIndicator}
+        selectedYear={selectedYear}
+        onChangeYear={onChangeYear}
+        isCompareMode={isCompareMode}
+        compareYearA={compareYearA}
+        compareYearB={compareYearB}
+        hasPixelTransitionRaster={hasPixelTransitionRaster}
+        changeDiffFilter={changeDiffFilter}
+        onChangeDiffFilter={onChangeDiffFilter}
+        resolvedLegendItems={resolvedLegendItems}
+        legendClasses={legendClasses}
+        legendSourceBadge={legendSourceBadge}
+        annualStats={annualStats}
+        lossStats={lossStats}
+        fireLossStats={fireLossStats}
+        transitionStats={transitionStats}
+        selectedTerritoryName={selectedMunicipality?.name || 'Estado de México'}
+      />
     </div>
   );
 };
