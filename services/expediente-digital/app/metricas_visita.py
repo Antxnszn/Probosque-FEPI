@@ -17,11 +17,28 @@ PERFILES = {
 }
 
 
+ALIAS = {
+    "pino de altura": "pinus_hartwegii",
+    "pino de las alturas": "pinus_hartwegii",
+    "pino blanco": "pinus_montezumae",
+    "pino moctezuma": "pinus_montezumae",
+    "oyamel": "abies_religiosa",
+    "abeto sagrado": "abies_religiosa",
+    "encino": "quercus_rugosa",
+    "encino quiebra-hacha": "quercus_rugosa",
+    "roble": "quercus_rugosa",
+    "aile": "alnus_jorullensis",
+    "aliso": "alnus_jorullensis",
+    "pino lacio": "pinus_pseudostrobus",
+    "chamite": "pinus_pseudostrobus",
+}
+
+
 def perfil_de(nombre: str) -> dict | None:
     texto = " ".join(str(nombre or "").split()).lower()
     if not texto:
         return None
-    clave = texto.replace(" ", "_")
+    clave = ALIAS.get(texto) or texto.replace(" ", "_")
     if clave in PERFILES:
         return PERFILES[clave]
     for perfil in PERFILES.values():

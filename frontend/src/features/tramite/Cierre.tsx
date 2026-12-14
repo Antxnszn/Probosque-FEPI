@@ -195,57 +195,102 @@ export function ExpedienteArchivo() {
   </Guardia>;
 }
 
+const ORDEN_INDICADORES = ['CC', 'PSA', 'RHF', 'PS', 'MFS'] as const;
+const CORTO_INDICADOR: Record<string, string> = {
+  CC: 'Carbono',
+  PSA: 'PSAHEM',
+  RHF: 'Restauración',
+  PS: 'Plantaciones',
+  MFS: 'Manejo',
+};
+
+const SUPERFICIE = 'Suma, entre las personas beneficiarias, de la primera superficie mayor que cero: la factible del dictamen, la comprobada en la visita o la del polígono.';
+const MONTO = 'Suma de las ministraciones con estado avisado.';
+const PERSONAS = 'Conteo de personas con resolución aprobada.';
+
+const CALCULO: Record<string, string> = {
+  'Hectáreas conservadas': SUPERFICIE,
+  'Toneladas de bióxido de carbono': 'Ecuación alométrica de la última visita: biomasa del árbol según diámetro, altura y densidad, por la superficie, la fracción de carbono y 3.6667. Una especie sin ecuación se guarda y no entra.',
+  'Montos avisados': MONTO,
+  'Personas en el padrón': PERSONAS,
+  'Hectáreas con recarga protegida': SUPERFICIE,
+  'Volumen potencial infiltrado': 'Hectáreas de cuenca alta por 10 por la lámina de la última visita. La lámina es la lluvia reducida por la pendiente y no pasa de la infiltración del suelo en una hora.',
+  'Inversión ejercida': MONTO,
+  'Hectáreas restauradas': SUPERFICIE,
+  'Plantas vistas': 'Suma del conteo de plantas de la última visita.',
+  'Obras de suelo vistas': 'Suma del conteo de obras de suelo de la última visita.',
+  'Personas beneficiarias': PERSONAS,
+  'Superficie reconvertida': SUPERFICIE,
+  'Especies vistas': 'Especies del inventario de la última visita. Si no hay inventario, queda el texto de especies de la visita inicial.',
+  'Superficie bajo manejo': SUPERFICIE,
+  'Estudios aprobados': 'Solicitudes beneficiarias que marcaron estudio técnico forestal.',
+  'Con cadena de custodia': 'Solicitudes beneficiarias que marcaron cadena de custodia o su mantenimiento.',
+};
+
 export function Indicadores() {
   const [filas, setFilas] = useState<Indicador[]>([]);
+  const [programa, setPrograma] = useState('CC');
   const [error, setError] = useState('');
   useEffect(() => {
     apiTramite<Indicador[]>('/indicadores').then(setFilas).catch((causa) => setError(causa instanceof Error ? causa.message : 'No se pudieron consultar los indicadores'));
   }, []);
+  const actual = filas.find((fila) => fila.programa === programa);
+  const padron = actual?.padron || [];
   return <Guardia puestos={['uippe']}>
     <h1>Indicadores del ejercicio</h1>
-    <p className="subtitle">En esta pantalla se consultan los conteos de la resolución y las cifras que ya se pueden sumar del expediente de cada persona beneficiaria.</p>
+    <p className="subtitle">En esta pantalla cada programa abre sus conteos, las cifras del expediente y el padrón de personas beneficiarias.</p>
     {error ? <p className="aviso">{error}</p> : null}
+    <div className="technical-tabs" role="tablist" aria-label="Programas">
+      {ORDEN_INDICADORES.map((clave) => {
+        const fila = filas.find((item) => item.programa === clave);
+        return (
+          <button key={clave} type="button" role="tab" aria-selected={programa === clave} className={programa === clave ? 'technical-tab selected' : 'technical-tab'} onClick={() => setPrograma(clave)}>
+            <strong>{CORTO_INDICADOR[clave]}</strong>
+            <small>{fila ? `${fila.beneficiario} beneficiarios` : 'Sin conteo'}</small>
+          </button>
+        );
+      })}
+    </div>
     <section className="bloque">
+      <h2>{PROGRAMAS[programa] || programa}</h2>
       <table>
-        <thead><tr><th>Programa</th><th>Beneficiario</th><th>Lista de espera</th><th>Fuera del programa</th></tr></thead>
+        <thead><tr><th>Beneficiario</th><th>Lista de espera</th><th>Fuera del programa</th></tr></thead>
         <tbody>
-          {filas.map((fila) => <tr key={fila.programa}>
-            <td>{PROGRAMAS[fila.programa] || fila.programa}</td>
-            <td>{fila.beneficiario}</td>
-            <td>{fila.lista_espera}</td>
-            <td>{fila.fuera}</td>
-          </tr>)}
+          <tr>
+            <td>{actual?.beneficiario ?? 0}</td>
+            <td>{actual?.lista_espera ?? 0}</td>
+            <td>{actual?.fuera ?? 0}</td>
+          </tr>
         </tbody>
       </table>
     </section>
     <section className="bloque">
       <h2>Cifras que ya están en el expediente</h2>
       <table>
-        <thead><tr><th>Programa</th><th>Indicador</th><th>Valor</th></tr></thead>
+        <thead><tr><th>Indicador</th><th>Valor</th><th>Cálculo</th></tr></thead>
         <tbody>
-          {filas.flatMap((fila) => (fila.disponibles || []).map((dato) => <tr key={`${fila.programa}-${dato.nombre}`}>
-            <td>{PROGRAMAS[fila.programa] || fila.programa}</td>
+          {(actual?.disponibles || []).map((dato) => <tr key={dato.nombre}>
             <td>{dato.nombre}</td>
             <td>{dato.valor}</td>
-          </tr>))}
+            <td className="calculo">{dato.nombre === 'Plantas vistas' && programa === 'PS' ? 'Suma de plantas por especie en el inventario de la última visita.' : (CALCULO[dato.nombre] || 'El expediente no publica la fórmula de esta cifra.')}</td>
+          </tr>)}
         </tbody>
       </table>
-      <p className="nota" style={{ marginTop: 12 }}>La superficie es la factible del dictamen, o la comprobada en la visita, o la del polígono. El monto es la suma de las ministraciones avisadas. Las toneladas usan la ecuación alométrica del módulo de carbono con la última lectura de cada predio. El volumen, en metros cúbicos, es la superficie de cuenca alta por 10 por la lámina en milímetros: la lluvia baja según la pendiente y no pasa de la infiltración del suelo en una hora. Las plantas, las obras y las plantas por especie son el conteo de la última visita. Los empleos no tienen dato.</p>
+      <p className="nota" style={{ marginTop: 12 }}>Los empleos no tienen dato en el expediente.</p>
     </section>
     <section className="bloque">
       <h2>Padrón</h2>
-      {filas.every((fila) => (fila.padron || []).length === 0) ? <p className="nota">Todavía no hay personas beneficiarias.</p> : <table>
-        <thead><tr><th>Programa</th><th>Persona</th><th>Folio</th><th>Predio</th><th>Municipio</th><th>Superficie</th><th>Monto avisado</th></tr></thead>
+      {padron.length === 0 ? <p className="nota">Todavía no hay personas beneficiarias en este programa.</p> : <table>
+        <thead><tr><th>Persona</th><th>Folio</th><th>Predio</th><th>Municipio</th><th>Superficie</th><th>Monto avisado</th></tr></thead>
         <tbody>
-          {filas.flatMap((fila) => (fila.padron || []).map((persona) => <tr key={`${fila.programa}-${persona.folio}-${persona.nombre}`}>
-            <td>{PROGRAMAS[fila.programa] || fila.programa}</td>
+          {padron.map((persona) => <tr key={`${persona.folio}-${persona.nombre}`}>
             <td>{persona.nombre}</td>
             <td>{persona.folio || '—'}</td>
             <td>{persona.predio || '—'}</td>
             <td>{persona.municipio || '—'}</td>
             <td>{persona.hectareas}</td>
             <td>{persona.monto}</td>
-          </tr>))}
+          </tr>)}
         </tbody>
       </table>}
     </section>

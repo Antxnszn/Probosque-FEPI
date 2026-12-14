@@ -1,4 +1,4 @@
-import { TablaEspecies, filasDesdeTexto, filasEspecie, inventarioLimpio, type FilaEspecie } from './especiesVisita';
+import { TablaEspecies, esEntero, filasDesdeTexto, filasEspecie, inventarioLimpio, type FilaEspecie } from './especiesVisita';
 
 export type TonoParametro = 'cumple' | 'no_cumple' | 'registra' | 'no_aplica' | 'prioridad';
 export type FilaParametro = { parametro: string; medido: string; umbral: string; tono: TonoParametro; etiqueta: string };
@@ -514,7 +514,7 @@ function Lista({ etiqueta, valor, opciones, onChange }: { etiqueta: string; valo
 }
 
 function Numero({ etiqueta, valor, onChange, entero }: { etiqueta: string; valor: string; onChange: (valor: string) => void; entero?: boolean }) {
-  return <label className="campo">{etiqueta}<input type="number" min="0" step={entero ? '1' : 'any'} value={valor} onChange={(evento) => onChange(evento.target.value)} /></label>;
+  return <label className="campo">{etiqueta}<input type="number" min="0" step={entero ? '1' : 'any'} inputMode={entero ? 'numeric' : 'decimal'} value={valor} onChange={(evento) => { if (!entero || esEntero(evento.target.value)) onChange(evento.target.value); }} /></label>;
 }
 
 const SI_NO = [{ valor: 'no', nombre: 'No' }, { valor: 'si', nombre: 'Sí' }];

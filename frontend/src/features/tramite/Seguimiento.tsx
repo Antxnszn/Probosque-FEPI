@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { Cascaron } from './Cascaron';
-import { TablaEspecies, filasEspecie, inventarioLimpio, textoMedicion, type FilaEspecie, type MedicionGuardada } from './especiesVisita';
+import { TablaEspecies, esEntero, filasEspecie, inventarioLimpio, textoMedicion, type FilaEspecie, type MedicionGuardada } from './especiesVisita';
 import { PROGRAMAS, abrirArchivo, apiTramite, leerCuenta } from './cliente';
 
 export type Pieza = { clave: string; titulo: string; documento_id: number | null };
@@ -211,7 +211,7 @@ function Visitas({ fila, onGuardado, onError }: { fila: Expediente; onGuardado: 
       <div className="grupo" style={{ marginTop: 14 }}>
         <label className="campo">Fecha<input type="date" name="fecha" required /></label>
         <label className="campo">Minuta de la visita<input type="file" name="archivo" accept="application/pdf,.pdf" /></label>
-        {fila.programa === 'CC' ? <label className="campo">Sitios medidos<input type="number" min="0" step="1" value={sitios} onChange={(evento) => setSitios(evento.target.value)} /></label> : null}
+        {fila.programa === 'CC' ? <label className="campo">Sitios medidos<input type="number" min="0" step="1" inputMode="numeric" value={sitios} onChange={(evento) => { if (esEntero(evento.target.value)) setSitios(evento.target.value); }} /></label> : null}
         {fila.programa === 'PSA' ? <>
           <label className="campo">Lluvia del periodo (mm)<input type="number" min="0" step="any" value={lluvia} onChange={(evento) => setLluvia(evento.target.value)} /></label>
           <label className="campo">Infiltración del suelo (mm/h)<input type="number" min="0" step="any" value={infiltracion} onChange={(evento) => setInfiltracion(evento.target.value)} /></label>

@@ -151,6 +151,36 @@ def test_migracion_aditiva_y_reversible():
     engine.dispose()
 
 
+def test_acuse_de_sesion_aprobada(entorno):
+    from fastapi import HTTPException
+    from app.comite import AcuseEntrada, pdf_acuse
+    cliente, _, carpeta = entorno
+    asientos = [
+        {'id': 'presidencia', 'presencia': 'estuvo', 'voto': 'aprueba'},
+        {'id': 'secretaria', 'presencia': 'estuvo', 'voto': 'aprueba'},
+        {'id': 'conafor', 'presencia': 'estuvo', 'voto': 'no_aprueba'},
+        {'id': 'semarnat', 'presencia': 'estuvo', 'voto': 'abstencion'},
+        {'id': 'chapingo', 'presencia': 'estuvo', 'voto': 'aprueba'},
+        {'id': 'colegio', 'presencia': 'estuvo', 'voto': 'aprueba'},
+        {'id': 'ampf', 'presencia': 'estuvo', 'voto': 'aprueba'},
+        {'id': 'pmc', 'presencia': 'no_estuvo', 'voto': ''},
+        {'id': 'ejidos', 'presencia': 'no_estuvo', 'voto': ''},
+        {'id': 'contraloria', 'presencia': 'estuvo', 'voto': ''},
+    ]
+    cuerpo = {'programa': 'CC', 'sesion': '10', 'acuerdo': '10', 'fecha': '2026-12-14', 'asientos': asientos}
+    assert cliente.post('/interno/v1/comite/acuse', headers=headers('area_tecnica'), json=cuerpo).status_code == 403
+    with pytest.raises(HTTPException) as falta:
+        pdf_acuse(AcuseEntrada(programa='CC', sesion='10', acuerdo='10', fecha='2026-12-14', asientos=asientos[:4]))
+    assert falta.value.status_code == 422
+    respuesta = cliente.post('/interno/v1/comite/acuse', headers=headers(), json=cuerpo)
+    assert respuesta.status_code == 200
+    assert respuesta.content.startswith(b'%PDF-')
+    assert 'Presidencia: Estuvo. Aprueba.'.encode('latin-1') in respuesta.content
+    assert 'CONAFOR: Estuvo. No aprueba.'.encode('latin-1') in respuesta.content
+    assert 'SEMARNAT: Estuvo. Abstenci'.encode('latin-1') in respuesta.content
+    assert (carpeta / 'comite' / 'acuse-sesion-cc.pdf').is_file()
+
+
 def test_error_al_confirmar_limpia_evidencia_y_transaccion(entorno, monkeypatch):
     cliente, Session, carpeta = entorno
     def fallar_commit(_):

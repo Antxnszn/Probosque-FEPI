@@ -1,4 +1,22 @@
 export type FilaEspecie = { especie: string; arboles_ha?: string; diametro?: string; altura?: string; plantas?: string };
+
+export const ESPECIES_ARBOL = [
+  'Pino ocote',
+  'Pino triste',
+  'Pino blanco',
+  'Pino de altura',
+  'Oyamel',
+  'Encino',
+  'Cedro blanco',
+  'Mezquite',
+  'Huizache',
+  'Copal',
+  'Tepehuaje',
+].map((nombre) => ({ valor: nombre, nombre }));
+
+export function esEntero(valor: string) {
+  return valor === '' || /^\d+$/.test(valor);
+}
 export type MedicionGuardada = {
   sitios?: string;
   inventario?: FilaEspecie[];
@@ -85,7 +103,11 @@ export function TablaEspecies({ modo, filas, disabled, onChange }: { modo: 'carb
         <tbody>
           {filas.map((fila, indice) => (
             <tr key={indice}>
-              <td><input value={fila.especie} disabled={disabled} onChange={(evento) => poner(indice, 'especie', evento.target.value)} /></td>
+              <td>{modo === 'carbono' ? <select value={fila.especie} disabled={disabled} onChange={(evento) => poner(indice, 'especie', evento.target.value)}>
+                <option value="">Especie</option>
+                {ESPECIES_ARBOL.map((especie) => <option key={especie.valor} value={especie.valor}>{especie.nombre}</option>)}
+                {fila.especie && !ESPECIES_ARBOL.some((especie) => especie.valor === fila.especie) ? <option value={fila.especie}>{fila.especie}</option> : null}
+              </select> : <input value={fila.especie} disabled={disabled} onChange={(evento) => poner(indice, 'especie', evento.target.value)} />}</td>
               {modo === 'carbono' ? <>
                 <td><input type="number" min="0" step="any" value={fila.arboles_ha || ''} disabled={disabled} onChange={(evento) => poner(indice, 'arboles_ha', evento.target.value)} /></td>
                 <td><input type="number" min="0" step="any" value={fila.diametro || ''} disabled={disabled} onChange={(evento) => poner(indice, 'diametro', evento.target.value)} /></td>

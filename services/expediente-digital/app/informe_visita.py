@@ -6,6 +6,22 @@ from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
 
+from app.metricas_visita import PERFILES
+
+ARBOLES = (
+    "Pino ocote",
+    "Pino triste",
+    "Pino blanco",
+    "Pino de altura",
+    "Oyamel",
+    "Encino",
+    "Cedro blanco",
+    "Mezquite",
+    "Huizache",
+    "Copal",
+    "Tepehuaje",
+)
+
 CAMPOS = {
     'CC': {'zona_forestal', 'densidad', 'edad', 'cobertura_bosque', 'cobertura_natural', 'cobertura_comercial', 'incendio', 'compensacion_carbono', 'tramos', 'sitios', 'inventario'},
     'PSA': {'zona_forestal', 'cobertura_forestal', 'cuenca_alta', 'cuenca_media', 'cuerpo_agua', 'tipo_cuerpo_agua', 'clase_agua', 'tala', 'plagas', 'incendio', 'cambio_suelo', 'tramos', 'lluvia', 'infiltracion', 'pendiente'},
@@ -156,6 +172,17 @@ def validar(fila, cuerpo):
     return resultado
 
 
+def _arbol(especie: str) -> str:
+    clave = especie.casefold()
+    for nombre in ARBOLES:
+        if nombre.casefold() == clave:
+            return nombre
+    for perfil in PERFILES.values():
+        if perfil["nombre"].casefold() == clave:
+            return perfil["nombre"]
+    raise HTTPException(422, "La especie se elige de la lista de árboles")
+
+
 def _pieza_inventario(programa, fila):
     if not isinstance(fila, dict):
         raise HTTPException(422, 'La medición por especie es inválida')
@@ -165,6 +192,7 @@ def _pieza_inventario(programa, fila):
     if len(especie) > 120:
         raise HTTPException(422, 'El nombre de la especie es demasiado largo')
     if programa == 'CC':
+        especie = _arbol(especie)
         return {
             'especie': especie,
             'arboles_ha': _numero(fila.get('arboles_ha') or 0),

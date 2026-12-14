@@ -201,6 +201,12 @@ async def resolver_comite(solicitud_id: int, resultado: str = Form(...), numero_
     return await pedir("POST", f"/interno/v1/comite/solicitudes/{solicitud_id}/resolucion", cuenta, archivos=archivos)
 
 
+@router.post("/comite/acuse")
+async def acuse_comite(cuerpo: dict, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"comite"})
+    return await pedir("POST", "/interno/v1/comite/acuse", cuenta, cuerpo)
+
+
 @router.get("/comite/convocatorias/{convocatoria_id}/lista")
 async def lista_comite(convocatoria_id: int, cuenta: Cuenta = Depends(cuenta_actual)):
     exigir(cuenta, {"comite"})
@@ -263,7 +269,7 @@ async def publicar_lista(convocatoria_id: int, cuenta: Cuenta = Depends(cuenta_a
 
 @router.get("/finanzas/presupuesto")
 async def consultar_presupuesto(programa: str = "CC", cuenta: Cuenta = Depends(cuenta_actual)):
-    exigir(cuenta, {"administracion_finanzas"})
+    exigir(cuenta, {"administracion_finanzas", "comite", "area_tecnica"})
     return await pedir("GET", f"/interno/v1/finanzas/presupuesto?programa={programa}", cuenta)
 
 
