@@ -68,6 +68,7 @@ function menuDe(cuenta: CuentaTramite | null, ruta: string) {
   if (cuenta.puesto === 'seguimiento') return [
     { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
     { id: 'expedientes', nombre: 'Expedientes', to: '/tramite/seguimiento' },
+    { id: 'archivo', nombre: 'Archivo', to: '/tramite/seguimiento/archivo' },
   ];
   if (cuenta.puesto === 'gestion_documental') return [
     { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
@@ -131,7 +132,10 @@ function activoDe(ruta: string, cuenta: CuentaTramite | null) {
     if (ruta.startsWith('/tramite/fiduciaria/reintegros')) return 'reintegros';
     return ruta.startsWith('/tramite/fiduciaria') ? 'pedidos' : 'inicio';
   }
-  if (cuenta?.puesto === 'seguimiento') return ruta.startsWith('/tramite/seguimiento') ? 'expedientes' : 'inicio';
+  if (cuenta?.puesto === 'seguimiento') {
+    if (ruta.startsWith('/tramite/seguimiento/archivo')) return 'archivo';
+    return ruta.startsWith('/tramite/seguimiento') ? 'expedientes' : 'inicio';
+  }
   if (cuenta?.puesto === 'gestion_documental') return ruta.startsWith('/tramite/archivo') ? 'expedientes' : 'inicio';
   if (cuenta?.puesto === 'uippe') {
     if (ruta.startsWith('/tramite/indicadores')) return 'indicadores';

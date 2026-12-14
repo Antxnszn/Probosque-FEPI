@@ -1,4 +1,5 @@
 """Validación del registro de campo, independiente de la dictaminación."""
+import json
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
@@ -6,10 +7,10 @@ from zoneinfo import ZoneInfo
 from fastapi import HTTPException
 
 CAMPOS = {
-    'CC': {'zona_forestal', 'densidad', 'edad', 'cobertura_bosque', 'cobertura_natural', 'cobertura_comercial', 'incendio', 'compensacion_carbono', 'tramos'},
-    'PSA': {'zona_forestal', 'cobertura_forestal', 'cuenca_alta', 'cuenca_media', 'cuerpo_agua', 'tipo_cuerpo_agua', 'clase_agua', 'tala', 'plagas', 'incendio', 'cambio_suelo', 'tramos'},
-    'RHF': {'cobertura_copa', 'cambio_suelo', 'tipo_vegetacion', 'zona_climatica', 'sobrevivencia', 'poligonos', 'tramos'},
-    'PS': {'numero_poligonos', 'especies', 'sobrevivencia', 'area_natural', 'preparacion_terreno', 'pinus_patula', 'comercializacion', 'siniestro', 'tramos'},
+    'CC': {'zona_forestal', 'densidad', 'edad', 'cobertura_bosque', 'cobertura_natural', 'cobertura_comercial', 'incendio', 'compensacion_carbono', 'tramos', 'sitios', 'inventario'},
+    'PSA': {'zona_forestal', 'cobertura_forestal', 'cuenca_alta', 'cuenca_media', 'cuerpo_agua', 'tipo_cuerpo_agua', 'clase_agua', 'tala', 'plagas', 'incendio', 'cambio_suelo', 'tramos', 'lluvia', 'infiltracion', 'pendiente'},
+    'RHF': {'cobertura_copa', 'cambio_suelo', 'tipo_vegetacion', 'zona_climatica', 'sobrevivencia', 'poligonos', 'tramos', 'plantas_vistas', 'obras_suelo'},
+    'PS': {'numero_poligonos', 'especies', 'sobrevivencia', 'area_natural', 'preparacion_terreno', 'pinus_patula', 'comercializacion', 'siniestro', 'tramos', 'inventario'},
     'MFS': {'masa_arbolada', 'sobreposicion', 'compatibilidad_area'},
 }
 TITULOS = {
@@ -45,6 +46,13 @@ TITULOS = {
     'masa_arbolada': 'Masa arbolada aprovechable',
     'sobreposicion': 'Sobreposición',
     'compatibilidad_area': 'Compatibilidad con el área natural',
+    'sitios': 'Sitios medidos',
+    'inventario': 'Especies medidas',
+    'lluvia': 'Lluvia del periodo (mm)',
+    'infiltracion': 'Infiltración del suelo (mm/h)',
+    'pendiente': 'Pendiente (%)',
+    'plantas_vistas': 'Plantas vistas',
+    'obras_suelo': 'Obras de suelo vistas',
 }
 PORCENTAJES = {'densidad', 'cobertura_forestal', 'cobertura_natural', 'cobertura_comercial', 'cobertura_copa', 'sobrevivencia', 'cuenca_alta', 'cuenca_media'}
 OPCIONES = {'compensacion_carbono', 'cuerpo_agua', 'tala', 'plagas', 'incendio', 'cambio_suelo', 'area_natural', 'preparacion_terreno', 'pinus_patula', 'comercializacion', 'siniestro', 'masa_arbolada', 'sobreposicion', 'compatibilidad_area'}
@@ -126,6 +134,18 @@ def validar(fila, cuerpo):
             if not isinstance(valor, list) or len(valor) > 500:
                 raise HTTPException(422, 'Lista de polígonos inválida')
             valor = [_numero(x) for x in valor]
+        elif clave == 'inventario':
+            valor = _inventario(fila.programa, valor)
+        elif clave == 'sitios':
+            valor = _numero(valor, 500, entero=True)
+        elif clave == 'lluvia':
+            valor = _numero(valor, 5000)
+        elif clave == 'infiltracion':
+            valor = _numero(valor, 1000)
+        elif clave == 'pendiente':
+            valor = _numero(valor, 100)
+        elif clave in {'plantas_vistas', 'obras_suelo'}:
+            valor = _numero(valor, 100000000, entero=True)
         elif not isinstance(valor, str) or len(valor) > 4000:
             raise HTTPException(422, 'Texto inválido')
         resultado[clave] = valor
@@ -134,3 +154,54 @@ def validar(fila, cuerpo):
         if not any(str((fila.datos_tecnicos or {}).get(k, '')).strip() not in ('', '0', '0.0') for k in claves):
             raise HTTPException(422, 'La sobrevivencia corresponde a preservación o mantenimiento')
     return resultado
+
+
+def _pieza_inventario(programa, fila):
+    if not isinstance(fila, dict):
+        raise HTTPException(422, 'La medición por especie es inválida')
+    especie = ' '.join(str(fila.get('especie') or '').split())
+    if not especie:
+        return None
+    if len(especie) > 120:
+        raise HTTPException(422, 'El nombre de la especie es demasiado largo')
+    if programa == 'CC':
+        return {
+            'especie': especie,
+            'arboles_ha': _numero(fila.get('arboles_ha') or 0),
+            'diametro': _numero(fila.get('diametro') or 0, 500),
+            'altura': _numero(fila.get('altura') or 0, 200),
+        }
+    if programa == 'PS':
+        return {'especie': especie, 'plantas': _numero(fila.get('plantas') or 0, 100000000, entero=True)}
+    raise HTTPException(422, 'La medición por especie no corresponde a este programa')
+
+
+def _inventario(programa, valor):
+    if not isinstance(valor, list) or len(valor) > 30:
+        raise HTTPException(422, 'La medición por especie es inválida')
+    limpio = []
+    for fila in valor:
+        pieza = _pieza_inventario(programa, fila)
+        if pieza is not None:
+            limpio.append(pieza)
+    return limpio
+
+
+def medicion_visita(fila, texto):
+    bruto = str(texto or '').strip()
+    if not bruto:
+        return None
+    try:
+        datos = json.loads(bruto)
+    except json.JSONDecodeError:
+        raise HTTPException(422, 'La medición de la visita no es válida')
+    if not isinstance(datos, dict):
+        raise HTTPException(422, 'La medición de la visita no es válida')
+
+    class Cuerpo:
+        fecha_visita = None
+
+    cuerpo = Cuerpo()
+    cuerpo.datos = datos
+    limpio = validar(fila, cuerpo)
+    return limpio or None

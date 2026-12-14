@@ -370,9 +370,11 @@ async def detalle_periodo(solicitud_id: int, cuenta: Cuenta = Depends(cuenta_act
 
 @router.post("/delegacion/seguimiento/{solicitud_id}/visitas", status_code=201)
 async def guardar_visita(solicitud_id: int, fecha: str = Form(...), archivo: UploadFile | None = File(None),
-                         cuenta: Cuenta = Depends(cuenta_actual)):
+                         medicion: str = Form(""), cuenta: Cuenta = Depends(cuenta_actual)):
     exigir(cuenta, {"delegacion"})
     archivos = [("fecha", (None, fecha))]
+    if medicion:
+        archivos.append(("medicion", (None, medicion)))
     if archivo is not None and archivo.filename:
         campo, carga = await empaquetar(archivo, "archivo")
         archivos.append((campo, carga))
@@ -510,10 +512,34 @@ async def registrar_cierre(solicitud_id: int, tipo: str = Form(...), cuenta: Cue
     return await pedir("POST", f"/interno/v1/seguimiento/solicitudes/{solicitud_id}/cierre", cuenta, archivos=[("tipo", (None, tipo))])
 
 
+@router.get("/seguimiento/archivo")
+async def bandeja_pase(cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"seguimiento"})
+    return await pedir("GET", "/interno/v1/seguimiento/archivo", cuenta)
+
+
+@router.get("/seguimiento/archivo/{solicitud_id}")
+async def detalle_pase(solicitud_id: int, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"seguimiento"})
+    return await pedir("GET", f"/interno/v1/seguimiento/archivo/{solicitud_id}", cuenta)
+
+
+@router.post("/seguimiento/archivo/{solicitud_id}")
+async def pasar_archivo(solicitud_id: int, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"seguimiento"})
+    return await pedir("POST", f"/interno/v1/seguimiento/archivo/{solicitud_id}", cuenta)
+
+
 @router.get("/archivo/solicitudes")
 async def bandeja_archivo(cuenta: Cuenta = Depends(cuenta_actual)):
     exigir(cuenta, {"gestion_documental", "uippe"})
     return await pedir("GET", "/interno/v1/archivo/solicitudes", cuenta)
+
+
+@router.get("/archivo/solicitudes/{solicitud_id}")
+async def detalle_archivo(solicitud_id: int, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"gestion_documental", "uippe"})
+    return await pedir("GET", f"/interno/v1/archivo/solicitudes/{solicitud_id}", cuenta)
 
 
 @router.get("/indicadores")

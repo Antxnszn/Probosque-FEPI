@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { PROGRAMAS, abrirArchivo, apiTramite, leerCuenta } from './cliente';
 import { DetalleCorreccion } from './Pantallas';
 import { Marco } from './Convocatorias';
+import { textoDesdePlano } from './especiesVisita';
 import { HectareasSolicitud, MedicionCampos, TablaParametros, datosInforme, evaluarManejo, evaluarParametros, medicionInicial } from './parametrosVisita';
 import { MapaPoligono } from './MapaPoligono';
 import { accion, secundario } from './Cascaron';
@@ -2125,7 +2126,10 @@ function ValidacionDeSuperficie({ solicitud, fechaCierre, onCambio }: { solicitu
         <FilaLectura etiqueta="Comprobada" valor={validacion?.comprobada != null ? `${validacion.comprobada} ha` : 'No disponible'} />
         <FilaLectura etiqueta="Observaciones" valor={validacion?.observaciones || 'Sin observaciones'} />
       </dl>}
-      {editable ? null : <TablaParametros programa={solicitud.programa} filas={evaluarParametros({ programa: solicitud.programa, tipo: solicitud.tipo, datosTecnicos: solicitud.datos_tecnicos || {}, medicion, certificado: Boolean(solicitud.tiene_certificado) })} />}
+      {editable ? null : <>
+        {textoDesdePlano(solicitud.programa, medicion) ? <p className="nota">{textoDesdePlano(solicitud.programa, medicion)}</p> : null}
+        <TablaParametros programa={solicitud.programa} filas={evaluarParametros({ programa: solicitud.programa, tipo: solicitud.tipo, datosTecnicos: solicitud.datos_tecnicos || {}, medicion, certificado: Boolean(solicitud.tiene_certificado) })} />
+      </>}
       </>}
       {editable && solicitud.programa !== 'MFS' && !solicitud.dictamen_juridico ? (
         <div className="correccion-visita">

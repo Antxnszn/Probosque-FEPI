@@ -227,6 +227,7 @@ class VisitaSeguimiento(Base):
     cierre: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     resultado: Mapped[str] = mapped_column(String(24), default="", nullable=False)
     superficie_acreditada: Mapped[float | None] = mapped_column(Float)
+    medicion: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     usuario_id: Mapped[int] = mapped_column(Integer, nullable=False)
     creado_en: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
     solicitud: Mapped[Solicitud] = relationship(back_populates="visitas")

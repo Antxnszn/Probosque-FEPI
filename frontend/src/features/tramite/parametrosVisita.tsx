@@ -1,3 +1,5 @@
+import { TablaEspecies, filasDesdeTexto, filasEspecie, inventarioLimpio, type FilaEspecie } from './especiesVisita';
+
 export type TonoParametro = 'cumple' | 'no_cumple' | 'registra' | 'no_aplica' | 'prioridad';
 export type FilaParametro = { parametro: string; medido: string; umbral: string; tono: TonoParametro; etiqueta: string };
 export type ContextoParametros = {
@@ -161,19 +163,32 @@ export function medicionInicial(datos: Record<string, string | string[] | Tramo[
       valor.forEach((parte, indice) => { plano[`poligono_${indice + 1}`] = String(parte); });
       return;
     }
+    if (clave === 'inventario' && Array.isArray(valor)) {
+      plano.inventario = JSON.stringify(valor);
+      return;
+    }
     if (!Array.isArray(valor)) plano[clave] = String(valor);
   });
   return plano;
 }
 
-export function datosInforme(programa: string, medicion: Record<string, string>, tecnicos: Record<string, string>): Record<string, string | string[] | Tramo[]> {
+function inventarioDe(texto: string, modo: 'carbono' | 'plantas'): FilaEspecie[] {
+  if (!texto.trim()) return [];
+  try {
+    return inventarioLimpio(filasEspecie(JSON.parse(texto), modo), modo);
+  } catch {
+    return [];
+  }
+}
+
+export function datosInforme(programa: string, medicion: Record<string, string>, tecnicos: Record<string, string>): Record<string, string | string[] | Tramo[] | FilaEspecie[]> {
   const claves: Record<string, string[]> = {
-    CC: ['incendio', 'compensacion_carbono'],
-    PSA: ['cuenca_alta', 'cuenca_media', 'tala', 'plagas', 'incendio', 'cambio_suelo', 'clase_agua'],
-    RHF: ['cobertura_copa', 'cambio_suelo', 'tipo_vegetacion'],
+    CC: ['incendio', 'compensacion_carbono', 'sitios'],
+    PSA: ['cuenca_alta', 'cuenca_media', 'tala', 'plagas', 'incendio', 'cambio_suelo', 'clase_agua', 'lluvia', 'infiltracion', 'pendiente'],
+    RHF: ['cobertura_copa', 'cambio_suelo', 'tipo_vegetacion', 'plantas_vistas', 'obras_suelo'],
     PS: ['numero_poligonos', 'preparacion_terreno', 'area_natural', 'pinus_patula', 'comercializacion', 'siniestro', 'especies'],
   };
-  const salida: Record<string, string | string[] | Tramo[]> = {};
+  const salida: Record<string, string | string[] | Tramo[] | FilaEspecie[]> = {};
   (claves[programa] || []).forEach((clave) => {
     const valor = (medicion[clave] || '').trim();
     if (valor) salida[clave] = valor;
@@ -191,6 +206,8 @@ export function datosInforme(programa: string, medicion: Record<string, string>,
       });
     });
     if (tramos.length) salida.tramos = tramos;
+    const inventario = inventarioDe(medicion.inventario || '', 'carbono');
+    if (inventario.length) salida.inventario = inventario;
   }
   if (programa === 'PSA') {
     const tramos: Tramo[] = formacionesDe(medicion).map((formacion) => {
@@ -220,6 +237,8 @@ export function datosInforme(programa: string, medicion: Record<string, string>,
       return tramo;
     });
     if (tramos.length) salida.tramos = tramos;
+    const inventario = inventarioDe(medicion.inventario || '', 'plantas');
+    if (inventario.length) salida.inventario = inventario;
   }
   if (programa === 'RHF' && !alguno(tecnicos, ['preservacion_2023', 'preservacion_2024', 'preservacion_2025'])) delete salida.sobrevivencia;
   if (programa === 'PS' && !alguno(tecnicos, ['mantenimiento_2023', 'mantenimiento_2024', 'mantenimiento_2025'])) delete salida.sobrevivencia;
@@ -541,6 +560,9 @@ export function MedicionCampos({ programa, medicion, datosTecnicos, onChange }: 
         })}
         <Lista etiqueta="Incendio esta temporada o la anterior" valor={medicion.incendio || ''} opciones={SI_NO} onChange={(valor) => poner('incendio', valor)} />
         <Lista etiqueta="Otro pago por captura de carbono" valor={medicion.compensacion_carbono || ''} opciones={SI_NO} onChange={(valor) => poner('compensacion_carbono', valor)} />
+        <Numero etiqueta="Sitios medidos" valor={medicion.sitios || ''} entero onChange={(valor) => poner('sitios', valor)} />
+        <TablaEspecies modo="carbono" filas={filasDesdeTexto(medicion.inventario, 'carbono')} onChange={(filas) => poner('inventario', JSON.stringify(filas))} />
+        <p className="nota" style={{ gridColumn: '1 / -1' }}>Cada fila es una especie del predio. Esas filas, los sitios y la superficie alimentan las toneladas. La tonelada no se escribe aquí.</p>
       </> : null}
       {programa === 'PSA' ? <>
         <section className="tramo">
@@ -573,6 +595,10 @@ export function MedicionCampos({ programa, medicion, datosTecnicos, onChange }: 
         <Lista etiqueta="Incendio esta temporada o la anterior" valor={medicion.incendio || ''} opciones={SI_NO} onChange={(valor) => poner('incendio', valor)} />
         <Lista etiqueta="Cambio de uso de suelo forestal" valor={medicion.cambio_suelo || ''} opciones={SI_NO} onChange={(valor) => poner('cambio_suelo', valor)} />
         <Lista etiqueta="Corriente o cuerpo de agua" valor={medicion.clase_agua || ''} opciones={[{ valor: 'permanente', nombre: 'Río o arroyo permanente' }, { valor: 'intermitente', nombre: 'Presa, lago, laguna, bordo o corriente intermitente' }, { valor: 'ninguno', nombre: 'Ninguno' }]} onChange={(valor) => poner('clase_agua', valor)} />
+        <Numero etiqueta="Lluvia del periodo (mm)" valor={medicion.lluvia || ''} onChange={(valor) => poner('lluvia', valor)} />
+        <Numero etiqueta="Infiltración del suelo (mm/h)" valor={medicion.infiltracion || ''} onChange={(valor) => poner('infiltracion', valor)} />
+        <Numero etiqueta="Pendiente (%)" valor={medicion.pendiente || ''} onChange={(valor) => poner('pendiente', valor)} />
+        <p className="nota" style={{ gridColumn: '1 / -1' }}>La lluvia, la infiltración y la pendiente, con la cuenca y el polígono, alimentan el volumen infiltrado. El metro cúbico no se escribe aquí.</p>
       </> : null}
       {programa === 'RHF' ? <>
         <Numero etiqueta="Cobertura arbórea (%)" valor={medicion.cobertura_copa || ''} onChange={(valor) => poner('cobertura_copa', valor)} />
@@ -587,6 +613,9 @@ export function MedicionCampos({ programa, medicion, datosTecnicos, onChange }: 
             <Numero etiqueta="Sobrevivencia (%)" valor={sobrevivenciaAnio(medicion, 'rhf', anio)} onChange={(valor) => poner(`rhf_${anio}_sobrevivencia`, valor)} />
           </section>
         ))}
+        <Numero etiqueta="Plantas vistas" valor={medicion.plantas_vistas || ''} entero onChange={(valor) => poner('plantas_vistas', valor)} />
+        <Numero etiqueta="Obras de suelo vistas" valor={medicion.obras_suelo || ''} entero onChange={(valor) => poner('obras_suelo', valor)} />
+        <p className="nota" style={{ gridColumn: '1 / -1' }}>El número de plantas y de obras vistas queda en esta medición. No es un umbral de la convocatoria.</p>
       </> : null}
       {programa === 'PS' ? <>
         {conceptoI ? <>
@@ -606,6 +635,8 @@ export function MedicionCampos({ programa, medicion, datosTecnicos, onChange }: 
           <Lista etiqueta="Siniestro con baja de densidad" valor={medicion.siniestro || ''} opciones={SI_NO} onChange={(valor) => poner('siniestro', valor)} />
           <label className="campo">Especie de la plantación navideña<input value={medicion.especies || ''} onChange={(evento) => poner('especies', evento.target.value)} /></label>
         </> : null}
+        <TablaEspecies modo="plantas" filas={filasDesdeTexto(medicion.inventario, 'plantas')} onChange={(filas) => poner('inventario', JSON.stringify(filas))} />
+        <p className="nota" style={{ gridColumn: '1 / -1' }}>Cada fila es una especie y sus plantas vistas. Los empleos no se anotan aquí.</p>
       </> : null}
     </div>
   );

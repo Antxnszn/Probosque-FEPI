@@ -3,17 +3,18 @@ import { Link, useParams } from 'react-router-dom';
 import { Marco } from './Convocatorias';
 import { PROGRAMAS, abrirArchivo, descargarArchivo, apiTramite, leerCuenta } from './cliente';
 import type { Solicitud } from './Solicitudes';
+import { TablaEspecies, filasEspecie, type FilaEspecie } from './especiesVisita';
 
 type Documento = { id: number; nombre: string; titulo: string; clase: string };
 type Tramo = { concepto?: string; zona?: string; densidad?: string; edad?: string; cobertura?: string; sobrevivencia?: string };
-type DatosInforme = Record<string, string | string[] | Tramo[]>;
+type DatosInforme = Record<string, string | string[] | Tramo[] | FilaEspecie[]>;
 type Informe = { version: number; estado: string; fecha_visita: string | null; tecnico: string; observaciones: string; datos: DatosInforme; documentos: number[]; capturista_id: number; registrado_en: string; historial: Informe[] };
 type Respuesta = { informe: Informe | null; superficie: { declarada: string | null; geografica: string | null; comprobada: string | null; diferencia: string | null; porcentaje: string | null; observaciones: string; responsable_id: number | null }; documentos: Documento[] };
 type Campo = { clave: string; titulo: string; tipo?: 'numero' | 'opcion' | 'poligonos' | 'agua'; condicion?: string };
 export const CAMPOS: Record<string, Campo[]> = {
-  CC: [{ clave: 'zona_forestal', titulo: 'Zona forestal' }, { clave: 'densidad', titulo: 'Densidad de arbolado (%)', tipo: 'numero' }, { clave: 'edad', titulo: 'Edad de establecimiento (años)', tipo: 'numero' }, { clave: 'cobertura_bosque', titulo: 'Cobertura de bosque natural' }, { clave: 'compensacion_carbono', titulo: 'Otro mecanismo de compensación de carbono', tipo: 'opcion' }],
-  PSA: [{ clave: 'cuenca_alta', titulo: 'Superficie en cuenca alta (%)', tipo: 'numero' }, { clave: 'cuenca_media', titulo: 'Superficie en cuenca media o baja (%)', tipo: 'numero' }, { clave: 'tala', titulo: 'Tala clandestina', tipo: 'opcion' }, { clave: 'plagas', titulo: 'Plagas o enfermedades', tipo: 'opcion' }, { clave: 'incendio', titulo: 'Incendio esta temporada o la anterior', tipo: 'opcion' }, { clave: 'cambio_suelo', titulo: 'Cambio de uso de suelo forestal', tipo: 'opcion' }, { clave: 'clase_agua', titulo: 'Corriente o cuerpo de agua', tipo: 'agua' }],
-  RHF: [{ clave: 'cobertura_copa', titulo: 'Cobertura de copa (%)', tipo: 'numero' }, { clave: 'sobrevivencia', titulo: 'Sobrevivencia (%)', tipo: 'numero', condicion: 'preservacion_' }, { clave: 'poligonos', titulo: 'Superficie individual de los polígonos (ha), separada por comas', tipo: 'poligonos' }],
+  CC: [{ clave: 'zona_forestal', titulo: 'Zona forestal' }, { clave: 'densidad', titulo: 'Densidad de arbolado (%)', tipo: 'numero' }, { clave: 'edad', titulo: 'Edad de establecimiento (años)', tipo: 'numero' }, { clave: 'cobertura_bosque', titulo: 'Cobertura de bosque natural' }, { clave: 'compensacion_carbono', titulo: 'Otro mecanismo de compensación de carbono', tipo: 'opcion' }, { clave: 'sitios', titulo: 'Sitios medidos', tipo: 'numero' }],
+  PSA: [{ clave: 'cuenca_alta', titulo: 'Superficie en cuenca alta (%)', tipo: 'numero' }, { clave: 'cuenca_media', titulo: 'Superficie en cuenca media o baja (%)', tipo: 'numero' }, { clave: 'tala', titulo: 'Tala clandestina', tipo: 'opcion' }, { clave: 'plagas', titulo: 'Plagas o enfermedades', tipo: 'opcion' }, { clave: 'incendio', titulo: 'Incendio esta temporada o la anterior', tipo: 'opcion' }, { clave: 'cambio_suelo', titulo: 'Cambio de uso de suelo forestal', tipo: 'opcion' }, { clave: 'clase_agua', titulo: 'Corriente o cuerpo de agua', tipo: 'agua' }, { clave: 'lluvia', titulo: 'Lluvia del periodo (mm)', tipo: 'numero' }, { clave: 'infiltracion', titulo: 'Infiltración del suelo (mm/h)', tipo: 'numero' }, { clave: 'pendiente', titulo: 'Pendiente (%)', tipo: 'numero' }],
+  RHF: [{ clave: 'cobertura_copa', titulo: 'Cobertura de copa (%)', tipo: 'numero' }, { clave: 'sobrevivencia', titulo: 'Sobrevivencia (%)', tipo: 'numero', condicion: 'preservacion_' }, { clave: 'poligonos', titulo: 'Superficie individual de los polígonos (ha), separada por comas', tipo: 'poligonos' }, { clave: 'plantas_vistas', titulo: 'Plantas vistas', tipo: 'numero' }, { clave: 'obras_suelo', titulo: 'Obras de suelo vistas', tipo: 'numero' }],
   PS: [{ clave: 'numero_poligonos', titulo: 'Número de polígonos', tipo: 'numero' }, { clave: 'especies', titulo: 'Especies forestales' }, { clave: 'sobrevivencia', titulo: 'Sobrevivencia (%)', tipo: 'numero', condicion: 'mantenimiento_' }, { clave: 'area_natural', titulo: 'Área natural protegida', tipo: 'opcion' }],
   MFS: [{ clave: 'masa_arbolada', titulo: 'Masa arbolada aprovechable', tipo: 'opcion' }, { clave: 'sobreposicion', titulo: 'Sobreposición', tipo: 'opcion' }, { clave: 'compatibilidad_area', titulo: 'Compatibilidad con el área natural', tipo: 'opcion' }],
 };
@@ -90,6 +91,16 @@ export function InformeVisita() {
           <strong>{nombreConcepto(tramo.concepto)}{tramo.zona ? ` · ${tramo.zona}` : ''}</strong>
           {(['densidad', 'edad', 'cobertura', 'sobrevivencia'] as const).filter(clave => clave in tramo || (fila.programa === 'PSA' && clave === 'cobertura')).map(clave => <label className="campo" key={clave}>{TITULOS_TRAMO[clave]}<input type="number" min="0" step="any" value={tramo[clave] ?? ''} disabled={!editable} onChange={e => setDatos(actual => ({ ...actual, tramos: (actual.tramos as Tramo[]).map((item, i) => i === indice ? { ...item, [clave]: e.target.value } : item) }))} /></label>)}
         </div>)}</section> : null}
+        {fila.programa === 'CC' ? <>
+          <TablaEspecies modo="carbono" disabled={!editable} filas={filasEspecie(datos.inventario, 'carbono')} onChange={(filas) => setDatos({ ...datos, inventario: filas })} />
+          <p className="nota">Cada fila es una especie del predio. Esas filas, los sitios y la superficie alimentan las toneladas. La tonelada no se escribe aquí.</p>
+        </> : null}
+        {fila.programa === 'PSA' ? <p className="nota">La lluvia, la infiltración y la pendiente, con la cuenca y el polígono, alimentan el volumen infiltrado. El metro cúbico no se escribe aquí.</p> : null}
+        {fila.programa === 'RHF' ? <p className="nota">El número de plantas y de obras vistas queda en esta medición. No es un umbral de la convocatoria.</p> : null}
+        {fila.programa === 'PS' ? <>
+          <TablaEspecies modo="plantas" disabled={!editable} filas={filasEspecie(datos.inventario, 'plantas')} onChange={(filas) => setDatos({ ...datos, inventario: filas })} />
+          <p className="nota">Cada fila es una especie y sus plantas vistas. Los empleos no se anotan aquí.</p>
+        </> : null}
         {fila.programa === 'RHF' && datos.poligonos ? <p>Número de polígonos: {valorCampo(datos.poligonos).split(',').filter(x => x.trim()).length}</p> : null}
         {respuesta.informe ? <p>Capturista: {respuesta.informe.capturista_id} · Registro: {new Date(respuesta.informe.registrado_en).toLocaleString('es-MX', { timeZone: 'America/Mexico_City' })}</p> : null}
         {respuesta.informe?.historial?.length ? <details><summary>Historial de modificaciones</summary>{respuesta.informe.historial.map(h => <div key={h.version}><p>Versión {h.version} · {h.estado} · {h.registrado_en} · Capturista {h.capturista_id}</p><p>Fecha efectiva: {h.fecha_visita || 'No disponible'} · Técnico: {h.tecnico || 'No disponible'} · Observaciones: {h.observaciones || 'Sin observaciones'}</p><ul>{Object.entries(h.datos || {}).map(([clave, valor]) => <li key={clave}>{(CAMPOS[fila.programa] || []).find(c => c.clave === clave)?.titulo || clave}: {formatearValor(valor)}</li>)}</ul><p>Documentos asociados: {h.documentos?.join(', ') || 'Ninguno'}</p></div>)}</details> : null}

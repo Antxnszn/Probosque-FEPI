@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { Cascaron } from './Cascaron';
+import { TablaEspecies, filasEspecie, inventarioLimpio, textoMedicion, type FilaEspecie, type MedicionGuardada } from './especiesVisita';
 import { PROGRAMAS, abrirArchivo, apiTramite, leerCuenta } from './cliente';
 
 export type Pieza = { clave: string; titulo: string; documento_id: number | null };
-export type Visita = { id: number; fecha: string; documento_id: number; cierre: boolean; resultado?: string; superficie_acreditada?: number | null };
+export type Visita = { id: number; fecha: string; documento_id: number; cierre: boolean; resultado?: string; superficie_acreditada?: number | null; medicion?: MedicionGuardada };
 export type Reintegro = {
   titulo: string;
   superficie_acreditada: number | null;
@@ -143,7 +144,15 @@ export function ExpedientePeriodo() {
 }
 
 function Visitas({ fila, onGuardado, onError }: { fila: Expediente; onGuardado: (fila: Expediente) => void; onError: (texto: string) => void }) {
+  const modo = fila.programa === 'PS' ? 'plantas' : 'carbono';
   const [ocupado, setOcupado] = useState(false);
+  const [filasEspecieEstado, setFilasEspecieEstado] = useState<FilaEspecie[]>(() => filasEspecie([], modo));
+  const [sitios, setSitios] = useState('');
+  const [lluvia, setLluvia] = useState('');
+  const [infiltracion, setInfiltracion] = useState('');
+  const [pendiente, setPendiente] = useState('');
+  const [plantas, setPlantas] = useState('');
+  const [obras, setObras] = useState('');
   const visitas = fila.periodo?.visitas || [];
   async function guardar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
@@ -154,11 +163,35 @@ function Visitas({ fila, onGuardado, onError }: { fila: Expediente; onGuardado: 
       onError('Elige el PDF de la minuta');
       return;
     }
+    const medicion: MedicionGuardada = {};
+    if (fila.programa === 'CC') {
+      if (sitios.trim()) medicion.sitios = sitios.trim();
+      const inventario = inventarioLimpio(filasEspecieEstado, 'carbono');
+      if (inventario.length) medicion.inventario = inventario;
+    } else if (fila.programa === 'PSA') {
+      if (lluvia.trim()) medicion.lluvia = lluvia.trim();
+      if (infiltracion.trim()) medicion.infiltracion = infiltracion.trim();
+      if (pendiente.trim()) medicion.pendiente = pendiente.trim();
+    } else if (fila.programa === 'RHF') {
+      if (plantas.trim()) medicion.plantas_vistas = plantas.trim();
+      if (obras.trim()) medicion.obras_suelo = obras.trim();
+    } else if (fila.programa === 'PS') {
+      const inventario = inventarioLimpio(filasEspecieEstado, 'plantas');
+      if (inventario.length) medicion.inventario = inventario;
+    }
+    if (Object.keys(medicion).length) datos.set('medicion', JSON.stringify(medicion));
     setOcupado(true);
     try {
       onGuardado(await apiTramite<Expediente>(`/delegacion/seguimiento/${fila.id}/visitas`, { method: 'POST', body: datos }));
       onError('');
       formulario.reset();
+      setFilasEspecieEstado(filasEspecie([], modo));
+      setSitios('');
+      setLluvia('');
+      setInfiltracion('');
+      setPendiente('');
+      setPlantas('');
+      setObras('');
     } catch (causa) {
       onError(mensaje(causa));
     } finally {
@@ -169,7 +202,7 @@ function Visitas({ fila, onGuardado, onError }: { fila: Expediente; onGuardado: 
     <h2>Visitas de este periodo</h2>
     <div className="opciones" style={{ marginTop: 12 }}>
       {visitas.map((visita) => <div className="compromiso" key={visita.id}>
-        <p>{fechaCorta(visita.fecha)} · {visita.cierre ? 'Verificación de conclusión' : 'Acompañamiento'}</p>
+        <p>{fechaCorta(visita.fecha)} · {visita.cierre ? 'Verificación de conclusión' : 'Acompañamiento'}{textoMedicion(fila.programa, visita.medicion) ? <><br /><span className="nota">{textoMedicion(fila.programa, visita.medicion)}</span></> : null}</p>
         <button type="button" className="btn btn-outline" onClick={() => abrirArchivo(`/api/tramite/v1/solicitudes/${fila.id}/archivos/${visita.documento_id}`).catch((causa) => onError(mensaje(causa)))}>Ver archivo</button>
       </div>)}
       {visitas.length === 0 ? <p className="nota">Sin visitas registradas. La visita del dictamen no se repite aquí.</p> : null}
@@ -178,8 +211,19 @@ function Visitas({ fila, onGuardado, onError }: { fila: Expediente; onGuardado: 
       <div className="grupo" style={{ marginTop: 14 }}>
         <label className="campo">Fecha<input type="date" name="fecha" required /></label>
         <label className="campo">Minuta de la visita<input type="file" name="archivo" accept="application/pdf,.pdf" /></label>
+        {fila.programa === 'CC' ? <label className="campo">Sitios medidos<input type="number" min="0" step="1" value={sitios} onChange={(evento) => setSitios(evento.target.value)} /></label> : null}
+        {fila.programa === 'PSA' ? <>
+          <label className="campo">Lluvia del periodo (mm)<input type="number" min="0" step="any" value={lluvia} onChange={(evento) => setLluvia(evento.target.value)} /></label>
+          <label className="campo">Infiltración del suelo (mm/h)<input type="number" min="0" step="any" value={infiltracion} onChange={(evento) => setInfiltracion(evento.target.value)} /></label>
+          <label className="campo">Pendiente (%)<input type="number" min="0" step="any" value={pendiente} onChange={(evento) => setPendiente(evento.target.value)} /></label>
+        </> : null}
+        {fila.programa === 'RHF' ? <>
+          <label className="campo">Plantas vistas<input type="number" min="0" step="1" value={plantas} onChange={(evento) => setPlantas(evento.target.value)} /></label>
+          <label className="campo">Obras de suelo vistas<input type="number" min="0" step="1" value={obras} onChange={(evento) => setObras(evento.target.value)} /></label>
+        </> : null}
       </div>
-      <p className="nota" style={{ marginTop: 12 }}>Guardar agrega una fila. El formulario sigue disponible para la siguiente visita.</p>
+      {fila.programa === 'CC' || fila.programa === 'PS' ? <TablaEspecies modo={modo} filas={filasEspecieEstado} onChange={setFilasEspecieEstado} /> : null}
+      <p className="nota" style={{ marginTop: 12 }}>{fila.programa === 'CC' ? 'Esta fecha guarda sus propias filas. Las de las visitas ya guardadas permanecen. La tonelada la calcula el otro módulo.' : fila.programa === 'PSA' ? 'Esta fecha guarda su lluvia, su infiltración y su pendiente. La cuenca y el polígono siguen en la visita inicial. El metro cúbico no se escribe aquí.' : fila.programa === 'PS' ? 'Cada fecha guarda sus especies y sus plantas. Los empleos no se anotan en esta minuta.' : fila.programa === 'RHF' ? 'Esta fecha guarda las plantas y las obras de suelo vistas. Ese conteo no es un umbral de la convocatoria.' : 'Guardar agrega una fila. El formulario sigue disponible para la siguiente visita.'}</p>
       <button className="btn btn-outline" disabled={ocupado} style={{ marginTop: 16 }}>{ocupado ? 'Guardando...' : 'Guardar visita'}</button>
     </form>
   </section>;
@@ -378,7 +422,7 @@ export function ExpedienteSeguimiento() {
         {periodo.pide_aviso ? <p className="compromiso" style={{ marginTop: 12 }}>Aviso de término <span className={periodo.aviso ? 'estado' : 'estado vacio'}>{periodo.aviso ? fechaCorta(periodo.aviso) : 'Sin aviso'}</span></p> : null}
         <div className="opciones" style={{ marginTop: 12 }}>
           {periodo.visitas.map((visita) => <div className="compromiso" key={visita.id}>
-            <p>{fechaCorta(visita.fecha)} · {visita.resultado === 'incumplimiento' ? 'Hallazgo de reintegro' : visita.resultado === 'proporcional' ? 'Verificación parcial' : visita.cierre ? 'Verificación de conclusión' : 'Acompañamiento'}</p>
+            <p>{fechaCorta(visita.fecha)} · {visita.resultado === 'incumplimiento' ? 'Hallazgo de reintegro' : visita.resultado === 'proporcional' ? 'Verificación parcial' : visita.cierre ? 'Verificación de conclusión' : 'Acompañamiento'}{textoMedicion(fila.programa, visita.medicion) ? <><br /><span className="nota">{textoMedicion(fila.programa, visita.medicion)}</span></> : null}</p>
             <button type="button" className="btn btn-outline" onClick={() => abrirArchivo(`/api/tramite/v1/solicitudes/${fila.id}/archivos/${visita.documento_id}`).catch((causa) => setError(mensaje(causa)))}>Ver archivo</button>
           </div>)}
           {[...periodo.archivos_persona, ...periodo.archivos_delegacion].map((pieza) => <div className="compromiso" key={pieza.clave}>
@@ -530,7 +574,7 @@ export function PeriodoBeneficiario<T extends { id: number; nombre_predio?: stri
       <h2>Lo que ya está en el expediente</h2>
       <div className="opciones" style={{ marginTop: 12 }}>
         {periodo.visitas.map((visita) => <div className="compromiso" key={visita.id}>
-          <p>{fechaCorta(visita.fecha)} · {visita.cierre ? 'Verificación de conclusión' : 'Minuta de acompañamiento'}<br /><span className="nota">La elaboró la delegación.</span></p>
+          <p>{fechaCorta(visita.fecha)} · {visita.cierre ? 'Verificación de conclusión' : 'Minuta de acompañamiento'}<br /><span className="nota">La elaboró la delegación.{textoMedicion(fila.programa, visita.medicion) ? ` ${textoMedicion(fila.programa, visita.medicion)}` : ''}</span></p>
           <button type="button" className="btn btn-outline" onClick={() => abrirArchivo(`/api/tramite/v1/solicitudes/${fila.id}/archivos/${visita.documento_id}`).catch((causa) => onError(mensaje(causa)))}>Ver archivo</button>
         </div>)}
         {periodo.archivos_delegacion.filter((pieza) => pieza.documento_id).map((pieza) => <div className="compromiso" key={pieza.clave}>

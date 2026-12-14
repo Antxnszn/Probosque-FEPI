@@ -50,7 +50,7 @@ import { BandejaPeriodo, BandejaSeguimiento, ExpedientePeriodo, ExpedienteSeguim
 import { BandejaReintegros, ExpedienteReintegro } from './features/tramite/Reintegro';
 import { PresupuestoFinanzas } from './features/tramite/Presupuesto';
 import { BandejaPedidosFiduciaria, BandejaPedidosFinanzas, PaginaPedido, PaginaPedidos, PedidoFiduciaria, PedidoFinanzas } from './features/tramite/Pedidos';
-import { BandejaArchivo, BandejaQuejas, Indicadores } from './features/tramite/Cierre';
+import { BandejaArchivo, BandejaArchivoSeguimiento, BandejaQuejas, ExpedienteArchivo, ExpedienteArchivoSeguimiento, Indicadores } from './features/tramite/Cierre';
 
 export function App() {
   useEffect(() => {
@@ -95,6 +95,8 @@ export function App() {
           <Route path="/tramite/periodo" element={<BandejaPeriodo />} />
           <Route path="/tramite/periodo/:id" element={<ExpedientePeriodo />} />
           <Route path="/tramite/seguimiento" element={<BandejaSeguimiento />} />
+          <Route path="/tramite/seguimiento/archivo" element={<BandejaArchivoSeguimiento />} />
+          <Route path="/tramite/seguimiento/archivo/:id" element={<ExpedienteArchivoSeguimiento />} />
           <Route path="/tramite/seguimiento/:id" element={<ExpedienteSeguimiento />} />
           <Route path="/tramite/juridica/reintegros" element={<BandejaReintegros puesto="unidad_juridica" base="/tramite/juridica/reintegros" />} />
           <Route path="/tramite/juridica/reintegros/:id" element={<ExpedienteReintegro puesto="unidad_juridica" base="/tramite/juridica/reintegros" />} />
@@ -107,6 +109,7 @@ export function App() {
           <Route path="/tramite/queja" element={<QuejaSolicitante />} />
           <Route path="/tramite/quejas" element={<BandejaQuejas />} />
           <Route path="/tramite/archivo" element={<BandejaArchivo />} />
+          <Route path="/tramite/archivo/:id" element={<ExpedienteArchivo />} />
           <Route path="/tramite/indicadores" element={<Indicadores />} />
           <Route path="/tramite/resultados" element={<ResultadosConvocatoria />} />
           <Route path="/tramite/cuentas/nueva" element={<NuevaCuenta />} />

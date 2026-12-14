@@ -557,7 +557,7 @@ def _periodo(fila: Solicitud) -> dict:
         "marca_visita": fila.programa in PROGRAMAS_MARCA_VISITA,
         "navidad": es_navidad(fila),
         "visitas": [
-            {"id": visita.id, "fecha": visita.fecha.isoformat(), "documento_id": visita.documento_id, "cierre": visita.cierre, "resultado": visita.resultado or "", "superficie_acreditada": visita.superficie_acreditada}
+            {"id": visita.id, "fecha": visita.fecha.isoformat(), "documento_id": visita.documento_id, "cierre": visita.cierre, "resultado": visita.resultado or "", "superficie_acreditada": visita.superficie_acreditada, "medicion": visita.medicion or {}}
             for visita in visitas
         ],
         "archivos_persona": [
@@ -600,10 +600,8 @@ def texto_cierre(fila: Solicitud) -> str:
         return "El apoyo quedó en cierre."
     if fila.cierre_tipo == "terminacion":
         return "El apoyo quedó en terminación."
-    if fila.cierre_tipo == "reintegro" and fila.programa == "PSA":
-        return "Se requiere el reintegro. El reintegro se registra hacia la cuenta del fideicomiso, sin conectarse a él. El sistema no lo cobra en un banco."
     if fila.cierre_tipo == "reintegro":
-        return "Se requiere el reintegro. El sistema no lo cobra en un banco."
+        return "El apoyo quedó en reintegro. El depósito de lo ya ministrado ya está registrado."
     return ""
 
 

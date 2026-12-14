@@ -94,6 +94,27 @@ def cerrar(cliente, identificador, tipo):
     )
 
 
+def avisos_de_pago(identificador):
+    from datetime import datetime
+    from app.modelos import DocumentoSolicitud, PedidoPago
+    generador = app.dependency_overrides[sesion]()
+    db = next(generador)
+    try:
+        doc = DocumentoSolicitud(
+            solicitud_id=identificador, nombre='oficio-1.pdf', clase='oficio_pago', titulo='Oficio',
+            ruta='oficio-1.pdf', creado_en=datetime.utcnow(),
+        )
+        db.add(doc)
+        db.flush()
+        db.add(PedidoPago(
+            solicitud_id=identificador, orden=1, porcentaje=100, monto='1.00', medio='transferencia',
+            estado='avisado', oficio_id=doc.id, fecha_aviso=date.today(), usuario_id=8, creado_en=datetime.utcnow(),
+        ))
+        db.commit()
+    finally:
+        generador.close()
+
+
 def test_el_cierre_deja_los_tres_archivos_y_la_queja_se_responde(entorno):
     cliente = entorno
     assert formalizar(cliente, 1).status_code == 201
@@ -108,6 +129,7 @@ def test_el_cierre_deja_los_tres_archivos_y_la_queja_se_responde(entorno):
         data={'tipo': 'cierre'},
     ).status_code == 403
     assert cerrar(cliente, 1, 'otra').status_code == 422
+    avisos_de_pago(1)
     cierre = cerrar(cliente, 1, 'cierre')
     assert cierre.status_code == 200
     assert cierre.json()['estado'] == 'cerrada'
@@ -151,8 +173,7 @@ def test_el_cierre_deja_los_tres_archivos_y_la_queja_se_responde(entorno):
     )
     assert aprobar.status_code == 200
     reintegro = cerrar(cliente, 2, 'reintegro')
-    assert 'fideicomiso' in reintegro.json()['cierre']['texto']
-    assert 'banco' in reintegro.json()['cierre']['texto']
+    assert reintegro.status_code == 422
     assert cliente.post(
         '/interno/v1/quejas',
         headers=cabecera('solicitante', '1', 'solicitante'),
@@ -197,4 +218,10 @@ def test_el_cierre_deja_los_tres_archivos_y_la_queja_se_responde(entorno):
     assert por_programa['RHF']['lista_espera'] == 1
     assert por_programa['PS']['fuera'] == 1
     assert 'hectareas' not in por_programa['CC']
+    nombres_cc = [item['nombre'] for item in por_programa['CC']['disponibles']]
+    assert 'Hectáreas conservadas' in nombres_cc
+    assert por_programa['CC']['disponibles'][nombres_cc.index('Toneladas de bióxido de carbono')]['valor'] == 'Sin muestreo'
+    assert por_programa['PSA']['disponibles'][1]['nombre'] == 'Volumen potencial infiltrado'
+    assert por_programa['RHF']['disponibles'][1]['nombre'] == 'Plantas vistas'
+    assert por_programa['CC']['padron'][0]['nombre'] == 'Diego Nava'
     assert cliente.get('/interno/v1/indicadores', headers=cabecera('seguimiento', '8')).status_code == 403
