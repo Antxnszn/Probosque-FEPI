@@ -55,6 +55,7 @@ function menuDe(cuenta: CuentaTramite | null, ruta: string) {
   }
   if (cuenta.puesto === 'administracion_finanzas') return [
     { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
+    { id: 'presupuesto', nombre: 'Presupuesto', to: '/tramite/finanzas/presupuesto' },
     { id: 'contratos', nombre: 'Contratos', to: '/tramite/finanzas' },
     { id: 'entregas', nombre: 'Entregas', to: '/tramite/finanzas/entregas' },
   ];
@@ -112,6 +113,7 @@ function menuDe(cuenta: CuentaTramite | null, ruta: string) {
 
 function activoDe(ruta: string, cuenta: CuentaTramite | null) {
   if (cuenta?.puesto === 'administracion_finanzas') {
+    if (ruta.startsWith('/tramite/finanzas/presupuesto')) return 'presupuesto';
     if (ruta.startsWith('/tramite/finanzas/entregas')) return 'entregas';
     return ruta.startsWith('/tramite/finanzas') ? 'contratos' : 'inicio';
   }

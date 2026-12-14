@@ -9,6 +9,7 @@ from app.comite import router as comite_router
 from app.formalizacion import router as formalizacion_router
 from app.entregas import router as entregas_router
 from app.cierre import router as cierre_router
+from app.presupuesto import router as presupuesto_router
 
 app = FastAPI(
     title=settings.nombre,
@@ -20,6 +21,7 @@ app.include_router(comite_router)
 app.include_router(formalizacion_router)
 app.include_router(entregas_router)
 app.include_router(cierre_router)
+app.include_router(presupuesto_router)
 
 
 def estado_bus() -> str:

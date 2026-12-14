@@ -253,6 +253,23 @@ class Queja(Base):
     solicitud: Mapped[Solicitud] = relationship(back_populates="quejas")
 
 
+class MovimientoPresupuesto(Base):
+    __tablename__ = "movimiento_presupuesto"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    programa: Mapped[str] = mapped_column(String(8), nullable=False)
+    tipo: Mapped[str] = mapped_column(String(32), nullable=False)
+    monto: Mapped[int] = mapped_column(Integer, nullable=False)
+    fecha: Mapped[date] = mapped_column(Date, nullable=False)
+    motivo: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    acuerdo: Mapped[str] = mapped_column(String(120), default="", nullable=False)
+    origen: Mapped[str] = mapped_column(String(40), default="", nullable=False)
+    sesion: Mapped[str] = mapped_column(String(120), default="", nullable=False)
+    detalle: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    usuario_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    creado_en: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+
+
 class ArchivoGuardado(Base):
     __tablename__ = "archivo_guardado"
 

@@ -45,6 +45,7 @@ import { AvisosSolicitante, ExpedienteSolicitante, NuevaCuenta, QuejaSolicitante
 import { BandejaComite, ExpedienteComite, ResultadosComite } from './features/tramite/Comite';
 import { ListasTecnica, SesionComite } from './features/tramite/ListasVista';
 import { BandejaFinanzas, BandejaSeguimiento, ContratoFinanzas, ExpedienteSeguimiento } from './features/tramite/Formalizacion';
+import { PresupuestoFinanzas } from './features/tramite/Presupuesto';
 import { BandejaEntregasFiduciaria, BandejaEntregasFinanzas, EntregaFiduciaria, EntregaFinanzas } from './features/tramite/Entregas';
 import { BandejaArchivo, BandejaQuejas, Indicadores } from './features/tramite/Cierre';
 
@@ -69,6 +70,7 @@ export function App() {
           <Route path="/tramite/listas" element={<ListasTecnica />} />
           <Route path="/tramite/comite/:id" element={<ExpedienteComite />} />
           <Route path="/tramite/finanzas" element={<BandejaFinanzas />} />
+          <Route path="/tramite/finanzas/presupuesto" element={<PresupuestoFinanzas />} />
           <Route path="/tramite/finanzas/entregas" element={<BandejaEntregasFinanzas />} />
           <Route path="/tramite/finanzas/entregas/:id" element={<EntregaFinanzas />} />
           <Route path="/tramite/finanzas/:id" element={<ContratoFinanzas />} />

@@ -41,6 +41,14 @@
 .pb .subtitle { color: var(--secondary); margin: 0 0 18px; font-size: 16px; }
 .pb .fila { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
 .pb .rejilla { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 16px; }
+.pb .rejilla.cinco { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.pb .card.activo { border: 2px solid var(--primary); }
+.pb .card .num { font-size: 20px; font-weight: 800; color: var(--text); margin: 4px 0; }
+.pb .monto-mas { color: #0F6938; font-weight: 800; }
+.pb .monto-menos { color: #9a3412; font-weight: 800; }
+.pb .bolsa-barra { height: 14px; border-radius: 999px; background: #d7e8da; overflow: hidden; }
+.pb .bolsa-barra span { display: block; height: 100%; background: #0F6938; }
+.pb tr.subtotal td { font-weight: 800; background: #f3f8f2; }
 .pb .card, .pb .tabla, .pb .bloque { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
 .pb .tabla { overflow-x: auto; }
 .pb .lista-docs { list-style: none; display: flex; flex-direction: column; gap: 12px; margin: 14px 0 0; padding: 0; }
@@ -258,7 +266,7 @@
 @media (max-width: 900px) {
   .pb .app { display: block; }
   .pb aside { width: auto; }
-  .pb .rejilla, .pb .grupo, .pb .programs, .pb .datos, .pb .tecnicos { grid-template-columns: 1fr; }
+  .pb .rejilla, .pb .rejilla.cinco, .pb .grupo, .pb .programs, .pb .datos, .pb .tecnicos { grid-template-columns: 1fr; }
   .pb .document-chip { display: none; }
   .pb .sidebar-brand .sidebar-programa { display: block; }
   .pb .persona-encabezado { display: none; }
