@@ -11,6 +11,7 @@ import {
   Server,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { InstitucionalHeader } from '../components/layout/InstitucionalHeader';
 
 export function AdminLayout() {
   const { switchRole } = useAuth();
@@ -33,83 +34,58 @@ export function AdminLayout() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#F4F1EA] text-[#1B2A24] font-['Plus_Jakarta_Sans',sans-serif] antialiased selection:bg-[#E0643A]/20">
-      {/* ZONA 1: Isla de Navegación Flotante en Arcilla (Sin barra lateral rígida) */}
-      <header className="max-w-6xl mx-auto pt-6 px-4 sm:px-8">
-        <nav
-          aria-label="Navegación principal PROBOSQUE"
-          className="flex items-center justify-between gap-4 rounded-full bg-[#D9D1B8] px-5 sm:px-7 py-3 shadow-[10px_14px_28px_rgba(27,42,36,0.08),-6px_-6px_18px_rgba(255,255,255,0.85),inset_3px_3px_6px_rgba(255,255,255,0.75),inset_-3px_-4px_7px_rgba(107,139,120,0.22)]"
-        >
-          {/* Emblema y Título */}
-          <Link to="/" className="flex items-center gap-3 group">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#355044] text-[#F4F1EA] shadow-[4px_6px_12px_rgba(27,42,36,0.2),inset_2px_2px_4px_rgba(185,200,178,0.3),inset_-2px_-3px_5px_rgba(15,25,21,0.5)]">
-              <Trees className="w-5 h-5 text-[#F4F1EA]" />
-            </div>
-            <div>
-              <span className="font-['Outfit',sans-serif] text-xl font-medium tracking-tight text-[#1B2A24] group-hover:text-[#355044] transition-colors">
-                PROBOSQUE
-              </span>
-              <span className="hidden sm:inline-block mx-2 text-[#6B8B78]">·</span>
-              <span className="hidden sm:inline-block text-xs font-medium text-[#355044]">
-                Panel Directivo
-              </span>
-            </div>
-          </Link>
-
-          {/* Links para Desktop */}
-          <div className="hidden lg:flex items-center gap-1.5">
-            {navItems.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                className={({ isActive }) =>
-                  `px-3.5 py-1.5 rounded-full text-xs transition-all ${
-                    isActive
-                      ? 'bg-[#355044] text-[#F4F1EA] font-semibold shadow-sm'
-                      : 'text-[#355044] hover:text-[#1B2A24] hover:bg-[#B9C8B2]/40 font-medium'
-                  }`
-                }
-              >
-                {item.label}
-              </NavLink>
-            ))}
-
+    <div className="min-h-screen bg-[#F4F8F9] text-[#111827] font-sans antialiased">
+      <InstitucionalHeader
+        chipTitle="Panel Directivo"
+        chipSubtitle="Supervisión y Dictamen"
+        actions={
+          <>
             <Link
               to="/visor"
-              className="px-3.5 py-1.5 rounded-full text-xs font-medium text-[#355044] hover:text-[#1B2A24] hover:bg-[#B9C8B2]/40 transition-all flex items-center gap-1"
+              className="hidden sm:inline-flex items-center gap-1.5 h-[40px] px-4 rounded-[9px] border-[1.5px] border-[#0F6938] bg-white text-[#135f35] text-sm font-bold hover:bg-[#f0f8f0]"
             >
-              <Compass className="w-3.5 h-3.5 text-[#355044]" />
-              <span>Visor</span>
+              <Compass className="w-4 h-4" />
+              <span>Visor Forestal</span>
             </Link>
-          </div>
-
-          {/* Botones de Acción Derecha */}
-          <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={() => switchRole('TECHNICIAN')}
-              className="clay-btn-terracotta px-4 py-2 text-xs text-white shadow-md flex items-center gap-1.5 cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-[40px] px-4 rounded-[9px] border-[1.5px] border-[#0F6938] bg-[#0F6938] text-white text-sm font-bold hover:bg-[#0B572E] cursor-pointer"
               title="Cambiar a Vista Operativa de Técnico de Campo"
             >
-              <ArrowRightLeft className="w-3.5 h-3.5" />
+              <ArrowRightLeft className="w-4 h-4" />
               <span className="hidden sm:inline">Modo Técnico</span>
             </button>
-
-            {/* Mobile menu trigger */}
             <button
+              type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="lg:hidden p-2 rounded-full bg-[#B9C8B2] text-[#1B2A24] hover:bg-[#A3C962] transition-colors cursor-pointer"
+              className="lg:hidden inline-flex items-center justify-center h-[40px] w-[40px] rounded-[9px] border-[1.5px] border-[#D3D9E1] bg-white text-[#111827] cursor-pointer"
               aria-label="Menú móvil"
             >
               {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
             </button>
-          </div>
-        </nav>
+          </>
+        }
+      />
 
-        {/* Mobile Navigation Drawer */}
-        {mobileMenuOpen && (
-          <div className="lg:hidden mt-3 p-4 rounded-3xl bg-[#EAE4D3] shadow-[inset_3px_3px_8px_rgba(107,139,120,0.18)] space-y-1 text-xs">
+      <div className="flex flex-col lg:flex-row min-h-[calc(100vh-90px)]">
+        {/* Institutional Green Sidebar matching Cascaron.tsx */}
+        <aside
+          className={`${
+            mobileMenuOpen ? 'block' : 'hidden'
+          } lg:block w-full lg:w-[266px] lg:shrink-0 bg-[linear-gradient(180deg,#123b2b_0%,#143f2d_64%,#21543a_100%)] text-white px-3 py-6`}
+        >
+          <div className="flex items-center gap-3 px-2.5 pb-6">
+            <div className="w-9 h-9 rounded-[10px] bg-white/10 text-[#80c28a] flex items-center justify-center shrink-0">
+              <Trees className="w-5 h-5" />
+            </div>
+            <div>
+              <strong className="block text-[15px] leading-tight">Supervisión PROBOSQUE</strong>
+              <small className="block text-[11px] opacity-90 mt-0.5">Dictamen y seguimiento</small>
+            </div>
+          </div>
+
+          <nav aria-label="Navegación panel directivo" className="space-y-1">
             {navItems.map((item) => (
               <NavLink
                 key={item.to}
@@ -117,8 +93,10 @@ export function AdminLayout() {
                 end={item.end}
                 onClick={() => setMobileMenuOpen(false)}
                 className={({ isActive }) =>
-                  `block px-4 py-2 rounded-xl transition-all ${
-                    isActive ? 'bg-[#355044] text-white font-semibold' : 'text-[#355044] hover:bg-[#D9D1B8]'
+                  `flex items-center gap-3 px-3.5 py-3 rounded-[10px] text-[15px] transition-colors ${
+                    isActive
+                      ? 'bg-[linear-gradient(90deg,#46794c,#3b704c)] font-semibold text-white'
+                      : 'text-white/95 hover:bg-white/12'
                   }`
                 }
               >
@@ -126,33 +104,55 @@ export function AdminLayout() {
               </NavLink>
             ))}
 
-            <div className="pt-2 border-t border-[#6B8B78]/20 flex flex-wrap gap-2">
-              {secondaryItems.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="px-3 py-1.5 rounded-full bg-[#D9D1B8] text-[#355044] text-xs font-medium"
-                >
-                  {item.label}
-                </NavLink>
-              ))}
+            <div className="pt-3 mt-3 border-t border-white/15 space-y-1">
+              {secondaryItems.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={({ isActive }) =>
+                      `flex items-center gap-3 px-3.5 py-2.5 rounded-[10px] text-[14px] transition-colors ${
+                        isActive
+                          ? 'bg-[linear-gradient(90deg,#46794c,#3b704c)] font-semibold text-white'
+                          : 'text-white/85 hover:bg-white/12'
+                      }`
+                    }
+                  >
+                    <Icon className="w-4 h-4 opacity-80" />
+                    <span>{item.label}</span>
+                  </NavLink>
+                );
+              })}
+            </div>
+
+            <div className="pt-3 mt-3 border-t border-white/15 space-y-1">
               <Link
-                to="/visor"
+                to="/"
                 onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-1.5 rounded-full bg-[#E0643A] text-white text-xs font-semibold"
+                className="flex items-center gap-3 px-3.5 py-2.5 rounded-[10px] text-[14px] text-white/85 hover:bg-white/12"
               >
-                Visor Forestal
+                Volver al inicio
+              </Link>
+              <Link
+                to="/tramite"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center gap-3 px-3.5 py-2.5 rounded-[10px] text-[14px] text-white/85 hover:bg-white/12"
+              >
+                Ir a Trámite
               </Link>
             </div>
-          </div>
-        )}
-      </header>
+          </nav>
+        </aside>
 
-      {/* Main Open Canvas Workspace */}
-      <main className="max-w-6xl mx-auto px-4 sm:px-8 pt-10 pb-24">
-        <Outlet />
-      </main>
+        {/* Main Workspace */}
+        <main className="flex-1 min-w-0 p-5 sm:p-8 pb-20">
+          <div className="max-w-6xl mx-auto">
+            <Outlet />
+          </div>
+        </main>
+      </div>
     </div>
   );
 }

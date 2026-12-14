@@ -123,16 +123,16 @@ export function TechSyncCenter() {
   }
 
   return (
-    <div className="space-y-8 font-['Plus_Jakarta_Sans',sans-serif] text-[#1B2A24]">
+    <div className="space-y-8 font-sans text-[#111827]">
       {/* Header */}
-      <div className="rounded-[32px] bg-[#EAE4D3] p-6 sm:p-8 shadow-[inset_4px_4px_12px_rgba(107,139,120,0.18),inset_-4px_-4px_12px_rgba(255,255,255,0.85)] space-y-6">
-        <div className="border-b border-[#6B8B78]/20 pb-4 flex flex-wrap items-center justify-between gap-4">
+      <div className="rounded-[12px] bg-[#FCFCFE] p-6 sm:p-8 border border-[#D3D9E1] shadow-[0_4px_12px_rgba(15,23,42,0.08)] space-y-6">
+        <div className="border-b border-[#475569]/20 pb-4 flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
-            <h1 className="font-['Outfit',sans-serif] text-2xl sm:text-3xl font-light text-[#1B2A24] flex items-center gap-2.5">
-              <Send className="w-6 h-6 text-[#355044]" />
+            <h1 className="font-sans text-2xl sm:text-3xl font-light text-[#111827] flex items-center gap-2.5">
+              <Send className="w-6 h-6 text-[#0F6938]" />
               <span>Centro de Sincronización</span>
             </h1>
-            <p className="text-xs sm:text-sm text-[#6B8B78]">
+            <p className="text-xs sm:text-sm text-[#475569]">
               Gestión de cola y transmisión cifrada hacia los servidores de PROBOSQUE
             </p>
           </div>
@@ -140,35 +140,35 @@ export function TechSyncCenter() {
           <div
             className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold ${
               isOnline
-                ? 'bg-[#B9C8B2] text-[#1B2A24]'
-                : 'bg-[#F9DFD5] text-[#E0643A]'
+                ? 'bg-[#E6F2E4] text-[#111827]'
+                : 'bg-[#FDE8E8] text-[#DC2626]'
             }`}
           >
-            {isOnline ? <Wifi className="w-4 h-4 text-[#355044]" /> : <WifiOff className="w-4 h-4 text-[#E0643A]" />}
+            {isOnline ? <Wifi className="w-4 h-4 text-[#0F6938]" /> : <WifiOff className="w-4 h-4 text-[#DC2626]" />}
             <span>{isOnline ? 'En línea' : 'Sin señal celular'}</span>
           </div>
         </div>
 
         {/* Sync Summary Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-          <div className="rounded-2xl bg-[#F4F1EA] p-5 space-y-2 shadow-inner">
-            <span className="font-semibold text-[#6B8B78] block">Registros Pendientes de Envío</span>
-            <div className="font-['Outfit',sans-serif] text-3xl font-light text-[#1B2A24] tabular-nums">
+          <div className="rounded-[12px] bg-[#F4F8F9] p-5 space-y-2 shadow-inner">
+            <span className="font-semibold text-[#475569] block">Registros Pendientes de Envío</span>
+            <div className="font-sans text-3xl font-light text-[#111827] tabular-nums">
               {pendingAudits.length + pendingEvidence.length}
             </div>
-            <div className="text-[#6B8B78] text-xs space-y-1">
+            <div className="text-[#475569] text-xs space-y-1">
               <div>• {pendingAudits.length} auditorías in situ</div>
               <div>• {pendingEvidence.length} fotografías con hash criptográfico SHA-256</div>
             </div>
           </div>
 
-          <div className="rounded-2xl bg-[#F4F1EA] p-5 space-y-2 shadow-inner">
-            <span className="font-semibold text-[#6B8B78] block">Almacenamiento Local Seguro</span>
-            <div className="font-['Outfit',sans-serif] text-3xl font-light text-[#355044] tabular-nums">
+          <div className="rounded-[12px] bg-[#F4F8F9] p-5 space-y-2 shadow-inner">
+            <span className="font-semibold text-[#475569] block">Almacenamiento Local Seguro</span>
+            <div className="font-sans text-3xl font-light text-[#0F6938] tabular-nums">
               {storageUsageStr}
             </div>
-            <div className="text-xs text-[#6B8B78] flex items-center justify-between">
-              <span className="flex items-center gap-1.5 text-[#355044] font-medium">
+            <div className="text-xs text-[#475569] flex items-center justify-between">
+              <span className="flex items-center gap-1.5 text-[#0F6938] font-medium">
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>Base local protegida</span>
               </span>
@@ -179,8 +179,8 @@ export function TechSyncCenter() {
 
         {/* Sync Feedback Message */}
         {syncFeedback && (
-          <div className="p-4 bg-[#F4F1EA] rounded-2xl text-xs text-[#355044] flex items-center gap-2.5 shadow-inner border border-[#6B8B78]/20">
-            <Clock className="w-4 h-4 text-[#355044] shrink-0" />
+          <div className="p-4 bg-[#F4F8F9] rounded-[12px] text-xs text-[#0F6938] flex items-center gap-2.5 shadow-inner border border-[#475569]/20">
+            <Clock className="w-4 h-4 text-[#0F6938] shrink-0" />
             <span className="font-medium">{syncFeedback}</span>
           </div>
         )}
@@ -204,12 +204,12 @@ export function TechSyncCenter() {
         </div>
 
         {/* Last Sync Info */}
-        <div className="rounded-2xl bg-[#D9D1B8]/40 p-4 text-xs text-[#6B8B78] flex items-center justify-between">
+        <div className="rounded-[12px] bg-[#edf0f3]/40 p-4 text-xs text-[#475569] flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-[#355044]" />
+            <CheckCircle2 className="w-4 h-4 text-[#0F6938]" />
             <span>Última sincronización completada:</span>
           </div>
-          <span className="text-[#1B2A24] font-semibold">{lastSyncTime}</span>
+          <span className="text-[#111827] font-semibold">{lastSyncTime}</span>
         </div>
       </div>
     </div>

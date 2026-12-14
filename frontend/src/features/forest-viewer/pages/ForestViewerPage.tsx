@@ -634,7 +634,7 @@ export const ForestViewerPage: React.FC<ForestViewerPageProps> = ({ initialView 
   const isFireLossReady = fireLossStats?.data_status === 'ready';
 
   return (
-    <div className="flex flex-col h-screen w-full overflow-hidden bg-[#F4F1EA] text-[#1B2A24] font-['Plus_Jakarta_Sans',sans-serif]">
+    <div className="flex flex-col h-screen w-full overflow-hidden bg-[#F4F8F9] text-[#111827] font-sans">
       {/* 1. Slim Precision Top Navbar */}
       <ViewerHeader
         onToggleSidebarMobile={() => setIsSidebarMobileOpen((prev) => !prev)}
@@ -647,19 +647,19 @@ export const ForestViewerPage: React.FC<ForestViewerPageProps> = ({ initialView 
         onChangeView={setActiveView}
       />
       {isLoadingData && (
-        <div className="h-0.5 w-full bg-[#D9D1B8] overflow-hidden shrink-0">
-          <div className="w-1/2 h-full bg-[#E0643A] animate-pulse" />
+        <div className="h-0.5 w-full bg-[#D3D9E1] overflow-hidden shrink-0">
+          <div className="w-1/2 h-full bg-[#0F6938] animate-pulse" />
         </div>
       )}
       {urlSanitizedNotice && (
-        <div className="bg-[#EAE4D3] border-b border-[#6B8B78]/20 px-4 py-1 text-xs text-[#355044] flex items-center justify-between shrink-0">
+        <div className="bg-[#FEF3C7] border-b border-[#D3D9E1] px-4 py-1.5 text-xs text-[#92400E] flex items-center justify-between shrink-0">
           <span>
             Algunos parámetros del enlace estaban fuera del rango oficial (2010–2025 o claves INEGI 15001–15125) y se ajustaron a valores válidos.
           </span>
           <button
             type="button"
             onClick={() => setUrlSanitizedNotice(false)}
-            className="text-xs font-semibold text-[#E0643A] hover:underline ml-4"
+            className="text-xs font-bold text-[#92400E] hover:underline ml-4"
           >
             Cerrar aviso
           </button>

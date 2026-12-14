@@ -120,10 +120,10 @@ export function ParcelDrawingMap({
     // 3. Estado de México Official Border Overlay
     L.geoJSON(EDOMEX_BOUNDARY_GEOJSON, {
       style: {
-        color: '#6B8B78',
+        color: '#475569',
         weight: 2,
         dashArray: '5, 5',
-        fillColor: '#355044',
+        fillColor: '#0F6938',
         fillOpacity: 0.05,
       },
     }).addTo(map);
@@ -204,10 +204,10 @@ export function ParcelDrawingMap({
         html: `
           <div class="flex items-center justify-center w-7 h-7 rounded-full border-2 ${
             isFirst
-              ? 'bg-[#355044] border-white text-[#F4F1EA] shadow-md ring-4 ring-[#355044]/30'
+              ? 'bg-[#0F6938] border-white text-[#F4F8F9] shadow-md ring-4 ring-[#0F6938]/30'
               : isLast && !isClosed
-              ? 'bg-[#E0643A] border-white text-white shadow-md ring-2 ring-[#E0643A]/40'
-              : 'bg-[#EAE4D3] border-[#355044] text-[#1B2A24] shadow'
+              ? 'bg-[#DC2626] border-white text-white shadow-md ring-2 ring-[#DC2626]/40'
+              : 'bg-[#FCFCFE] border-[#0F6938] text-[#111827] shadow'
           } font-sans text-[11px] font-bold cursor-grab transition-transform hover:scale-125">
             ${idx + 1}
           </div>
@@ -257,16 +257,16 @@ export function ParcelDrawingMap({
 
     if (isClosed && vertices.length >= 3) {
       const polygon = L.polygon(latLngs, {
-        color: isSelfIntersecting ? '#E0643A' : '#355044',
+        color: isSelfIntersecting ? '#DC2626' : '#0F6938',
         weight: 2.5,
-        fillColor: isSelfIntersecting ? '#E0643A' : '#6B8B78',
+        fillColor: isSelfIntersecting ? '#DC2626' : '#475569',
         fillOpacity: 0.35,
         dashArray: isSelfIntersecting ? '4, 4' : undefined,
       }).addTo(map);
       polygonLayerRef.current = polygon;
     } else {
       const polyline = L.polyline(latLngs, {
-        color: '#6B8B78',
+        color: '#475569',
         weight: 2,
         dashArray: '6, 6',
       }).addTo(map);
@@ -331,18 +331,18 @@ export function ParcelDrawingMap({
   };
 
   return (
-    <div className={`relative w-full ${heightClass} bg-[#16251E] rounded-[28px] border border-[#6B8B78]/25 overflow-hidden flex flex-col shadow-sm select-none font-['Plus_Jakarta_Sans',sans-serif]`}>
+    <div className={`relative w-full ${heightClass} bg-[#16251E] rounded-[12px] border border-[#475569]/25 overflow-hidden flex flex-col shadow-sm select-none font-sans`}>
       {/* Top Floating Map Controls */}
-      <div className="absolute top-3 left-3 z-[1000] flex flex-wrap items-center gap-2 bg-[#F4F1EA]/95 backdrop-blur-md border border-[#D9D1B8] p-1.5 rounded-full text-xs text-[#1B2A24] shadow-md">
+      <div className="absolute top-3 left-3 z-[1000] flex flex-wrap items-center gap-2 bg-[#F4F8F9]/95 backdrop-blur-md border border-[#edf0f3] p-1.5 rounded-full text-xs text-[#111827] shadow-md">
         {/* Layer Selector */}
-        <div className="flex items-center gap-1 bg-[#EAE4D3] p-0.5 rounded-full border border-[#D9D1B8]">
+        <div className="flex items-center gap-1 bg-[#FCFCFE] p-0.5 rounded-full border border-[#edf0f3]">
           <button
             type="button"
             onClick={() => setMapType('SATELLITE')}
             className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-all cursor-pointer ${
               mapType === 'SATELLITE'
-                ? 'bg-[#355044] text-[#F4F1EA] shadow-sm'
-                : 'text-[#6B8B78] hover:text-[#1B2A24]'
+                ? 'bg-[#0F6938] text-[#F4F8F9] shadow-sm'
+                : 'text-[#475569] hover:text-[#111827]'
             }`}
           >
             Satélite (Esri)
@@ -352,23 +352,23 @@ export function ParcelDrawingMap({
             onClick={() => setMapType('STREET')}
             className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-all cursor-pointer ${
               mapType === 'STREET'
-                ? 'bg-[#355044] text-[#F4F1EA] shadow-sm'
-                : 'text-[#6B8B78] hover:text-[#1B2A24]'
+                ? 'bg-[#0F6938] text-[#F4F8F9] shadow-sm'
+                : 'text-[#475569] hover:text-[#111827]'
             }`}
           >
             Calles (OSM)
           </button>
         </div>
 
-        <div className="h-4 w-px bg-[#D9D1B8] hidden sm:block" />
+        <div className="h-4 w-px bg-[#edf0f3] hidden sm:block" />
 
         {/* Municipality Fast-Zoom */}
         <div className="flex items-center gap-1.5 text-[11px]">
-          <Compass className="w-3.5 h-3.5 text-[#355044]" />
+          <Compass className="w-3.5 h-3.5 text-[#0F6938]" />
           <select
             value={currentMuni}
             onChange={(e) => handleMunicipalityChange(e.target.value)}
-            className="bg-[#EAE4D3] border border-[#D9D1B8] rounded-full px-2.5 py-1 text-[#1B2A24] text-[11px] font-medium focus:outline-none shadow-sm cursor-pointer"
+            className="bg-[#FCFCFE] border border-[#edf0f3] rounded-full px-2.5 py-1 text-[#111827] text-[11px] font-medium focus:outline-none shadow-sm cursor-pointer"
           >
             {EDOMEX_FOREST_MUNICIPALITIES.map((m) => (
               <option key={m.name} value={m.name}>
@@ -382,20 +382,20 @@ export function ParcelDrawingMap({
         <button
           type="button"
           onClick={handleLocateMe}
-          className="flex items-center gap-1.5 px-3 py-1 bg-[#D9D1B8] hover:bg-[#cfc6ab] text-[#355044] font-semibold rounded-full text-[11px] transition-colors shadow-sm cursor-pointer"
+          className="flex items-center gap-1.5 px-3 py-1 bg-[#edf0f3] hover:bg-[#D3D9E1] text-[#0F6938] font-semibold rounded-full text-[11px] transition-colors shadow-sm cursor-pointer"
           title="Centrar en mi ubicación GPS"
         >
-          <Navigation className="w-3 h-3 text-[#355044]" />
+          <Navigation className="w-3 h-3 text-[#0F6938]" />
           <span className="hidden sm:inline">Mi GPS</span>
         </button>
       </div>
 
       {/* Floating Zoom Controls */}
-      <div className="absolute top-3 right-3 z-[1000] flex flex-col gap-1 bg-[#F4F1EA]/95 backdrop-blur-md border border-[#D9D1B8] p-1 rounded-2xl shadow-md text-[#355044]">
+      <div className="absolute top-3 right-3 z-[1000] flex flex-col gap-1 bg-[#F4F8F9]/95 backdrop-blur-md border border-[#edf0f3] p-1 rounded-[12px] shadow-md text-[#0F6938]">
         <button
           type="button"
           onClick={() => mapInstanceRef.current?.zoomIn()}
-          className="p-1.5 hover:bg-[#EAE4D3] rounded-xl transition-colors cursor-pointer"
+          className="p-1.5 hover:bg-[#FCFCFE] rounded-xl transition-colors cursor-pointer"
           title="Acercar"
         >
           <ZoomIn className="w-4 h-4" />
@@ -403,7 +403,7 @@ export function ParcelDrawingMap({
         <button
           type="button"
           onClick={() => mapInstanceRef.current?.zoomOut()}
-          className="p-1.5 hover:bg-[#EAE4D3] rounded-xl transition-colors cursor-pointer"
+          className="p-1.5 hover:bg-[#FCFCFE] rounded-xl transition-colors cursor-pointer"
           title="Alejar"
         >
           <ZoomOut className="w-4 h-4" />
@@ -412,8 +412,8 @@ export function ParcelDrawingMap({
 
       {/* Toast Alert Banner */}
       {alertMsg && (
-        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-[1001] bg-[#F9EDE8] border border-[#E8C8B8] text-[#9A381E] px-4 py-2.5 rounded-2xl text-xs font-semibold shadow-xl flex items-center gap-2 backdrop-blur-md">
-          <AlertCircle className="w-4 h-4 text-[#E0643A] shrink-0" />
+        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-[1001] bg-[#FDE8E8] border border-[#FECACA] text-[#DC2626] px-4 py-2.5 rounded-[12px] text-xs font-semibold shadow-xl flex items-center gap-2 backdrop-blur-md">
+          <AlertCircle className="w-4 h-4 text-[#DC2626] shrink-0" />
           <span>{alertMsg}</span>
         </div>
       )}
@@ -422,39 +422,39 @@ export function ParcelDrawingMap({
       <div ref={mapContainerRef} className="w-full flex-1 z-0 cursor-crosshair" />
 
       {/* Bottom Map Drawing Toolbar and Real-Time Metrics */}
-      <div className="absolute bottom-3 left-3 right-3 z-[1000] flex flex-wrap items-center justify-between gap-2.5 bg-[#F4F1EA]/95 backdrop-blur-md border border-[#D9D1B8] p-3 rounded-2xl shadow-lg">
+      <div className="absolute bottom-3 left-3 right-3 z-[1000] flex flex-wrap items-center justify-between gap-2.5 bg-[#F4F8F9]/95 backdrop-blur-md border border-[#edf0f3] p-3 rounded-[12px] shadow-lg">
         {/* Geometry Metrics */}
         <div className="flex items-center gap-3 text-xs">
           <div className="flex items-center gap-1.5">
-            <span className="text-[#6B8B78]">Vértices:</span>
+            <span className="text-[#475569]">Vértices:</span>
             <span className={`font-bold px-2 py-0.5 rounded-full text-xs tabular-nums ${
               vertices.length >= 3
-                ? 'bg-[#E5ECE3] text-[#355044]'
-                : 'bg-[#D9D1B8] text-[#1B2A24]'
+                ? 'bg-[#E6F2E4] text-[#0F6938]'
+                : 'bg-[#edf0f3] text-[#111827]'
             }`}>
               {vertices.length}
             </span>
           </div>
 
-          <div className="h-3.5 w-px bg-[#D9D1B8]" />
+          <div className="h-3.5 w-px bg-[#edf0f3]" />
 
           <div className="flex items-center gap-1">
-            <span className="text-[#6B8B78]">Superficie:</span>
-            <span className="font-['Outfit',sans-serif] text-base font-light text-[#355044] tabular-nums">
+            <span className="text-[#475569]">Superficie:</span>
+            <span className="font-sans text-base font-light text-[#0F6938] tabular-nums">
               {areaHa.toFixed(2)} ha
             </span>
           </div>
 
-          <div className="h-3.5 w-px bg-[#D9D1B8] hidden sm:block" />
+          <div className="h-3.5 w-px bg-[#edf0f3] hidden sm:block" />
 
           <div className="items-center gap-1 hidden sm:flex">
-            <span className="text-[#6B8B78]">Perímetro:</span>
-            <span className="font-medium text-[#1B2A24] tabular-nums">{perimeterM.toLocaleString()} m</span>
+            <span className="text-[#475569]">Perímetro:</span>
+            <span className="font-medium text-[#111827] tabular-nums">{perimeterM.toLocaleString()} m</span>
           </div>
 
           {isSelfIntersecting && (
-            <span className="text-xs text-[#9A381E] font-bold bg-[#F9EDE8] px-2.5 py-0.5 rounded-full border border-[#E8C8B8] flex items-center gap-1">
-              <AlertCircle className="w-3.5 h-3.5 text-[#E0643A]" />
+            <span className="text-xs text-[#DC2626] font-bold bg-[#FDE8E8] px-2.5 py-0.5 rounded-full border border-[#FECACA] flex items-center gap-1">
+              <AlertCircle className="w-3.5 h-3.5 text-[#DC2626]" />
               <span>Auto-intersección detectada</span>
             </span>
           )}
@@ -466,7 +466,7 @@ export function ParcelDrawingMap({
             type="button"
             onClick={handleUndo}
             disabled={vertices.length === 0}
-            className="flex items-center gap-1 px-3 py-1.5 bg-[#D9D1B8] hover:bg-[#cfc6ab] disabled:opacity-40 disabled:pointer-events-none text-[#1B2A24] rounded-full text-xs font-medium transition-colors shadow-sm cursor-pointer"
+            className="flex items-center gap-1 px-3 py-1.5 bg-[#edf0f3] hover:bg-[#D3D9E1] disabled:opacity-40 disabled:pointer-events-none text-[#111827] rounded-full text-xs font-medium transition-colors shadow-sm cursor-pointer"
             title="Deshacer último vértice"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -477,7 +477,7 @@ export function ParcelDrawingMap({
             type="button"
             onClick={handleClear}
             disabled={vertices.length === 0}
-            className="flex items-center gap-1 px-3 py-1.5 bg-[#D9D1B8] hover:bg-[#F9EDE8] hover:text-[#9A381E] disabled:opacity-40 disabled:pointer-events-none text-[#1B2A24] rounded-full text-xs font-medium transition-colors shadow-sm cursor-pointer"
+            className="flex items-center gap-1 px-3 py-1.5 bg-[#edf0f3] hover:bg-[#FDE8E8] hover:text-[#DC2626] disabled:opacity-40 disabled:pointer-events-none text-[#111827] rounded-full text-xs font-medium transition-colors shadow-sm cursor-pointer"
             title="Borrar todo el polígono"
           >
             <Trash2 className="w-3.5 h-3.5" />
@@ -495,8 +495,8 @@ export function ParcelDrawingMap({
               <span>Cerrar Polígono</span>
             </button>
           ) : (
-            <span className="flex items-center gap-1.5 px-3 py-1 bg-[#E5ECE3] text-[#355044] font-bold text-xs rounded-full shadow-sm">
-              <CheckCircle2 className="w-3.5 h-3.5 text-[#355044]" />
+            <span className="flex items-center gap-1.5 px-3 py-1 bg-[#E6F2E4] text-[#0F6938] font-bold text-xs rounded-full shadow-sm">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#0F6938]" />
               <span>Polígono Cerrado</span>
             </span>
           )}

@@ -54,7 +54,7 @@ export const ForestEvolutionChart: React.FC<ForestEvolutionChartProps> = ({
     if (selectedMetric === 'approved') {
       return {
         label: 'Cobertura Forestal Aprobada (probosque-v1.0)',
-        color: '#355044',
+        color: '#0F6938',
       };
     }
     if (selectedMetric === 'native') {
@@ -67,7 +67,7 @@ export const ForestEvolutionChart: React.FC<ForestEvolutionChartProps> = ({
     const found = availableClasses.find((c) => c.code === code);
     return {
       label: found ? `${found.name_es} (código ${found.code})` : `Clase ${code}`,
-      color: found?.hex_color || '#355044',
+      color: found?.hex_color || '#0F6938',
     };
   }, [selectedMetric, availableClasses]);
 
@@ -160,13 +160,13 @@ export const ForestEvolutionChart: React.FC<ForestEvolutionChartProps> = ({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 animate-fadeIn">
       {/* Left 2 Columns: Interactive SVG Evolution Chart + Net Change Summary */}
-      <div className="lg:col-span-2 rounded-2xl bg-[#F4F1EA] p-4 space-y-3 shadow-inner flex flex-col justify-between">
+      <div className="lg:col-span-2 rounded-[12px] bg-[#F4F8F9] p-4 space-y-3 shadow-inner flex flex-col justify-between">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <span className="text-xs font-semibold text-[#1B2A24] block">
+            <span className="text-xs font-semibold text-[#111827] block">
               Historial de Evolución Territorial (2010–2025)
             </span>
-            <span className="text-[11px] text-[#6B8B78]">
+            <span className="text-[11px] text-[#475569]">
               Haz clic en cualquier año de la gráfica o tabla para sincronizar el mapa
             </span>
           </div>
@@ -175,7 +175,7 @@ export const ForestEvolutionChart: React.FC<ForestEvolutionChartProps> = ({
             aria-label="Seleccionar serie de cobertura"
             value={selectedMetric}
             onChange={(e) => setSelectedMetric(e.target.value as MetricFilterKey)}
-            className="rounded-xl bg-[#EAE4D3] border border-[#6B8B78]/25 px-3 py-1.5 text-xs font-medium text-[#1B2A24] focus:outline-none"
+            className="rounded-xl bg-[#FCFCFE] border border-[#D3D9E1] px-3 py-1.5 text-xs font-medium text-[#111827] focus:outline-none"
           >
             <option value="approved">Cobertura Forestal Aprobada (probosque-v1.0)</option>
             <option value="native">Bosque Nativo Exclusivo (88, 89, 3)</option>
@@ -188,30 +188,30 @@ export const ForestEvolutionChart: React.FC<ForestEvolutionChartProps> = ({
         </div>
 
         {/* Period Net Change Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 rounded-xl bg-[#EAE4D3] p-2.5 text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 rounded-xl bg-[#FCFCFE] p-2.5 text-xs">
           <div>
-            <span className="text-[10px] text-[#6B8B78] block">Año inicial ({periodStartYear})</span>
-            <strong className="font-['Outfit',sans-serif] text-sm font-semibold text-[#1B2A24] tabular-nums">
+            <span className="text-[10px] text-[#475569] block">Año inicial ({periodStartYear})</span>
+            <strong className="font-sans text-sm font-semibold text-[#111827] tabular-nums">
               {startVal !== null ? `${Math.round(startVal).toLocaleString('es-MX')} ha` : 'Sin dato'}
             </strong>
           </div>
           <div>
-            <span className="text-[10px] text-[#6B8B78] block">Año final ({periodEndYear})</span>
-            <strong className="font-['Outfit',sans-serif] text-sm font-semibold text-[#1B2A24] tabular-nums">
+            <span className="text-[10px] text-[#475569] block">Año final ({periodEndYear})</span>
+            <strong className="font-sans text-sm font-semibold text-[#111827] tabular-nums">
               {endVal !== null ? `${Math.round(endVal).toLocaleString('es-MX')} ha` : 'Sin dato'}
             </strong>
           </div>
           <div>
-            <span className="text-[10px] text-[#6B8B78] block">Cambio neto ({periodStartYear}→{periodEndYear})</span>
+            <span className="text-[10px] text-[#475569] block">Cambio neto ({periodStartYear}→{periodEndYear})</span>
             <strong
-              className={`font-['Outfit',sans-serif] text-sm font-semibold inline-flex items-center gap-1 tabular-nums ${
+              className={`font-sans text-sm font-semibold inline-flex items-center gap-1 tabular-nums ${
                 netChangeHa === null
-                  ? 'text-[#6B8B78]'
+                  ? 'text-[#475569]'
                   : netChangeHa > 0
-                  ? 'text-[#355044]'
+                  ? 'text-[#0F6938]'
                   : netChangeHa < 0
-                  ? 'text-[#E0643A]'
-                  : 'text-[#1B2A24]'
+                  ? 'text-[#DC2626]'
+                  : 'text-[#111827]'
               }`}
             >
               {netChangeHa === null ? (
@@ -234,14 +234,14 @@ export const ForestEvolutionChart: React.FC<ForestEvolutionChartProps> = ({
             </strong>
           </div>
           <div>
-            <span className="text-[10px] text-[#6B8B78] block">Variación porcentual</span>
+            <span className="text-[10px] text-[#475569] block">Variación porcentual</span>
             <strong
-              className={`font-['Outfit',sans-serif] text-sm font-semibold tabular-nums ${
+              className={`font-sans text-sm font-semibold tabular-nums ${
                 relativeChangeText.startsWith('+')
-                  ? 'text-[#355044]'
+                  ? 'text-[#0F6938]'
                   : relativeChangeText.startsWith('-')
-                  ? 'text-[#E0643A]'
-                  : 'text-[#6B8B78]'
+                  ? 'text-[#DC2626]'
+                  : 'text-[#475569]'
               }`}
             >
               {relativeChangeText}
@@ -268,7 +268,7 @@ export const ForestEvolutionChart: React.FC<ForestEvolutionChartProps> = ({
                     y1={yPos}
                     x2={svgWidth - padRight}
                     y2={yPos}
-                    stroke="#6B8B78"
+                    stroke="#475569"
                     strokeOpacity={0.2}
                     strokeDasharray="3 3"
                   />
@@ -276,7 +276,7 @@ export const ForestEvolutionChart: React.FC<ForestEvolutionChartProps> = ({
                     x={padLeft - 6}
                     y={yPos + 3.5}
                     textAnchor="end"
-                    className="fill-[#6B8B78] text-[10px] tabular-nums"
+                    className="fill-[#475569] text-[10px] tabular-nums"
                   >
                     {Math.round(yVal).toLocaleString('es-MX')}
                   </text>
@@ -311,7 +311,7 @@ export const ForestEvolutionChart: React.FC<ForestEvolutionChartProps> = ({
                       y={svgHeight - 8}
                       textAnchor="middle"
                       className={`text-[10px] tabular-nums ${
-                        isSelected ? 'fill-[#E0643A] font-bold' : 'fill-[#6B8B78]'
+                        isSelected ? 'fill-[#DC2626] font-bold' : 'fill-[#475569]'
                       }`}
                     >
                       {pt.year}
@@ -332,7 +332,7 @@ export const ForestEvolutionChart: React.FC<ForestEvolutionChartProps> = ({
                           cx={x}
                           cy={getY(pt.valueHa)}
                           r={7.5}
-                          fill="#E0643A"
+                          fill="#DC2626"
                           fillOpacity={0.22}
                         />
                       )}
@@ -340,8 +340,8 @@ export const ForestEvolutionChart: React.FC<ForestEvolutionChartProps> = ({
                         cx={x}
                         cy={getY(pt.valueHa)}
                         r={isSelected ? 5 : isHovered ? 4.5 : 3.2}
-                        fill={isSelected ? '#E0643A' : metricMeta.color}
-                        stroke="#F4F1EA"
+                        fill={isSelected ? '#DC2626' : metricMeta.color}
+                        stroke="#F4F8F9"
                         strokeWidth={1.5}
                       />
                     </g>
@@ -352,11 +352,11 @@ export const ForestEvolutionChart: React.FC<ForestEvolutionChartProps> = ({
           </svg>
 
           {inspectedPoint && (
-            <div className="flex items-center justify-between text-[11px] text-[#6B8B78] pt-1 border-t border-[#6B8B78]/15">
+            <div className="flex items-center justify-between text-[11px] text-[#475569] pt-1 border-t border-[#D3D9E1]">
               <span>
-                Corte inspeccionado: <strong className="text-[#1B2A24]">{inspectedPoint.year}</strong>
+                Corte inspeccionado: <strong className="text-[#111827]">{inspectedPoint.year}</strong>
               </span>
-              <span className="tabular-nums font-semibold text-[#355044]">
+              <span className="tabular-nums font-semibold text-[#0F6938]">
                 {inspectedPoint.valueHa !== null
                   ? `${inspectedPoint.valueHa.toLocaleString('es-MX', { maximumFractionDigits: 1 })} ha`
                   : 'Pendiente de ingesta'}
@@ -367,24 +367,24 @@ export const ForestEvolutionChart: React.FC<ForestEvolutionChartProps> = ({
       </div>
 
       {/* Right Column: Accessible Year-by-Year Data Table (2010–2025) */}
-      <div className="rounded-2xl bg-[#F4F1EA] p-4 space-y-2.5 shadow-inner flex flex-col">
+      <div className="rounded-[12px] bg-[#F4F8F9] p-4 space-y-2.5 shadow-inner flex flex-col">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-[#1B2A24]">Tabla anual accesible (2010–2025)</span>
-          <span className="text-[10px] font-semibold bg-[#D9D1B8] text-[#355044] px-2 py-0.5 rounded-full">
+          <span className="text-xs font-semibold text-[#111827]">Tabla anual accesible (2010–2025)</span>
+          <span className="text-[10px] font-semibold bg-[#edf0f3] text-[#0F6938] px-2 py-0.5 rounded-full">
             16 cortes
           </span>
         </div>
 
-        <div className="max-h-56 overflow-y-auto rounded-xl border border-[#6B8B78]/15 bg-[#EAE4D3]">
+        <div className="max-h-56 overflow-y-auto rounded-xl border border-[#D3D9E1] bg-[#FCFCFE]">
           <table className="w-full text-left text-xs border-collapse">
-            <thead className="sticky top-0 bg-[#D9D1B8] text-[#1B2A24] text-[11px]">
+            <thead className="sticky top-0 bg-[#edf0f3] text-[#111827] text-[11px]">
               <tr>
                 <th className="py-1.5 px-2.5 font-semibold">Año</th>
                 <th className="py-1.5 px-2.5 font-semibold text-right">Superficie (ha)</th>
                 <th className="py-1.5 px-2.5 font-semibold text-right">Var. anual</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#6B8B78]/15">
+            <tbody className="divide-y divide-[#475569]/15">
               {points.map((pt, idx) => {
                 const prevVal = idx > 0 ? points[idx - 1].valueHa : null;
                 const diff =
@@ -396,8 +396,8 @@ export const ForestEvolutionChart: React.FC<ForestEvolutionChartProps> = ({
                     onClick={() => onSelectYear?.(pt.year)}
                     className={`cursor-pointer transition-colors ${
                       isActiveRow
-                        ? 'bg-[#355044] text-[#F4F1EA] font-semibold'
-                        : 'hover:bg-[#D9D1B8]/60 text-[#1B2A24]'
+                        ? 'bg-[#0F6938] text-[#F4F8F9] font-semibold'
+                        : 'hover:bg-[#edf0f3]/60 text-[#111827]'
                     }`}
                   >
                     <td className="py-1.5 px-2.5 tabular-nums">{pt.year}</td>
@@ -409,14 +409,14 @@ export const ForestEvolutionChart: React.FC<ForestEvolutionChartProps> = ({
                     <td
                       className={`py-1.5 px-2.5 text-right tabular-nums text-[11px] ${
                         isActiveRow
-                          ? 'text-[#B9C8B2]'
+                          ? 'text-[#E6F2E4]'
                           : diff === null
-                          ? 'text-[#6B8B78]'
+                          ? 'text-[#475569]'
                           : diff > 0
-                          ? 'text-[#355044]'
+                          ? 'text-[#0F6938]'
                           : diff < 0
-                          ? 'text-[#E0643A]'
-                          : 'text-[#6B8B78]'
+                          ? 'text-[#DC2626]'
+                          : 'text-[#475569]'
                       }`}
                     >
                       {diff === null

@@ -146,15 +146,15 @@ function getPressureMeta(cat: PressureCategory): {
         label: 'Baja',
         shortRange: '< 10 ha',
         fillHex: '#C5CEB8',
-        badgeClass: 'bg-[#E1E8DA] text-[#355044]',
-        dotHex: '#6B8B78',
+        badgeClass: 'bg-[#E1E8DA] text-[#0F6938]',
+        dotHex: '#475569',
       };
     case 'none':
       return {
         label: 'Sin pérdida',
         shortRange: '0 ha',
         fillHex: '#E5E0CE',
-        badgeClass: 'bg-[#EAE4D3] text-[#6B8B78]',
+        badgeClass: 'bg-[#FCFCFE] text-[#475569]',
         dotHex: '#9BA59C',
       };
     default:
@@ -162,7 +162,7 @@ function getPressureMeta(cat: PressureCategory): {
         label: 'Sin dato',
         shortRange: '—',
         fillHex: '#DDD7C3',
-        badgeClass: 'bg-[#EAE4D3] text-[#6B8B78]',
+        badgeClass: 'bg-[#FCFCFE] text-[#475569]',
         dotHex: '#9BA59C',
       };
   }
@@ -436,7 +436,7 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
 
   return (
     <div
-      className="flex-1 overflow-y-auto overflow-x-hidden bg-[#F4F1EA] text-[#1B2A24] font-['Plus_Jakarta_Sans',sans-serif]"
+      className="flex-1 overflow-y-auto overflow-x-hidden bg-[#F4F8F9] text-[#111827] font-sans"
       aria-label="Vista de monitoreo satelital de incendios forestales"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-10">
@@ -444,7 +444,7 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
         <section className="space-y-6">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
             <div className="space-y-1.5 min-w-0">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-[#6B8B78]">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-[#475569]">
                 <span className="inline-flex items-center gap-1.5 font-semibold text-[#9E2F12]">
                   <Flame className="w-3.5 h-3.5 text-[#E0643A]" />
                   <span>Monitoreo satelital de incendios forestales</span>
@@ -452,33 +452,33 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
                 <span>·</span>
                 <span>Pérdida arbórea por fuego (UMD/GLAD v1.13 · 30 m)</span>
               </div>
-              <h1 className="font-['Outfit',sans-serif] text-2xl sm:text-3xl lg:text-4xl font-light tracking-tight text-[#1B2A24] flex flex-wrap items-baseline gap-2.5">
+              <h1 className="font-sans text-2xl sm:text-3xl lg:text-4xl font-light tracking-tight text-[#111827] flex flex-wrap items-baseline gap-2.5">
                 <span>{regionName}</span>
-                <span className="text-xs sm:text-sm font-medium text-[#355044] bg-[#D9D1B8] px-2.5 py-0.5 rounded-full tabular-nums">
+                <span className="text-xs sm:text-sm font-medium text-[#0F6938] bg-[#edf0f3] px-2.5 py-0.5 rounded-full tabular-nums">
                   Clave {regionCode}
                 </span>
               </h1>
-              <p className="text-xs sm:text-sm text-[#6B8B78] tabular-nums">
+              <p className="text-xs sm:text-sm text-[#475569] tabular-nums">
                 Superficie oficial INEGI (dic-2023):{' '}
-                <strong className="text-[#1B2A24] font-semibold">
+                <strong className="text-[#111827] font-semibold">
                   {officialAreaHa.toLocaleString('es-MX', { maximumFractionDigits: 1 })} ha
                 </strong>
                 {' · '}
-                Periodo analizado: <strong className="text-[#1B2A24] font-semibold">{safeFrom}–{safeTo}</strong>
+                Periodo analizado: <strong className="text-[#111827] font-semibold">{safeFrom}–{safeTo}</strong>
                 {' · '}
                 Umbral de dosel &ge; 30%
               </p>
             </div>
 
             {/* Single Recessed Clay Well for Territory, Period & Map Return */}
-            <div className="rounded-3xl bg-[#EAE4D3] p-3 sm:p-3.5 shadow-[inset_4px_4px_10px_rgba(107,139,120,0.18),inset_-4px_-4px_10px_rgba(255,255,255,0.85)] flex flex-wrap items-center gap-2.5">
-              <label className="flex items-center gap-1.5 text-xs text-[#6B8B78]">
+            <div className="rounded-[12px] bg-[#FCFCFE] p-3 sm:p-3.5 border border-[#D3D9E1] shadow-[0_4px_12px_rgba(15,23,42,0.08)] flex flex-wrap items-center gap-2.5">
+              <label className="flex items-center gap-1.5 text-xs text-[#475569]">
                 <span className="sr-only">Seleccionar territorio</span>
                 <select
                   aria-label="Territorio analizado en incendios"
                   value={regionCode}
                   onChange={(e) => onSelectMunicipality(e.target.value)}
-                  className="rounded-full bg-[#F4F1EA] border border-[#6B8B78]/25 px-3 py-1.5 text-xs font-semibold text-[#1B2A24] focus:outline-none focus:ring-2 focus:ring-[#355044]/40 max-w-[215px]"
+                  className="rounded-full bg-[#F4F8F9] border border-[#D3D9E1] px-3 py-1.5 text-xs font-semibold text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#0F6938]/40 max-w-[215px]"
                 >
                   <option value="15">Estado de México (Total)</option>
                   {sortedMunicipalities.map((m) => (
@@ -498,7 +498,7 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
                     const nextTo = nextFrom >= safeTo ? Math.min(2025, nextFrom + 1) : safeTo;
                     onChangeRange(nextFrom, nextTo);
                   }}
-                  className="rounded-full bg-[#F4F1EA] border border-[#6B8B78]/25 px-2.5 py-1.5 text-xs font-semibold text-[#1B2A24] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#355044]/40"
+                  className="rounded-full bg-[#F4F8F9] border border-[#D3D9E1] px-2.5 py-1.5 text-xs font-semibold text-[#111827] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#0F6938]/40"
                 >
                   {ALL_YEARS.filter((y) => y < 2025).map((y) => (
                     <option key={y} value={y}>
@@ -506,7 +506,7 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
                     </option>
                   ))}
                 </select>
-                <span className="text-[#6B8B78] font-medium">a</span>
+                <span className="text-[#475569] font-medium">a</span>
                 <select
                   aria-label="Año final de serie de incendios"
                   value={safeTo}
@@ -515,7 +515,7 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
                     const nextFrom = nextTo <= safeFrom ? Math.max(2010, nextTo - 1) : safeFrom;
                     onChangeRange(nextFrom, nextTo);
                   }}
-                  className="rounded-full bg-[#F4F1EA] border border-[#6B8B78]/25 px-2.5 py-1.5 text-xs font-semibold text-[#1B2A24] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#355044]/40"
+                  className="rounded-full bg-[#F4F8F9] border border-[#D3D9E1] px-2.5 py-1.5 text-xs font-semibold text-[#111827] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#0F6938]/40"
                 >
                   {ALL_YEARS.filter((y) => y > safeFrom).map((y) => (
                     <option key={y} value={y}>
@@ -527,7 +527,7 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onChangeRange(2010, 2025)}
-                    className="px-2.5 py-1.5 rounded-full bg-[#D9D1B8] hover:bg-[#B9C8B2] text-[11px] font-semibold text-[#1B2A24] transition-colors"
+                    className="px-2.5 py-1.5 rounded-full bg-[#edf0f3] hover:bg-[#E6F2E4] text-[11px] font-semibold text-[#111827] transition-colors"
                   >
                     2010–2025
                   </button>
@@ -537,9 +537,9 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenYearOnMap(effectiveYear, 'fire_loss')}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#355044] hover:bg-[#1B2A24] text-[#F4F1EA] px-3.5 py-1.5 text-xs font-semibold transition-colors shadow-xs"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#0F6938] hover:bg-[#0B572E] text-white px-3.5 py-1.5 text-xs font-semibold transition-colors shadow-xs"
               >
-                <MapIcon className="w-3.5 h-3.5 text-[#A3C962]" />
+                <MapIcon className="w-3.5 h-3.5 text-[#80c28a]" />
                 <span>Ver zonas en mapa ({effectiveYear})</span>
               </button>
             </div>
@@ -547,22 +547,22 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
 
           {/* Open-Air Editorial Verdict Strip (100% Focused on Fire-Driven Tree Cover Loss) */}
           {isLoadingFires && !isFireLossReady ? (
-            <div className="border-y border-[#6B8B78]/20 py-5 flex items-center gap-3 text-xs text-[#6B8B78] animate-pulse">
-              <div className="w-8 h-8 rounded-xl bg-[#D9D1B8]" />
+            <div className="border-y border-[#D3D9E1] py-5 flex items-center gap-3 text-xs text-[#475569] animate-pulse">
+              <div className="w-8 h-8 rounded-xl bg-[#edf0f3]" />
               <div className="space-y-1.5 flex-1">
-                <div className="h-3.5 w-64 rounded bg-[#D9D1B8]" />
-                <div className="h-3 w-80 rounded bg-[#D9D1B8]/70" />
+                <div className="h-3.5 w-64 rounded bg-[#edf0f3]" />
+                <div className="h-3 w-80 rounded bg-[#edf0f3]/70" />
               </div>
             </div>
           ) : isFireLossUnavailable ? (
-            <div className="rounded-2xl bg-[#F9DFD5]/80 border border-[#E0643A]/35 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <div className="rounded-[12px] bg-[#FDE8E8]/80 border border-[#DC2626]/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
               <div className="flex items-start gap-3">
                 <AlertTriangle className="w-5 h-5 text-[#E0643A] shrink-0 mt-0.5" />
                 <div className="space-y-0.5">
-                  <h2 className="font-semibold text-[#1B2A24]">
+                  <h2 className="font-semibold text-[#111827]">
                     Servicio histórico de incendios forestales (UMD/GLAD v1.13) no disponible temporalmente
                   </h2>
-                  <p className="text-[#6B8B78]">
+                  <p className="text-[#475569]">
                     No fue posible consultar la serie de pérdida arbórea por fuego para {regionName} ({regionCode}). La falta de respuesta no equivale a cero afectación.
                   </p>
                 </div>
@@ -570,31 +570,31 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
               <button
                 type="button"
                 onClick={onRetryFireData}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#E0643A] hover:bg-[#c9532b] text-white font-semibold shrink-0"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#DC2626] hover:bg-[#B91C1C] text-white font-semibold shrink-0"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>Reintentar consulta</span>
               </button>
             </div>
           ) : !isFireLossReady ? (
-            <div className="rounded-2xl bg-[#EAE4D3] border border-[#6B8B78]/20 p-4 flex items-center gap-3 text-xs">
+            <div className="rounded-[12px] bg-[#FCFCFE] border border-[#D3D9E1] p-4 flex items-center gap-3 text-xs">
               <Clock className="w-5 h-5 text-[#E0643A] shrink-0" />
               <div>
-                <h2 className="font-semibold text-[#1B2A24]">Serie UMD/GLAD en cola de ingesta</h2>
-                <p className="text-[#6B8B78]">
+                <h2 className="font-semibold text-[#111827]">Serie UMD/GLAD en cola de ingesta</h2>
+                <p className="text-[#475569]">
                   Aún no hay registros de pérdida arbórea por incendios cargados para {regionName} ({regionCode}).
                 </p>
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 border-y border-[#6B8B78]/20 py-5 lg:divide-x lg:divide-[#6B8B78]/20">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 border-y border-[#D3D9E1] py-5 lg:divide-x lg:divide-[#475569]/20">
               {/* Verdict 1: Accumulated Fire-Driven Tree Cover Loss */}
               <div className="space-y-1">
-                <span className="text-xs font-medium text-[#6B8B78] block">
+                <span className="text-xs font-medium text-[#475569] block">
                   Pérdida arbórea por incendios ({safeFrom}–{safeTo})
                 </span>
                 <div className="flex items-baseline gap-2 flex-wrap tabular-nums">
-                  <span className="font-['Outfit',sans-serif] text-3xl sm:text-4xl font-light tracking-tight text-[#9E2F12]">
+                  <span className="font-sans text-3xl sm:text-4xl font-light tracking-tight text-[#9E2F12]">
                     {formatHa(fireWindowSummary.totalFireHa, 1)}
                   </span>
                   {fireWindowSummary.sharePct !== null && (
@@ -603,14 +603,14 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
                     </span>
                   )}
                 </div>
-                <span className="text-[11px] text-[#6B8B78] block tabular-nums">
-                  Promedio anual: <strong className="text-[#1B2A24]">{formatHa(fireWindowSummary.avgFireHa, 1)}/año</strong> · UMD/GLAD 30 m
+                <span className="text-[11px] text-[#475569] block tabular-nums">
+                  Promedio anual: <strong className="text-[#111827]">{formatHa(fireWindowSummary.avgFireHa, 1)}/año</strong> · UMD/GLAD 30 m
                 </span>
               </div>
 
               {/* Verdict 2: Peak Fire Year */}
               <div className="space-y-1 lg:pl-6">
-                <span className="text-xs font-medium text-[#6B8B78] block">
+                <span className="text-xs font-medium text-[#475569] block">
                   Año de mayor afectación por incendios
                 </span>
                 {fireWindowSummary.peak && fireWindowSummary.peak.fireHa > 0 ? (
@@ -619,7 +619,7 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onSelectYear(fireWindowSummary.peak!.year)}
-                        className="font-['Outfit',sans-serif] text-3xl sm:text-4xl font-light tracking-tight text-[#1B2A24] hover:text-[#9E2F12] transition-colors"
+                        className="font-sans text-3xl sm:text-4xl font-light tracking-tight text-[#111827] hover:text-[#9E2F12] transition-colors"
                       >
                         {fireWindowSummary.peak.year}
                       </button>
@@ -627,30 +627,30 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
                         {formatHa(fireWindowSummary.peak.fireHa, 1)}
                       </span>
                     </div>
-                    <span className="text-[11px] text-[#6B8B78] block tabular-nums">
+                    <span className="text-[11px] text-[#475569] block tabular-nums">
                       {fireWindowSummary.peak.sharePct !== null
                         ? `${fireWindowSummary.peak.sharePct.toFixed(1)}% de la pérdida de dosel de ese año`
                         : 'Pico máximo del periodo analizado'}
                     </span>
                   </>
                 ) : (
-                  <span className="text-sm text-[#6B8B78] block pt-1">Sin eventos de dosel registrados</span>
+                  <span className="text-sm text-[#475569] block pt-1">Sin eventos de dosel registrados</span>
                 )}
               </div>
 
               {/* Verdict 3: Non-Fire Canopy Loss Contrast */}
               <div className="space-y-1.5 lg:pl-6">
-                <span className="text-xs font-medium text-[#6B8B78] block">
+                <span className="text-xs font-medium text-[#475569] block">
                   Incendios frente a otros agentes ({safeFrom}–{safeTo})
                 </span>
                 <div className="flex items-baseline gap-2 flex-wrap tabular-nums">
-                  <span className="font-['Outfit',sans-serif] text-2xl sm:text-3xl font-light text-[#355044]">
+                  <span className="font-sans text-2xl sm:text-3xl font-light text-[#0F6938]">
                     {formatHa(fireWindowSummary.totalNonFireHa, 1)}
                   </span>
-                  <span className="text-xs text-[#6B8B78]">otros factores</span>
+                  <span className="text-xs text-[#475569]">otros factores</span>
                 </div>
                 {fireWindowSummary.totalGrossHa > 0 && (
-                  <div className="h-2 w-full rounded-full overflow-hidden bg-[#D9D1B8] flex">
+                  <div className="h-2 w-full rounded-full overflow-hidden bg-[#edf0f3] flex">
                     <div
                       className="h-full bg-[#C8431C]"
                       style={{
@@ -667,34 +667,34 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
                     />
                   </div>
                 )}
-                <span className="text-[11px] text-[#6B8B78] block tabular-nums">
+                <span className="text-[11px] text-[#475569] block tabular-nums">
                   Pérdida bruta total Hansen: {formatHa(fireWindowSummary.totalGrossHa, 1)}
                 </span>
               </div>
 
               {/* Verdict 4: Exposed Approved Forest Cover (MapBiomas) */}
               <div className="space-y-1 lg:pl-6">
-                <span className="text-xs font-medium text-[#6B8B78] block">
+                <span className="text-xs font-medium text-[#475569] block">
                   Dosel forestal expuesto ({exposedForestContext?.year || safeTo})
                 </span>
                 {exposedForestContext ? (
                   <>
                     <div className="flex items-baseline gap-2 flex-wrap tabular-nums">
-                      <span className="font-['Outfit',sans-serif] text-2xl sm:text-3xl font-light text-[#355044]">
+                      <span className="font-sans text-2xl sm:text-3xl font-light text-[#0F6938]">
                         {formatHa(exposedForestContext.forestHa, 0)}
                       </span>
                       {exposedForestContext.pct !== null && (
-                        <span className="text-xs font-semibold text-[#355044] bg-[#D9D1B8] px-2 py-0.5 rounded-full">
+                        <span className="text-xs font-semibold text-[#0F6938] bg-[#edf0f3] px-2 py-0.5 rounded-full">
                           {exposedForestContext.pct.toFixed(1)}%
                         </span>
                       )}
                     </div>
-                    <span className="text-[11px] text-[#6B8B78] block">
+                    <span className="text-[11px] text-[#475569] block">
                       Cobertura Forestal Aprobada (MapBiomas Col. 1.0)
                     </span>
                   </>
                 ) : (
-                  <span className="text-xs text-[#6B8B78] block pt-1">
+                  <span className="text-xs text-[#475569] block pt-1">
                     {isMunicipalSummaryReady
                       ? `${municipalFireSummary?.municipalities_with_fire_loss || 0} de 125 municipios con afectación por fuego`
                       : 'Consultando cobertura forestal MapBiomas...'}
@@ -711,10 +711,10 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
               <div className="space-y-1">
                 <div className="h-1 w-8 rounded-full bg-[#9E2F12]" />
-                <h2 className="font-['Outfit',sans-serif] text-lg sm:text-xl font-medium text-[#1B2A24]">
+                <h2 className="font-sans text-lg sm:text-xl font-medium text-[#111827]">
                   Pérdida anual de cobertura arbórea por incendios ({safeFrom}–{safeTo})
                 </h2>
-                <p className="text-xs text-[#6B8B78]">
+                <p className="text-xs text-[#475569]">
                   Hectáreas de dosel (&ge; 30%) perdidas directamente por incendios forestales en {regionName}, contrastadas con otros factores de pérdida (UMD/GLAD v1.13, Tyukavina et al., 2022).
                 </p>
               </div>
@@ -722,7 +722,7 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
               <div
                 role="group"
                 aria-label="Modo de visualización de la serie anual de incendios"
-                className="inline-flex items-center gap-0.5 bg-[#D9D1B8] p-0.5 rounded-full text-[11px] font-semibold shrink-0"
+                className="inline-flex items-center gap-0.5 bg-[#edf0f3] p-0.5 rounded-full text-[11px] font-semibold shrink-0"
               >
                 {(
                   [
@@ -737,8 +737,8 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
                     onClick={() => setChartMode(m.key)}
                     className={`px-3 py-1 rounded-full transition-colors ${
                       chartMode === m.key
-                        ? 'bg-[#355044] text-[#F4F1EA]'
-                        : 'text-[#355044] hover:text-[#1B2A24]'
+                        ? 'bg-[#0F6938] text-[#F4F8F9]'
+                        : 'text-[#135f35] hover:text-[#0B572E]'
                     }`}
                   >
                     {m.label}
@@ -747,22 +747,22 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
               </div>
             </div>
 
-            <div className="rounded-3xl bg-[#EAE4D3]/75 border border-[#6B8B78]/20 p-4 sm:p-5 space-y-4">
+            <div className="rounded-[12px] bg-[#FCFCFE]/75 border border-[#D3D9E1] p-4 sm:p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
                 <div className="flex flex-wrap items-center gap-4">
-                  <span className="inline-flex items-center gap-1.5 text-[#1B2A24] font-medium">
+                  <span className="inline-flex items-center gap-1.5 text-[#111827] font-medium">
                     <span className="w-3 h-3 rounded-sm bg-[#C8431C]" />
                     <span>Pérdida directa por incendios (ha)</span>
                   </span>
                   {chartMode === 'stacked' && (
-                    <span className="inline-flex items-center gap-1.5 text-[#1B2A24] font-medium">
+                    <span className="inline-flex items-center gap-1.5 text-[#111827] font-medium">
                       <span className="w-3 h-3 rounded-sm bg-[#9CB2A2]" />
                       <span>Otros agentes sin fuego (ha)</span>
                     </span>
                   )}
                   {chartMode === 'fire_only' && (
-                    <span className="inline-flex items-center gap-1.5 text-[#6B8B78]">
-                      <span className="w-4 h-0.5 bg-[#355044]" />
+                    <span className="inline-flex items-center gap-1.5 text-[#475569]">
+                      <span className="w-4 h-0.5 bg-[#0F6938]" />
                       <span>Media del periodo ({formatHa(fireWindowSummary.avgFireHa, 1)}/año)</span>
                     </span>
                   )}
@@ -770,14 +770,14 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
 
                 {activeChartPoint && (
                   <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
-                    <span className="font-semibold text-[#1B2A24]">
+                    <span className="font-semibold text-[#111827]">
                       Año {activeChartPoint.year}:{' '}
                       <span className="text-[#9E2F12]">
                         {activeChartPoint.fireHa !== null ? formatHa(activeChartPoint.fireHa, 2) : '—'}
                       </span>{' '}
                       por fuego
                       {activeChartPoint.totalGrossHa !== null && (
-                        <span className="text-[#6B8B78] font-normal">
+                        <span className="text-[#475569] font-normal">
                           {' '}
                           de {formatHa(activeChartPoint.totalGrossHa, 2)} totales (
                           {(activeChartPoint.sharePct ?? 0).toFixed(1)}%)
@@ -787,7 +787,7 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onOpenYearOnMap(activeChartPoint.year, 'fire_loss')}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#355044] hover:text-[#E0643A]"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0F6938] hover:text-[#E0643A]"
                     >
                       <span>Ver zonas {activeChartPoint.year} en mapa</span>
                       <ArrowUpRight className="w-3 h-3" />
@@ -813,7 +813,7 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
                           y1={y}
                           x2={annualChart.width - annualChart.padRight}
                           y2={y}
-                          stroke={ratio === 0 ? '#1B2A24' : '#6B8B78'}
+                          stroke={ratio === 0 ? '#111827' : '#475569'}
                           strokeOpacity={ratio === 0 ? 0.45 : 0.18}
                           strokeDasharray={ratio === 0 ? undefined : '3 3'}
                         />
@@ -821,7 +821,7 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
                           x={annualChart.padLeft - 8}
                           y={y + 4}
                           textAnchor="end"
-                          className="text-[10.5px] fill-[#6B8B78] tabular-nums"
+                          className="text-[10.5px] fill-[#475569] tabular-nums"
                         >
                           {chartMode === 'share_pct' ? `${Math.round(val)}%` : formatAxisHa(val)}
                         </text>
@@ -843,7 +843,7 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
                         annualChart.plotH -
                         (fireWindowSummary.avgFireHa / annualChart.maxVal) * annualChart.plotH
                       }
-                      stroke="#355044"
+                      stroke="#0F6938"
                       strokeWidth={1.3}
                       strokeDasharray="4 3"
                     />
@@ -902,7 +902,7 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
                           width={Math.max(8, annualChart.slotW - 4)}
                           height={annualChart.plotH}
                           rx={5}
-                          fill="#D9D1B8"
+                          fill="#edf0f3"
                           fillOpacity={isSelected ? 0.55 : isHovered ? 0.35 : 0}
                         />
 
@@ -946,7 +946,7 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
                           y={annualChart.height - 10}
                           textAnchor="middle"
                           className={`text-[10.5px] tabular-nums ${
-                            isSelected ? 'fill-[#1B2A24] font-bold' : 'fill-[#6B8B78]'
+                            isSelected ? 'fill-[#111827] font-bold' : 'fill-[#475569]'
                           }`}
                         >
                           {pt.year}
@@ -957,8 +957,8 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
                 </svg>
               </div>
 
-              <div className="rounded-2xl bg-[#F4F1EA] border border-[#6B8B78]/20 px-3.5 py-2.5 text-[11px] text-[#6B8B78] leading-relaxed">
-                <strong className="text-[#1B2A24]">Alcance científico UMD/GLAD v1.13:</strong>{' '}
+              <div className="rounded-[12px] bg-[#F4F8F9] border border-[#D3D9E1] px-3.5 py-2.5 text-[11px] text-[#475569] leading-relaxed">
+                <strong className="text-[#111827]">Alcance científico UMD/GLAD v1.13:</strong>{' '}
                 {fireLossStats?.scientific_disclaimer}
               </div>
             </div>
@@ -972,10 +972,10 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
             <div className="flex flex-wrap items-end justify-between gap-2">
               <div className="space-y-1">
                 <div className="h-1 w-8 rounded-full bg-[#E0643A]" />
-                <h2 className="font-['Outfit',sans-serif] text-lg font-medium text-[#1B2A24]">
+                <h2 className="font-sans text-lg font-medium text-[#111827]">
                   Distribución municipal de pérdida por incendios ({safeFrom}–{safeTo})
                 </h2>
-                <p className="text-xs text-[#6B8B78]">
+                <p className="text-xs text-[#475569]">
                   Haz clic en cualquier municipio para consultar su serie histórica de pérdida arbórea por fuego.
                 </p>
               </div>
@@ -987,7 +987,7 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
                   className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors ${
                     showExactFireZones
                       ? 'bg-[#9E2F12] text-white'
-                      : 'bg-[#D9D1B8] text-[#355044] hover:bg-[#B9C8B2]'
+                      : 'bg-[#edf0f3] text-[#0F6938] hover:bg-[#E6F2E4]'
                   }`}
                 >
                   {showExactFireZones ? 'Zonas exactas (30 m)' : 'Solo coropleta'}
@@ -996,7 +996,7 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setMapFocusMode((prev) => (prev === 'state' ? 'territory' : 'state'))}
-                    className="px-2.5 py-1 rounded-full bg-[#D9D1B8] hover:bg-[#B9C8B2] text-[11px] font-semibold text-[#1B2A24]"
+                    className="px-2.5 py-1 rounded-full bg-[#edf0f3] hover:bg-[#E6F2E4] text-[11px] font-semibold text-[#111827]"
                   >
                     {mapFocusMode === 'territory' ? 'Ver todo el estado' : 'Enfocar municipio'}
                   </button>
@@ -1008,18 +1008,18 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
                       onSelectMunicipality('15');
                       setMapFocusMode('state');
                     }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#355044] text-[11px] font-semibold text-[#F4F1EA]"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#0F6938] text-[11px] font-semibold text-[#F4F8F9]"
                   >
-                    <Maximize2 className="w-3 h-3 text-[#A3C962]" />
+                    <Maximize2 className="w-3 h-3 text-[#80c28a]" />
                     <span>Estado (15)</span>
                   </button>
                 )}
               </div>
             </div>
 
-            <div className="rounded-3xl bg-[#EAE4D3]/80 border border-[#6B8B78]/20 p-3.5 space-y-3">
+            <div className="rounded-[12px] bg-[#FCFCFE]/80 border border-[#D3D9E1] p-3.5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs min-h-[24px]">
-                <div className="flex items-center gap-2 text-[#1B2A24] min-w-0">
+                <div className="flex items-center gap-2 text-[#111827] min-w-0">
                   <Crosshair className="w-3.5 h-3.5 text-[#E0643A] shrink-0" />
                   {hoveredMuniSummary ? (
                     <span className="truncate tabular-nums">
@@ -1033,7 +1033,7 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
                         )}
                     </span>
                   ) : (
-                    <span className="text-[#6B8B78] truncate">
+                    <span className="text-[#475569] truncate">
                       {isMunicipalSummaryReady
                         ? `${municipalFireSummary?.municipalities_with_fire_loss || 0} de 125 municipios registran pérdida arbórea por incendios.`
                         : 'Pasa el cursor sobre un municipio para ver su afectación.'}
@@ -1048,7 +1048,7 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
                     className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold transition-colors shrink-0 ${
                       showHotspotsOnMap
                         ? 'bg-[#9E2F12] text-white'
-                        : 'bg-[#D9D1B8] text-[#355044] hover:text-[#1B2A24]'
+                        : 'bg-[#edf0f3] text-[#135f35] hover:text-[#0B572E]'
                     }`}
                   >
                     {showHotspotsOnMap ? 'Ocultar focos FIRMS' : `Superponer focos FIRMS (${allStateHotspots.length})`}
@@ -1056,7 +1056,7 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
                 )}
               </div>
 
-              <div className="relative rounded-2xl bg-[#F4F1EA] border border-[#6B8B78]/15 overflow-hidden">
+              <div className="relative rounded-[12px] bg-[#F4F8F9] border border-[#D3D9E1] overflow-hidden">
                 {projectedMunicipalities.length > 0 ? (
                   <svg
                     viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`}
@@ -1088,11 +1088,11 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
                           : 0.42;
                         const borderColor = showExactFireZones
                           ? isSelected || isHovered
-                            ? '#1B2A24'
-                            : '#6B8B78'
+                            ? '#111827'
+                            : '#475569'
                           : isSelected || isHovered
-                          ? '#1B2A24'
-                          : '#F4F1EA';
+                          ? '#111827'
+                          : '#F4F8F9';
                         return (
                           <path
                             key={m.code}
@@ -1139,7 +1139,7 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
                       <path
                         d={projectedStatePath}
                         fill="none"
-                        stroke="#355044"
+                        stroke="#0F6938"
                         strokeWidth={1.4}
                         strokeOpacity={0.75}
                         pointerEvents="none"
@@ -1163,9 +1163,9 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
                     )}
                   </svg>
                 ) : (
-                  <div className="h-60 flex flex-col items-center justify-center p-6 text-center space-y-2 text-xs text-[#6B8B78]">
+                  <div className="h-60 flex flex-col items-center justify-center p-6 text-center space-y-2 text-xs text-[#475569]">
                     <MapPin className="w-6 h-6 text-[#E0643A]" />
-                    <p className="font-semibold text-[#1B2A24]">Cartografía municipal INEGI en carga</p>
+                    <p className="font-semibold text-[#111827]">Cartografía municipal INEGI en carga</p>
                   </div>
                 )}
               </div>
@@ -1173,13 +1173,13 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px]">
                 {showExactFireZones ? (
                   <div className="flex flex-wrap items-center gap-3">
-                    <span className="font-semibold text-[#355044]">Zonas quemadas (30 m):</span>
+                    <span className="font-semibold text-[#0F6938]">Zonas quemadas (30 m):</span>
                     {[
                       { label: '2010–2014', color: '#f59e0b' },
                       { label: '2015–2019', color: '#ea580c' },
                       { label: '2020–2025', color: '#dc2626' },
                     ].map((ep) => (
-                      <span key={ep.label} className="inline-flex items-center gap-1 text-[#1B2A24]">
+                      <span key={ep.label} className="inline-flex items-center gap-1 text-[#111827]">
                         <span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: ep.color }} />
                         <span>{ep.label}</span>
                       </span>
@@ -1187,13 +1187,13 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
                   </div>
                 ) : (
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <span className="font-semibold text-[#355044]">Pérdida acumulada:</span>
+                    <span className="font-semibold text-[#0F6938]">Pérdida acumulada:</span>
                     {(['very_high', 'high', 'moderate', 'low', 'none'] as const).map((cat) => {
                       const m = getPressureMeta(cat);
                       return (
-                        <span key={cat} className="inline-flex items-center gap-1 text-[#1B2A24]">
+                        <span key={cat} className="inline-flex items-center gap-1 text-[#111827]">
                           <span
-                            className="w-2.5 h-2.5 rounded-sm border border-[#1B2A24]/15"
+                            className="w-2.5 h-2.5 rounded-sm border border-[#111827]/15"
                             style={{ backgroundColor: m.fillHex }}
                           />
                           <span>{m.shortRange}</span>
@@ -1206,7 +1206,7 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenYearOnMap(safeTo, 'fire_loss')}
-                  className="inline-flex items-center gap-1 font-semibold text-[#355044] hover:text-[#9E2F12] transition-colors"
+                  className="inline-flex items-center gap-1 font-semibold text-[#0F6938] hover:text-[#9E2F12] transition-colors"
                 >
                   <span>Explorar con satélite</span>
                   <ArrowUpRight className="w-3 h-3" />
@@ -1219,11 +1219,11 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
           <div className="lg:col-span-6 space-y-3.5">
             <div className="flex flex-wrap items-end justify-between gap-2">
               <div className="space-y-1">
-                <div className="h-1 w-8 rounded-full bg-[#355044]" />
-                <h2 className="font-['Outfit',sans-serif] text-lg font-medium text-[#1B2A24]">
+                <div className="h-1 w-8 rounded-full bg-[#0F6938]" />
+                <h2 className="font-sans text-lg font-medium text-[#111827]">
                   Municipios con mayor pérdida por incendios ({safeFrom}–{safeTo})
                 </h2>
-                <p className="text-xs text-[#6B8B78] tabular-nums">
+                <p className="text-xs text-[#475569] tabular-nums">
                   {pressureTierCounts.very_high} muy alta (&ge; 150 ha) · {pressureTierCounts.high} alta (50–150 ha) ·{' '}
                   {pressureTierCounts.moderate} moderada (10–50 ha).
                 </p>
@@ -1244,8 +1244,8 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
                     onClick={() => setPressureFilter(f.key)}
                     className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors ${
                       pressureFilter === f.key
-                        ? 'bg-[#355044] text-[#F4F1EA]'
-                        : 'bg-[#D9D1B8]/70 text-[#355044] hover:bg-[#D9D1B8]'
+                        ? 'bg-[#0F6938] text-[#F4F8F9]'
+                        : 'bg-[#edf0f3]/70 text-[#0F6938] hover:bg-[#edf0f3]'
                     }`}
                   >
                     {f.label}
@@ -1255,33 +1255,33 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
             </div>
 
             {isMunicipalSummaryReady && rankedMunicipalities.length > 0 ? (
-              <div className="overflow-x-auto border-y border-[#6B8B78]/20">
+              <div className="overflow-x-auto border-y border-[#D3D9E1]">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-[#6B8B78]/20 text-[11px] text-[#6B8B78]">
+                    <tr className="border-b border-[#D3D9E1] text-[11px] text-[#475569]">
                       <th className="py-2.5 pr-3 font-semibold">Municipio</th>
                       <th className="py-2.5 px-2.5 font-semibold text-right">Pérdida fuego</th>
                       <th className="py-2.5 px-2.5 font-semibold hidden sm:table-cell">% por fuego</th>
                       <th className="py-2.5 pl-2.5 font-semibold text-right">Año pico</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#6B8B78]/15">
+                  <tbody className="divide-y divide-[#475569]/15">
                     {rankedMunicipalities.map((row) => {
                       const isCurrent = row.region_id === regionCode;
                       const share = row.fire_share_pct ?? 0;
                       return (
                         <tr
                           key={row.region_id}
-                          className={`transition-colors ${isCurrent ? 'bg-[#EAE4D3]' : 'hover:bg-[#EAE4D3]/55'}`}
+                          className={`transition-colors ${isCurrent ? 'bg-[#FCFCFE]' : 'hover:bg-[#FCFCFE]/55'}`}
                         >
                           <td className="py-2.5 pr-3">
                             <button
                               type="button"
                               onClick={() => onSelectMunicipality(row.region_id)}
-                              className="text-left font-semibold text-[#1B2A24] hover:text-[#E0643A] transition-colors flex items-center gap-1.5"
+                              className="text-left font-semibold text-[#111827] hover:text-[#E0643A] transition-colors flex items-center gap-1.5"
                             >
                               <span>{row.name}</span>
-                              <span className="text-[10px] font-normal text-[#6B8B78] tabular-nums">
+                              <span className="text-[10px] font-normal text-[#475569] tabular-nums">
                                 ({row.region_id})
                               </span>
                             </button>
@@ -1291,16 +1291,16 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
                           </td>
                           <td className="py-2.5 px-2.5 hidden sm:table-cell">
                             <div className="flex items-center gap-2 tabular-nums">
-                              <div className="w-16 h-1.5 rounded-full bg-[#D9D1B8] overflow-hidden">
+                              <div className="w-16 h-1.5 rounded-full bg-[#edf0f3] overflow-hidden">
                                 <div
                                   className="h-full rounded-full bg-[#C8431C]"
                                   style={{ width: `${Math.min(100, share)}%` }}
                                 />
                               </div>
-                              <span className="text-[11px] text-[#355044]">{share.toFixed(0)}%</span>
+                              <span className="text-[11px] text-[#0F6938]">{share.toFixed(0)}%</span>
                             </div>
                           </td>
-                          <td className="py-2.5 pl-2.5 text-right text-[#6B8B78] tabular-nums">
+                          <td className="py-2.5 pl-2.5 text-right text-[#475569] tabular-nums">
                             {row.peak_year ? `${row.peak_year} (${formatHa(row.peak_year_ha ?? 0, 1)})` : '—'}
                           </td>
                         </tr>
@@ -1310,7 +1310,7 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
                 </table>
               </div>
             ) : (
-              <div className="border-y border-[#6B8B78]/20 py-6 text-xs text-[#6B8B78]">
+              <div className="border-y border-[#D3D9E1] py-6 text-xs text-[#475569]">
                 No hay municipios que coincidan con el umbral seleccionado en este periodo.
               </div>
             )}
@@ -1321,40 +1321,40 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
           <section className="space-y-3.5">
             <div className="space-y-1">
               <div className="h-1 w-8 rounded-full bg-[#E0643A]" />
-              <h2 className="font-['Outfit',sans-serif] text-lg font-medium text-[#1B2A24]">
+              <h2 className="font-sans text-lg font-medium text-[#111827]">
                 Ubicación interactiva de zonas incendiadas (satélite / 30 m)
                 {fireRasterLayer ? ` hasta ${fireRasterLayer.year}` : ''}
               </h2>
-              <p className="text-xs text-[#6B8B78]">
+              <p className="text-xs text-[#475569]">
                 Acércate o cambia al mapa base Satélite para inspeccionar directamente cada polígono quemado a 30 m sobre el terreno.
               </p>
             </div>
-            <div className="relative h-[430px] overflow-hidden rounded-2xl border border-[#6B8B78]/20 bg-[#16251E] sm:h-[500px]">
+            <div className="relative h-[430px] overflow-hidden rounded-[12px] border border-[#D3D9E1] bg-[#16251E] sm:h-[500px]">
               {fireMap}
             </div>
           </section>
         )}
 
         {/* 4. Compact Complementary Strip: Recent Thermal Anomalies (NASA FIRMS) & Weather Context */}
-        <section className="border-t border-[#6B8B78]/25 pt-6 pb-4 space-y-4">
+        <section className="border-t border-[#D3D9E1] pt-6 pb-4 space-y-4">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex items-start gap-3 max-w-3xl text-xs">
-              <div className="w-9 h-9 rounded-2xl bg-[#EAE4D3] text-[#9E2F12] flex items-center justify-center shrink-0 mt-0.5">
+              <div className="w-9 h-9 rounded-[12px] bg-[#FCFCFE] text-[#9E2F12] flex items-center justify-center shrink-0 mt-0.5">
                 <Satellite className="w-4 h-4" />
               </div>
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="font-['Outfit',sans-serif] text-sm font-semibold text-[#1B2A24]">
+                  <h3 className="font-sans text-sm font-semibold text-[#111827]">
                     Contexto reciente de anomalías térmicas (NASA FIRMS) y clima en superficie
                   </h3>
-                  <div className="inline-flex items-center gap-0.5 bg-[#D9D1B8] p-0.5 rounded-full text-[10px] font-semibold">
+                  <div className="inline-flex items-center gap-0.5 bg-[#edf0f3] p-0.5 rounded-full text-[10px] font-semibold">
                     {(['24h', '48h', '7d'] as const).map((win) => (
                       <button
                         key={win}
                         type="button"
                         onClick={() => onChangeActiveWindow(win)}
                         className={`px-2 py-0.5 rounded-full transition-colors ${
-                          activeWindow === win ? 'bg-[#355044] text-[#F4F1EA]' : 'text-[#355044]'
+                          activeWindow === win ? 'bg-[#0F6938] text-[#F4F8F9]' : 'text-[#0F6938]'
                         }`}
                       >
                         {win === '7d' ? '7 días' : win}
@@ -1364,8 +1364,8 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
                 </div>
 
                 {isFirmsReady && activeFires ? (
-                  <p className="text-[#6B8B78] leading-relaxed tabular-nums">
-                    <strong className="text-[#1B2A24]">
+                  <p className="text-[#475569] leading-relaxed tabular-nums">
+                    <strong className="text-[#111827]">
                       {activeFires.region_hotspots_count} puntos de calor
                     </strong>{' '}
                     en {regionName} ({activeFires.state_total_hotspots} en todo el estado · {activeFires.affected_municipalities_count} municipios).
@@ -1376,29 +1376,29 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
                       </>
                     )}
                     {isWeatherReady && fireWeather && (
-                      <span className="inline-flex flex-wrap items-center gap-2 ml-2 text-[#355044] font-medium">
+                      <span className="inline-flex flex-wrap items-center gap-2 ml-2 text-[#0F6938] font-medium">
                         <span className="inline-flex items-center gap-1">
                           <Thermometer className="w-3 h-3 text-[#E0643A]" />
                           {fireWeather.temperature_c} °C
                         </span>
                         <span className="inline-flex items-center gap-1">
-                          <Droplets className="w-3 h-3 text-[#355044]" />
+                          <Droplets className="w-3 h-3 text-[#0F6938]" />
                           {fireWeather.relative_humidity_pct}% HR
                         </span>
                         <span className="inline-flex items-center gap-1">
-                          <Wind className="w-3 h-3 text-[#6B8B78]" />
+                          <Wind className="w-3 h-3 text-[#475569]" />
                           {fireWeather.wind_speed_kmh} km/h
                         </span>
                       </span>
                     )}
                   </p>
                 ) : (
-                  <p className="text-[#6B8B78]">
+                  <p className="text-[#475569]">
                     Telemetría reciente NASA FIRMS no disponible en este momento.
                   </p>
                 )}
 
-                <p className="text-[11px] text-[#6B8B78]">
+                <p className="text-[11px] text-[#475569]">
                   {activeFires?.scientific_disclaimer ||
                     'Un punto de calor satelital (NASA FIRMS) detecta radiación infrarroja activa y requiere verificación en campo.'}
                 </p>
@@ -1409,17 +1409,17 @@ export const ForestFiresView: React.FC<ForestFiresViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenMetadataModal}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#D9D1B8] hover:bg-[#B9C8B2] text-[#1B2A24] px-4 py-2 text-xs font-semibold transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#edf0f3] hover:bg-[#E6F2E4] text-[#111827] px-4 py-2 text-xs font-semibold transition-colors"
               >
-                <BookOpen className="w-3.5 h-3.5 text-[#355044]" />
+                <BookOpen className="w-3.5 h-3.5 text-[#0F6938]" />
                 <span>Metodología y fuentes</span>
               </button>
               <button
                 type="button"
                 onClick={() => onOpenYearOnMap(effectiveYear, 'land_cover')}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#355044] hover:bg-[#1B2A24] text-[#F4F1EA] px-4 py-2 text-xs font-semibold transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#0F6938] hover:bg-[#0B572E] text-white px-4 py-2 text-xs font-semibold transition-colors"
               >
-                <ShieldAlert className="w-3.5 h-3.5 text-[#A3C962]" />
+                <ShieldAlert className="w-3.5 h-3.5 text-[#80c28a]" />
                 <span>Ir a cobertura satelital</span>
               </button>
             </div>

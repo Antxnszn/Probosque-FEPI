@@ -261,10 +261,14 @@ export function Cascaron({ children, publico = false, programa }: { children: Re
 
   const marca = (
     <header className="topbar">
-      <div className="state-logo"><div className="crest" aria-hidden="true">✥</div><span>GOBIERNO DEL<br />ESTADO DE MÉXICO</span></div>
+      <Link to="/" className="state-logo" title="Ir al inicio"><div className="crest" aria-hidden="true">✥</div><span>GOBIERNO DEL<br />ESTADO DE MÉXICO</span></Link>
       <div className="topbar-divider" />
       <Link to={cuenta ? '/tramite' : RUTA_PUBLICA} className="probosque">PROB<span className="brand-o">◉</span>SQUE<small>Estado de México</small></Link>
       <Chip cuenta={publico ? null : cuenta} programa={nombrePrograma} />
+      <nav className="topbar-nav" aria-label="Navegación general">
+        <Link to="/" className="topbar-nav-link">Inicio</Link>
+        <Link to="/visor" className="topbar-nav-link">Visor Forestal</Link>
+      </nav>
       <Bosque />
     </header>
   );

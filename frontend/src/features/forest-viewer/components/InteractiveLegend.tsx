@@ -288,10 +288,10 @@ export const InteractiveLegend: React.FC<InteractiveLegendProps> = ({
         <div className="space-y-2.5">
           {/* Interactive Map Filter Cards (untruncated proportions) */}
           {onChangeDiffFilter && (
-            <div className="grid grid-cols-[0.82fr_0.96fr_1.22fr] gap-1 bg-[#D9D1B8]/70 p-1 rounded-xl text-[11px] font-semibold">
+            <div className="grid grid-cols-[0.82fr_0.96fr_1.22fr] gap-1 bg-[#edf0f3]/70 p-1 rounded-xl text-[11px] font-semibold">
               {(
                 [
-                  { id: 'all', label: 'Todos', dot: '#355044' },
+                  { id: 'all', label: 'Todos', dot: '#0F6938' },
                   { id: 'loss', label: 'Pérdida', dot: '#F59E0B' },
                   { id: 'gain', label: 'Recuperación', dot: '#00E5A0' },
                 ] as const
@@ -305,8 +305,8 @@ export const InteractiveLegend: React.FC<InteractiveLegendProps> = ({
                     onClick={() => onChangeDiffFilter(opt.id)}
                     className={`py-1.5 px-1.5 rounded-lg flex items-center justify-center gap-1 transition-all whitespace-nowrap ${
                       active
-                        ? 'bg-[#355044] text-[#F4F1EA] shadow-xs'
-                        : 'text-[#1B2A24] hover:bg-[#D9D1B8]'
+                        ? 'bg-[#0F6938] text-[#F4F8F9] shadow-xs'
+                        : 'text-[#111827] hover:bg-[#edf0f3]'
                     }`}
                   >
                     <span
@@ -324,21 +324,21 @@ export const InteractiveLegend: React.FC<InteractiveLegendProps> = ({
           {changedPct && (
             <div className="space-y-1">
               <div className="flex items-center justify-between text-[11px] tabular-nums">
-                <span className="text-[#1B2A24] font-semibold">
+                <span className="text-[#111827] font-semibold">
                   Modificado: {changedPct.changedPct.toFixed(1)}% ({formatCompactHa(changedPct.changedHa)})
                 </span>
-                <span className="text-[#6B8B78]">
+                <span className="text-[#475569]">
                   Estable: {(100 - changedPct.changedPct).toFixed(1)}%
                 </span>
               </div>
-              <div className="h-2.5 w-full rounded-full overflow-hidden bg-[#D9D1B8] flex">
+              <div className="h-2.5 w-full rounded-full overflow-hidden bg-[#edf0f3] flex">
                 <div
                   className="h-full bg-[#F59E0B] transition-all duration-300"
                   style={{ width: `${Math.max(2, Math.min(100, changedPct.changedPct))}%` }}
                   title={`Superficie modificada: ${formatCompactHa(changedPct.changedHa)}`}
                 />
                 <div
-                  className="h-full bg-[#6B8B78]/45 flex-1"
+                  className="h-full bg-[#475569]/45 flex-1"
                   title={`Sin cambio: ${formatCompactHa(changedPct.unchangedHa)}`}
                 />
               </div>
@@ -373,20 +373,20 @@ export const InteractiveLegend: React.FC<InteractiveLegendProps> = ({
                     isDimmed
                       ? 'opacity-40 border-transparent bg-transparent'
                       : targetFilter !== null && changeDiffFilter === targetFilter
-                      ? 'bg-[#F4F1EA] border-[#355044]/40 font-semibold'
-                      : 'border-transparent hover:bg-[#D9D1B8]/60'
+                      ? 'bg-[#F4F8F9] border-[#0F6938]/40 font-semibold'
+                      : 'border-transparent hover:bg-[#edf0f3]/60'
                   } ${!isFilterable ? 'cursor-default' : 'cursor-pointer'}`}
                   title={isFilterable ? `${item.label} (clic para filtrar en el mapa)` : item.label}
                 >
                   <span className="flex items-center gap-2 min-w-0">
                     <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0 border border-[#1B2A24]/15"
+                      className="w-2.5 h-2.5 rounded-full shrink-0 border border-[#111827]/15"
                       style={{ backgroundColor: item.color }}
                     />
                     <span className="truncate">{shortLabel}</span>
                   </span>
                   {isFilterable && (
-                    <span className="text-[9.5px] text-[#6B8B78] shrink-0">
+                    <span className="text-[9.5px] text-[#475569] shrink-0">
                       {changeDiffFilter === targetFilter ? 'Activo' : 'Filtrar'}
                     </span>
                   )}
@@ -397,8 +397,8 @@ export const InteractiveLegend: React.FC<InteractiveLegendProps> = ({
 
           {/* Top Real Transitions Mini-Bars */}
           {topTransitions.length > 0 && (
-            <div className="pt-2 border-t border-[#6B8B78]/20 space-y-1.5">
-              <span className="text-[10px] font-semibold text-[#6B8B78] uppercase tracking-wider block">
+            <div className="pt-2 border-t border-[#D3D9E1] space-y-1.5">
+              <span className="text-[10px] font-semibold text-[#475569] uppercase tracking-wider block">
                 Principales flujos · {selectedTerritoryName}
               </span>
               {topTransitions.map((t, i) => {
@@ -406,26 +406,26 @@ export const InteractiveLegend: React.FC<InteractiveLegendProps> = ({
                 return (
                   <div key={`${t.class_from}-${t.class_to}-${i}`} className="space-y-0.5 text-[11px]">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-1 min-w-0 truncate text-[#1B2A24]">
+                      <span className="flex items-center gap-1 min-w-0 truncate text-[#111827]">
                         <span
                           className="w-2 h-2 rounded-full shrink-0"
-                          style={{ backgroundColor: t.hex_from || '#355044' }}
+                          style={{ backgroundColor: t.hex_from || '#0F6938' }}
                         />
                         <span className="truncate">{t.name_from}</span>
-                        <span className="text-[#6B8B78]">→</span>
+                        <span className="text-[#475569]">→</span>
                         <span
                           className="w-2 h-2 rounded-full shrink-0"
                           style={{ backgroundColor: t.hex_to || '#F59E0B' }}
                         />
                         <span className="truncate">{t.name_to}</span>
                       </span>
-                      <span className="font-semibold tabular-nums text-[#355044] shrink-0">
+                      <span className="font-semibold tabular-nums text-[#0F6938] shrink-0">
                         {formatCompactHa(t.area_ha)}
                       </span>
                     </div>
-                    <div className="h-1 w-full rounded-full bg-[#D9D1B8]/80 overflow-hidden">
+                    <div className="h-1 w-full rounded-full bg-[#edf0f3]/80 overflow-hidden">
                       <div
-                        className="h-full rounded-full bg-[#355044]/75"
+                        className="h-full rounded-full bg-[#0F6938]/75"
                         style={{ width: `${pctOfMax}%` }}
                       />
                     </div>
@@ -445,12 +445,12 @@ export const InteractiveLegend: React.FC<InteractiveLegendProps> = ({
           {temporalLossSeries.length > 0 && (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-[11px]">
-                <span className="text-[#6B8B78] font-medium flex items-center gap-1">
-                  <BarChart3 className="w-3 h-3 text-[#E0643A]" />
+                <span className="text-[#475569] font-medium flex items-center gap-1">
+                  <BarChart3 className="w-3 h-3 text-[#DC2626]" />
                   <span>Clic en barra para saltar de año</span>
                 </span>
                 {hoveredLossEntry && (
-                  <span className="font-semibold text-[#1B2A24] tabular-nums">
+                  <span className="font-semibold text-[#111827] tabular-nums">
                     {hoveredLossEntry.year}:{' '}
                     {hoveredLossEntry.ha.toLocaleString('es-MX', {
                       maximumFractionDigits: 1,
@@ -461,7 +461,7 @@ export const InteractiveLegend: React.FC<InteractiveLegendProps> = ({
               </div>
 
               <div
-                className="h-20 flex items-end gap-1 px-2 pt-2 pb-1 rounded-xl bg-[#F4F1EA]/90 border border-[#6B8B78]/15"
+                className="h-20 flex items-end gap-1 px-2 pt-2 pb-1 rounded-xl bg-[#F4F8F9]/90 border border-[#D3D9E1]"
                 onMouseLeave={() => setHoveredLossYear(null)}
               >
                 {temporalLossSeries.map((pt) => {
@@ -483,7 +483,7 @@ export const InteractiveLegend: React.FC<InteractiveLegendProps> = ({
                       <span
                         className={`w-full rounded-t-sm transition-all ${
                           isActiveYear
-                            ? 'ring-2 ring-[#1B2A24] ring-offset-1 ring-offset-[#F4F1EA]'
+                            ? 'ring-2 ring-[#111827] ring-offset-1 ring-offset-[#F4F8F9]'
                             : 'group-hover:brightness-110'
                         }`}
                         style={{
@@ -496,7 +496,7 @@ export const InteractiveLegend: React.FC<InteractiveLegendProps> = ({
                   );
                 })}
               </div>
-              <div className="flex items-center justify-between text-[10px] text-[#6B8B78] tabular-nums px-1">
+              <div className="flex items-center justify-between text-[10px] text-[#475569] tabular-nums px-1">
                 <span>2010</span>
                 <span>Corte activo: ≤ {effectiveYear}</span>
                 <span>2025</span>
@@ -513,7 +513,7 @@ export const InteractiveLegend: React.FC<InteractiveLegendProps> = ({
             ].map((ep) => (
               <div
                 key={ep.label}
-                className="flex items-center gap-1.5 bg-[#F4F1EA]/70 px-2 py-1 rounded-lg border border-[#6B8B78]/15"
+                className="flex items-center gap-1.5 bg-[#F4F8F9]/70 px-2 py-1 rounded-lg border border-[#D3D9E1]"
               >
                 <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: ep.color }} />
                 <span className="font-medium tabular-nums">{ep.label}</span>
@@ -521,7 +521,7 @@ export const InteractiveLegend: React.FC<InteractiveLegendProps> = ({
             ))}
           </div>
 
-          <p className="pt-1.5 border-t border-[#6B8B78]/15 text-[10px] leading-snug text-[#6B8B78]">
+          <p className="pt-1.5 border-t border-[#D3D9E1] text-[10px] leading-snug text-[#475569]">
             {isFireLossIndicator
               ? 'Píxeles exactos a 30 m con pérdida de dosel (>= 30%) cuyo agente directo fue incendio forestal (UMD/GLAD v1.13, Tyukavina et al., 2022).'
               : 'Umbral de dosel ≥ 30%. Mide pérdida bruta de cobertura arbórea y no equivale automáticamente a deforestación permanente ni cambio de uso del suelo (RN-05 / RN-06).'}
@@ -540,7 +540,7 @@ export const InteractiveLegend: React.FC<InteractiveLegendProps> = ({
             {fallbackItems.map((item, idx) => (
               <div key={item.code ?? `${item.label}-${idx}`} className="flex items-center gap-1.5 min-w-0">
                 <span
-                  className="w-2.5 h-2.5 rounded-full shrink-0 border border-[#1B2A24]/15"
+                  className="w-2.5 h-2.5 rounded-full shrink-0 border border-[#111827]/15"
                   style={{ backgroundColor: item.color }}
                 />
                 <span className="truncate">{item.label}</span>
@@ -551,7 +551,7 @@ export const InteractiveLegend: React.FC<InteractiveLegendProps> = ({
             <button
               type="button"
               onClick={() => setShowAllClasses((p) => !p)}
-              className="w-full pt-1.5 border-t border-[#6B8B78]/15 text-[11px] font-semibold text-[#355044] hover:text-[#E0643A]"
+              className="w-full pt-1.5 border-t border-[#D3D9E1] text-[11px] font-semibold text-[#0F6938] hover:text-[#DC2626]"
             >
               {showAllClasses ? 'Mostrar resumen' : `Ver las ${resolvedLegendItems.length} categorías`}
             </button>
@@ -567,21 +567,21 @@ export const InteractiveLegend: React.FC<InteractiveLegendProps> = ({
           <div className="flex items-center justify-between text-[11px] min-h-[16px] gap-2">
             {hoveredRow ? (
               <>
-                <span className="font-semibold text-[#1B2A24] truncate flex items-center gap-1.5">
+                <span className="font-semibold text-[#111827] truncate flex items-center gap-1.5">
                   <span
                     className="w-2 h-2 rounded-full shrink-0"
                     style={{ backgroundColor: hoveredRow.color }}
                   />
                   <span className="truncate">{hoveredRow.label}</span>
                 </span>
-                <span className="font-semibold text-[#355044] tabular-nums shrink-0">
+                <span className="font-semibold text-[#0F6938] tabular-nums shrink-0">
                   {hoveredRow.pct.toFixed(1)}% · {formatCompactHa(hoveredRow.areaHa)}
                 </span>
               </>
             ) : (
               <>
-                <span className="text-[#6B8B78] truncate">{selectedTerritoryName}</span>
-                <span className="text-[#355044] font-semibold tabular-nums shrink-0">
+                <span className="text-[#475569] truncate">{selectedTerritoryName}</span>
+                <span className="text-[#0F6938] font-semibold tabular-nums shrink-0">
                   Bosque {landCoverData.forestPct.toFixed(1)}%
                 </span>
               </>
@@ -589,7 +589,7 @@ export const InteractiveLegend: React.FC<InteractiveLegendProps> = ({
           </div>
 
           <div
-            className="h-3.5 w-full rounded-full overflow-hidden bg-[#D9D1B8] flex gap-[1px] p-[1px]"
+            className="h-3.5 w-full rounded-full overflow-hidden bg-[#edf0f3] flex gap-[1px] p-[1px]"
             onMouseLeave={() => setHoveredCode(null)}
           >
             {landCoverData.rows.map((row) => {
@@ -624,7 +624,7 @@ export const InteractiveLegend: React.FC<InteractiveLegendProps> = ({
         </div>
 
         {/* Group Filter Tabs */}
-        <div className="grid grid-cols-3 gap-1 bg-[#D9D1B8]/70 p-0.5 rounded-xl text-[10px] font-semibold">
+        <div className="grid grid-cols-3 gap-1 bg-[#edf0f3]/70 p-0.5 rounded-xl text-[10px] font-semibold">
           {(
             [
               { id: 'all', label: `Todas (${landCoverData.rows.length})` },
@@ -639,8 +639,8 @@ export const InteractiveLegend: React.FC<InteractiveLegendProps> = ({
               onClick={() => setGroupFilter(tab.id)}
               className={`py-1 px-1.5 rounded-lg transition-colors tabular-nums ${
                 groupFilter === tab.id
-                  ? 'bg-[#355044] text-[#F4F1EA] shadow-xs'
-                  : 'text-[#1B2A24] hover:bg-[#D9D1B8]'
+                  ? 'bg-[#0F6938] text-[#F4F8F9] shadow-xs'
+                  : 'text-[#111827] hover:bg-[#edf0f3]'
               }`}
             >
               {tab.label}
@@ -663,10 +663,10 @@ export const InteractiveLegend: React.FC<InteractiveLegendProps> = ({
                 key={row.code}
                 className={`rounded-xl transition-colors border ${
                   isInspected
-                    ? 'bg-[#F4F1EA] border-[#355044]/30 shadow-xs'
+                    ? 'bg-[#F4F8F9] border-[#0F6938]/30 shadow-xs'
                     : isHovered
-                    ? 'bg-[#F4F1EA]/70 border-[#6B8B78]/25'
-                    : 'border-transparent hover:bg-[#F4F1EA]/60'
+                    ? 'bg-[#F4F8F9]/70 border-[#D3D9E1]'
+                    : 'border-transparent hover:bg-[#F4F8F9]/60'
                 }`}
               >
                 <button
@@ -680,10 +680,10 @@ export const InteractiveLegend: React.FC<InteractiveLegendProps> = ({
                   <div className="flex items-center justify-between gap-2 text-[11px]">
                     <span className="flex items-center gap-1.5 min-w-0">
                       <span
-                        className="w-2.5 h-2.5 rounded-full shrink-0 border border-[#1B2A24]/15"
+                        className="w-2.5 h-2.5 rounded-full shrink-0 border border-[#111827]/15"
                         style={{ backgroundColor: row.color }}
                       />
-                      <span className="truncate font-medium text-[#1B2A24]">{row.label}</span>
+                      <span className="truncate font-medium text-[#111827]">{row.label}</span>
                     </span>
                     <span className="flex items-center gap-1.5 shrink-0 tabular-nums">
                       {isCompareMode && row.deltaHa !== null && Math.abs(row.deltaHa) >= 0.5 && (
@@ -696,13 +696,13 @@ export const InteractiveLegend: React.FC<InteractiveLegendProps> = ({
                           {Math.round(row.deltaHa).toLocaleString('es-MX')}
                         </span>
                       )}
-                      <span className="font-semibold text-[#1B2A24]">{row.pct.toFixed(1)}%</span>
-                      <span className="text-[10px] text-[#6B8B78]">{formatCompactHa(row.areaHa)}</span>
+                      <span className="font-semibold text-[#111827]">{row.pct.toFixed(1)}%</span>
+                      <span className="text-[10px] text-[#475569]">{formatCompactHa(row.areaHa)}</span>
                     </span>
                   </div>
 
                   {/* Proportional Surface Bar */}
-                  <div className="h-1 w-full rounded-full bg-[#D9D1B8]/70 overflow-hidden">
+                  <div className="h-1 w-full rounded-full bg-[#edf0f3]/70 overflow-hidden">
                     <div
                       className="h-full rounded-full transition-all duration-200"
                       style={{
@@ -715,9 +715,9 @@ export const InteractiveLegend: React.FC<InteractiveLegendProps> = ({
 
                 {/* Inline Interactive Sparkline Inspector on Click */}
                 {isInspected && inspectedSparkline && (
-                  <div className="px-2.5 pb-2.5 pt-1 border-t border-[#6B8B78]/15 space-y-1.5">
+                  <div className="px-2.5 pb-2.5 pt-1 border-t border-[#D3D9E1] space-y-1.5">
                     <div className="flex items-center justify-between text-[10px]">
-                      <span className="text-[#6B8B78] font-medium">
+                      <span className="text-[#475569] font-medium">
                         {row.isForestApproved
                           ? row.isNativeForest
                             ? 'Bosque nativo aprobado'
@@ -739,7 +739,7 @@ export const InteractiveLegend: React.FC<InteractiveLegendProps> = ({
                     </div>
 
                     {/* Clickable 2010-2025 Sparkline SVG */}
-                    <div className="bg-[#EAE4D3]/60 rounded-lg p-1.5 border border-[#6B8B78]/15">
+                    <div className="bg-[#FCFCFE]/60 rounded-lg p-1.5 border border-[#D3D9E1]">
                       <svg
                         viewBox="0 0 260 44"
                         className="w-full h-11 overflow-visible"
@@ -777,8 +777,8 @@ export const InteractiveLegend: React.FC<InteractiveLegendProps> = ({
                                 cx={x}
                                 cy={y}
                                 r={isCurrent ? 4.5 : 2.5}
-                                fill={isCurrent ? '#1B2A24' : row.color}
-                                stroke="#F4F1EA"
+                                fill={isCurrent ? '#111827' : row.color}
+                                stroke="#F4F8F9"
                                 strokeWidth={isCurrent ? 1.5 : 0.8}
                                 className={onChangeYear && !isCompareMode ? 'cursor-pointer' : ''}
                                 onClick={() => {
@@ -794,7 +794,7 @@ export const InteractiveLegend: React.FC<InteractiveLegendProps> = ({
                           );
                         })}
                       </svg>
-                      <div className="flex items-center justify-between text-[9px] text-[#6B8B78] tabular-nums mt-0.5">
+                      <div className="flex items-center justify-between text-[9px] text-[#475569] tabular-nums mt-0.5">
                         <span>{inspectedSparkline.firstYear}</span>
                         <span>
                           {onChangeYear && !isCompareMode
@@ -811,16 +811,16 @@ export const InteractiveLegend: React.FC<InteractiveLegendProps> = ({
           })}
         </div>
 
-        <div className="pt-1.5 border-t border-[#6B8B78]/15 flex items-center justify-between gap-2 text-[10.5px]">
-          <span className="text-[#6B8B78] flex items-center gap-1 truncate">
-            <TrendingUp className="w-3 h-3 text-[#355044] shrink-0" />
+        <div className="pt-1.5 border-t border-[#D3D9E1] flex items-center justify-between gap-2 text-[10.5px]">
+          <span className="text-[#475569] flex items-center gap-1 truncate">
+            <TrendingUp className="w-3 h-3 text-[#0F6938] shrink-0" />
             <span className="truncate">Clic en una clase para serie 2010–2025</span>
           </span>
           {filteredRows.length > 6 && (
             <button
               type="button"
               onClick={() => setShowAllClasses((prev) => !prev)}
-              className="flex items-center gap-0.5 font-semibold text-[#355044] hover:text-[#E0643A] transition-colors shrink-0"
+              className="flex items-center gap-0.5 font-semibold text-[#0F6938] hover:text-[#DC2626] transition-colors shrink-0"
             >
               <span>{showAllClasses ? 'Menos' : `Todas (${filteredRows.length})`}</span>
               {showAllClasses ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
@@ -837,11 +837,11 @@ export const InteractiveLegend: React.FC<InteractiveLegendProps> = ({
       <button
         type="button"
         onClick={() => setIsMobileOpen((prev) => !prev)}
-        className="sm:hidden absolute bottom-16 right-3 z-10 bg-[#EAE4D3]/95 backdrop-blur-md border border-[#6B8B78]/30 px-3 py-1.5 rounded-full shadow-lg text-xs font-semibold text-[#1B2A24] flex items-center gap-1.5"
+        className="sm:hidden absolute bottom-16 right-3 z-10 bg-[#FCFCFE]/95 backdrop-blur-md border border-[#D3D9E1] px-3 py-1.5 rounded-full shadow-lg text-xs font-semibold text-[#111827] flex items-center gap-1.5"
         aria-expanded={isMobileOpen}
         aria-label="Mostrar u ocultar leyenda interactiva"
       >
-        <Layers className="w-3.5 h-3.5 text-[#355044]" />
+        <Layers className="w-3.5 h-3.5 text-[#0F6938]" />
         <span>{isMobileOpen ? 'Cerrar leyenda' : 'Leyenda'}</span>
       </button>
 
@@ -850,13 +850,13 @@ export const InteractiveLegend: React.FC<InteractiveLegendProps> = ({
         <button
           type="button"
           onClick={() => setIsDesktopOpen(true)}
-          className="hidden sm:flex absolute bottom-3 right-14 z-10 bg-[#EAE4D3]/95 backdrop-blur-md border border-[#6B8B78]/30 px-3.5 py-2 rounded-full shadow-lg text-xs font-semibold text-[#1B2A24] items-center gap-2 hover:bg-[#F4F1EA] transition-colors"
+          className="hidden sm:flex absolute bottom-3 right-14 z-10 bg-[#FCFCFE]/95 backdrop-blur-md border border-[#D3D9E1] px-3.5 py-2 rounded-full shadow-lg text-xs font-semibold text-[#111827] items-center gap-2 hover:bg-[#F4F8F9] transition-colors"
           aria-expanded={false}
           aria-label="Abrir leyenda interactiva"
         >
-          <SlidersHorizontal className="w-3.5 h-3.5 text-[#355044]" />
+          <SlidersHorizontal className="w-3.5 h-3.5 text-[#0F6938]" />
           <span>{headerTitle}</span>
-          <span className="text-[10px] bg-[#355044] text-[#F4F1EA] px-2 py-0.5 rounded-full">
+          <span className="text-[10px] bg-[#0F6938] text-[#F4F8F9] px-2 py-0.5 rounded-full">
             Leyenda
           </span>
         </button>
@@ -864,19 +864,19 @@ export const InteractiveLegend: React.FC<InteractiveLegendProps> = ({
 
       {/* Expanded Interactive Legend Panel */}
       <div
-        className={`absolute bottom-24 sm:bottom-3 right-3 sm:right-14 z-10 w-[calc(100vw-24px)] max-w-[336px] bg-[#EAE4D3]/95 backdrop-blur-md border border-[#6B8B78]/30 p-3 rounded-2xl shadow-xl text-xs text-[#1B2A24] ${
+        className={`absolute bottom-24 sm:bottom-3 right-3 sm:right-14 z-10 w-[calc(100vw-24px)] max-w-[336px] bg-[#FCFCFE]/95 backdrop-blur-md border border-[#D3D9E1] p-3 rounded-[12px] shadow-xl text-xs text-[#111827] ${
           isMobileOpen ? 'block sm:hidden' : 'hidden'
         } ${isDesktopOpen ? 'sm:block' : 'sm:hidden'}`}
       >
-        <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#6B8B78]/20 gap-2">
+        <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#D3D9E1] gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
-            <Layers className="w-3.5 h-3.5 text-[#355044] shrink-0" />
-            <span className="font-semibold text-[#1B2A24] font-['Outfit',sans-serif] truncate">
+            <Layers className="w-3.5 h-3.5 text-[#0F6938] shrink-0" />
+            <span className="font-semibold text-[#111827] font-sans truncate">
               {headerTitle}
             </span>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
-            <span className="text-[10px] text-[#355044] bg-[#D9D1B8] px-2 py-0.5 rounded-full font-semibold">
+            <span className="text-[10px] text-[#0F6938] bg-[#edf0f3] px-2 py-0.5 rounded-full font-semibold">
               {hasPixelTransitionRaster ? 'Píxel 30 m' : legendSourceBadge}
             </span>
             <button
@@ -887,7 +887,7 @@ export const InteractiveLegend: React.FC<InteractiveLegendProps> = ({
               }}
               aria-label="Minimizar leyenda interactiva"
               title="Minimizar leyenda"
-              className="p-1 rounded-lg text-[#355044] hover:bg-[#D9D1B8] transition-colors"
+              className="p-1 rounded-lg text-[#0F6938] hover:bg-[#edf0f3] transition-colors"
             >
               <X className="w-3.5 h-3.5" />
             </button>

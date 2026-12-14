@@ -38,11 +38,11 @@ export function TechPlotDetail() {
 
   if (!plot) {
     return (
-      <div className="text-center py-12 space-y-3 font-['Plus_Jakarta_Sans',sans-serif]">
-        <p className="text-sm text-[#6B8B78]">Parcela no encontrada en la base local.</p>
+      <div className="text-center py-12 space-y-3 font-sans">
+        <p className="text-sm text-[#475569]">Parcela no encontrada en la base local.</p>
         <button
           onClick={() => navigate('/app/plots')}
-          className="text-xs text-[#355044] underline font-semibold"
+          className="text-xs text-[#0F6938] underline font-semibold"
         >
           Regresar a mis parcelas
         </button>
@@ -103,28 +103,28 @@ export function TechPlotDetail() {
   }
 
   return (
-    <div className="space-y-6 font-['Plus_Jakarta_Sans',sans-serif] text-[#1B2A24]">
+    <div className="space-y-6 font-sans text-[#111827]">
       {/* Top Back Navigation */}
       <button
         onClick={() => navigate('/app/plots')}
-        className="clay-pebble px-4 py-2 text-xs font-semibold text-[#1B2A24] flex items-center gap-2 hover:-translate-y-0.5 transition-transform"
+        className="clay-pebble px-4 py-2 text-xs font-semibold text-[#111827] flex items-center gap-2 hover:-translate-y-0.5 transition-transform"
       >
-        <ArrowLeft className="w-4 h-4 text-[#355044]" />
+        <ArrowLeft className="w-4 h-4 text-[#0F6938]" />
         <span>Regresar a mis parcelas</span>
       </button>
 
       {/* Main Plot Header Card */}
-      <div className="rounded-[32px] bg-[#EAE4D3] p-6 sm:p-8 shadow-[inset_4px_4px_12px_rgba(107,139,120,0.18),inset_-4px_-4px_12px_rgba(255,255,255,0.85)] space-y-6">
+      <div className="rounded-[12px] bg-[#FCFCFE] p-6 sm:p-8 border border-[#D3D9E1] shadow-[0_4px_12px_rgba(15,23,42,0.08)] space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
-            <span className="text-xs font-semibold text-[#355044] bg-[#D9D1B8] px-3 py-1 rounded-full">
+            <span className="text-xs font-semibold text-[#0F6938] bg-[#edf0f3] px-3 py-1 rounded-full">
               {plot.cadastralKey}
             </span>
-            <h1 className="font-['Outfit',sans-serif] text-2xl sm:text-3xl font-light text-[#1B2A24] mt-2">
+            <h1 className="font-sans text-2xl sm:text-3xl font-light text-[#111827] mt-2">
               {plot.beneficiaryName}
             </h1>
-            <p className="text-xs text-[#6B8B78] flex items-center gap-1.5 mt-1">
-              <MapPin className="w-4 h-4 text-[#355044]" />
+            <p className="text-xs text-[#475569] flex items-center gap-1.5 mt-1">
+              <MapPin className="w-4 h-4 text-[#0F6938]" />
               <span>{plot.municipality} · {plot.region}</span>
             </p>
           </div>
@@ -135,34 +135,34 @@ export function TechPlotDetail() {
         </div>
 
         {/* Geometry & Attributes Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-[#F4F1EA] p-4 rounded-2xl text-xs shadow-inner">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-[#F4F8F9] p-4 rounded-[12px] text-xs shadow-inner">
           <div>
-            <span className="text-[11px] text-[#6B8B78] block">Superficie Total</span>
-            <span className="font-['Outfit',sans-serif] text-lg font-medium text-[#1B2A24] tabular-nums">
+            <span className="text-[11px] text-[#475569] block">Superficie Total</span>
+            <span className="font-sans text-lg font-medium text-[#111827] tabular-nums">
               {plot.areaHa} ha
             </span>
           </div>
           <div>
-            <span className="text-[11px] text-[#6B8B78] block">Fecha de Plantación</span>
-            <span className="font-medium text-[#1B2A24]">{plot.plantingDate || 'Sin registro'}</span>
+            <span className="text-[11px] text-[#475569] block">Fecha de Plantación</span>
+            <span className="font-medium text-[#111827]">{plot.plantingDate || 'Sin registro'}</span>
           </div>
           <div>
-            <span className="text-[11px] text-[#6B8B78] block">Técnico Asignado</span>
-            <span className="font-medium text-[#355044]">{plot.assignedTechnicianName}</span>
+            <span className="text-[11px] text-[#475569] block">Técnico Asignado</span>
+            <span className="font-medium text-[#0F6938]">{plot.assignedTechnicianName}</span>
           </div>
           <div>
-            <span className="text-[11px] text-[#6B8B78] block">Subsidio Programado</span>
-            <span className="font-medium text-[#1B2A24]">{plot.subsidyStatus}</span>
+            <span className="text-[11px] text-[#475569] block">Subsidio Programado</span>
+            <span className="font-medium text-[#111827]">{plot.subsidyStatus}</span>
           </div>
         </div>
 
         {/* Geospatial Map Visualization */}
         <div className="space-y-2">
-          <span className="text-xs font-semibold text-[#1B2A24] flex items-center gap-2">
-            <Layers className="w-4 h-4 text-[#355044]" />
+          <span className="text-xs font-semibold text-[#111827] flex items-center gap-2">
+            <Layers className="w-4 h-4 text-[#0F6938]" />
             <span>Polígono Georreferenciado Oficial</span>
           </span>
-          <div className="rounded-2xl overflow-hidden shadow-inner border border-[#6B8B78]/20">
+          <div className="rounded-[12px] overflow-hidden shadow-inner border border-[#475569]/20">
             <InteractiveMap
               plots={[plot]}
               selectedPlotId={plot.id}
@@ -173,23 +173,23 @@ export function TechPlotDetail() {
         </div>
 
         {/* Informative Satellite Triage Notice */}
-        <div className="rounded-2xl bg-[#D9D1B8]/40 border border-[#6B8B78]/15 p-4 text-xs space-y-2">
+        <div className="rounded-[12px] bg-[#edf0f3]/40 border border-[#475569]/15 p-4 text-xs space-y-2">
           <div className="flex items-center justify-between">
-            <span className="font-semibold text-[#1B2A24] flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 text-[#355044]" />
+            <span className="font-semibold text-[#111827] flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-[#0F6938]" />
               <span>Contexto Satelital (Informativo)</span>
             </span>
-            <span className="text-[11px] text-[#6B8B78]">Sentinel-2 MSI</span>
+            <span className="text-[11px] text-[#475569]">Sentinel-2 MSI</span>
           </div>
-          <p className="text-[#6B8B78] leading-relaxed">
+          <p className="text-[#475569] leading-relaxed">
             {plot.triageStatus === 'ANOMALY'
               ? 'Se detectó una alteración fenológica previa al despliegue. Realiza muestreo estricto de 5 unidades circulares para verificar supervivencia in situ.'
               : 'Firma espectral uniforme. Procede con el muestreo sistemático de las unidades asignadas.'}
           </p>
-          <div className="flex items-center gap-4 text-xs text-[#6B8B78] pt-1">
-            <span>NDVI Base: <strong className="text-[#1B2A24]">{plot.ndviBase ?? 'N/D'}</strong></span>
-            <span>NDVI Actual: <strong className="text-[#1B2A24]">{plot.ndviCurrent ?? 'N/D'}</strong></span>
-            <span>ΔNDVI: <strong className={plot.deltaNdvi && plot.deltaNdvi < 0 ? 'text-[#E0643A]' : 'text-[#355044]'}>{plot.deltaNdvi ?? 'N/D'}</strong></span>
+          <div className="flex items-center gap-4 text-xs text-[#475569] pt-1">
+            <span>NDVI Base: <strong className="text-[#111827]">{plot.ndviBase ?? 'N/D'}</strong></span>
+            <span>NDVI Actual: <strong className="text-[#111827]">{plot.ndviCurrent ?? 'N/D'}</strong></span>
+            <span>ΔNDVI: <strong className={plot.deltaNdvi && plot.deltaNdvi < 0 ? 'text-[#DC2626]' : 'text-[#0F6938]'}>{plot.deltaNdvi ?? 'N/D'}</strong></span>
           </div>
         </div>
 

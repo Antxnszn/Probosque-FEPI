@@ -12,9 +12,9 @@ import {
   type CuentaTramite,
 } from './cliente';
 
-const titulo = "font-['Outfit',sans-serif] text-4xl font-light tracking-tight";
-const accion = 'rounded-full bg-[#E0643A] px-5 py-2.5 text-sm font-semibold text-white';
-const campo = 'w-full border-b border-[#6B8B78]/40 bg-transparent py-2 focus:outline-none';
+const titulo = "font-sans text-4xl font-light tracking-tight";
+const accion = 'rounded-[9px] bg-[#0F6938] hover:bg-[#0B572E] px-5 py-2.5 text-sm font-bold text-white';
+const campo = 'w-full border-b border-[#475569]/40 bg-transparent py-2 focus:outline-none';
 
 type Convocatoria = {
   id: number;
@@ -71,36 +71,36 @@ export function InicioTramite() {
   return (
     <div className="space-y-12">
       <div className="space-y-3">
-        <p className="text-sm font-semibold text-[#E0643A]">Trámite de apoyos</p>
+        <p className="text-sm font-bold text-[#0F6938]">Trámite de apoyos</p>
         <h1 className={titulo}>Convocatorias y tu expediente</h1>
-        <p className="max-w-2xl text-[#6B8B78]">
+        <p className="max-w-2xl text-[#475569]">
           {cuenta ? `${cuenta.nombre}, esta es la puerta del trámite.` : 'Entra con tu cuenta para solicitar o para trabajar un expediente.'}
         </p>
       </div>
-      {error ? <p className="text-[#E0643A]">{error}</p> : null}
+      {error ? <p className="text-[#DC2626]">{error}</p> : null}
       <div className="flex flex-wrap gap-6 text-sm">
         {!cuenta ? <Link className={accion} to="/tramite/entrar">Entrar</Link> : null}
-        {cuenta?.clase === 'solicitante' ? <Link className="text-[#355044]" to="/tramite/solicitud/nueva">Nueva solicitud</Link> : null}
-        {cuenta?.puesto === 'convocatorias' ? <Link className="text-[#355044]" to="/tramite/convocatoria/nueva">Nueva convocatoria</Link> : null}
-        {cuenta?.puesto === 'convocatorias' ? <Link className="text-[#355044]" to="/tramite/personal">Cuentas de personal</Link> : null}
-        {cuenta?.puesto === 'comite' ? <Link className="text-[#355044]" to="/tramite/lista-espera">Lista de espera</Link> : null}
-        {cuenta?.puesto === 'uippe' ? <Link className="text-[#355044]" to="/tramite/indicadores">Indicadores</Link> : null}
-        {cuenta?.puesto === 'gestion_documental' ? <Link className="text-[#355044]" to="/tramite/archivo">Archivo</Link> : null}
-        {cuenta?.puesto === 'organo_control' ? <Link className="text-[#355044]" to="/tramite/quejas">Quejas</Link> : null}
-        {cuenta?.puesto === 'fiduciaria' ? <Link className="text-[#355044]" to="/tramite/ministraciones">Ministraciones de PSAHEM</Link> : null}
+        {cuenta?.clase === 'solicitante' ? <Link className="text-[#0F6938]" to="/tramite/solicitud/nueva">Nueva solicitud</Link> : null}
+        {cuenta?.puesto === 'convocatorias' ? <Link className="text-[#0F6938]" to="/tramite/convocatoria/nueva">Nueva convocatoria</Link> : null}
+        {cuenta?.puesto === 'convocatorias' ? <Link className="text-[#0F6938]" to="/tramite/personal">Cuentas de personal</Link> : null}
+        {cuenta?.puesto === 'comite' ? <Link className="text-[#0F6938]" to="/tramite/lista-espera">Lista de espera</Link> : null}
+        {cuenta?.puesto === 'uippe' ? <Link className="text-[#0F6938]" to="/tramite/indicadores">Indicadores</Link> : null}
+        {cuenta?.puesto === 'gestion_documental' ? <Link className="text-[#0F6938]" to="/tramite/archivo">Archivo</Link> : null}
+        {cuenta?.puesto === 'organo_control' ? <Link className="text-[#0F6938]" to="/tramite/quejas">Quejas</Link> : null}
+        {cuenta?.puesto === 'fiduciaria' ? <Link className="text-[#0F6938]" to="/tramite/ministraciones">Ministraciones de PSAHEM</Link> : null}
       </div>
       <section className="space-y-4">
-        <h2 className="font-['Outfit',sans-serif] text-2xl font-light">Convocatorias</h2>
-        {convocatorias.length === 0 ? <p className="text-[#6B8B78]">Todavía no hay convocatorias en esta vista.</p> : null}
+        <h2 className="font-sans text-2xl font-light">Convocatorias</h2>
+        {convocatorias.length === 0 ? <p className="text-[#475569]">Todavía no hay convocatorias en esta vista.</p> : null}
         <div className="space-y-6">
           {convocatorias.map((fila) => (
-            <article key={fila.id} className="space-y-1 border-t border-[#6B8B78]/20 pt-4">
-              <p className="text-sm text-[#6B8B78]">{fila.nombre_programa} · {fila.estado}</p>
+            <article key={fila.id} className="space-y-1 border-t border-[#475569]/20 pt-4">
+              <p className="text-sm text-[#475569]">{fila.nombre_programa} · {fila.estado}</p>
               <h3 className="text-xl">{fila.titulo}</h3>
-              <p className="text-sm text-[#355044]">Vigencia {fila.vigencia_inicio} a {fila.vigencia_fin}</p>
-              {fila.ruta_pdf ? <button type="button" className="text-sm text-[#E0643A]" onClick={() => abrirArchivo(`/api/tramite/v1/archivos/${fila.ruta_pdf}`)}>Ver el PDF</button> : null}
+              <p className="text-sm text-[#0F6938]">Vigencia {fila.vigencia_inicio} a {fila.vigencia_fin}</p>
+              {fila.ruta_pdf ? <button type="button" className="text-sm font-semibold text-[#0F6938]" onClick={() => abrirArchivo(`/api/tramite/v1/archivos/${fila.ruta_pdf}`)}>Ver el PDF</button> : null}
               {cuenta?.puesto === 'convocatorias' && fila.estado === 'borrador' ? (
-                <button type="button" className="text-sm text-[#E0643A]" onClick={() => apiTramite(`/convocatorias/${fila.id}`, { method: 'PATCH', body: JSON.stringify({ estado: 'publicada' }) }).then(() => window.location.reload())}>
+                <button type="button" className="text-sm font-semibold text-[#0F6938]" onClick={() => apiTramite(`/convocatorias/${fila.id}`, { method: 'PATCH', body: JSON.stringify({ estado: 'publicada' }) }).then(() => window.location.reload())}>
                   Publicar
                 </button>
               ) : null}
@@ -110,10 +110,10 @@ export function InicioTramite() {
       </section>
       {solicitudes.length > 0 ? (
         <section className="space-y-4">
-          <h2 className="font-['Outfit',sans-serif] text-2xl font-light">Expedientes</h2>
+          <h2 className="font-sans text-2xl font-light">Expedientes</h2>
           {solicitudes.map((fila) => (
-            <Link key={fila.id} to={`/tramite/solicitud/${fila.id}`} className="block border-t border-[#6B8B78]/20 pt-4">
-              <span className="text-sm text-[#6B8B78]">{fila.folio || `Solicitud ${fila.id}`} · {PROGRAMAS[fila.programa] || fila.programa}</span>
+            <Link key={fila.id} to={`/tramite/solicitud/${fila.id}`} className="block border-t border-[#475569]/20 pt-4">
+              <span className="text-sm text-[#475569]">{fila.folio || `Solicitud ${fila.id}`} · {PROGRAMAS[fila.programa] || fila.programa}</span>
               <span className="block">{fila.nombre_solicitante} · {fila.delegacion} · {fila.estado}</span>
             </Link>
           ))}
@@ -164,10 +164,10 @@ export function EntrarTramite() {
   return (
     <form onSubmit={enviar} className="max-w-xl space-y-6">
       <h1 className={titulo}>{alta ? 'Crear cuenta' : 'Entrar al trámite'}</h1>
-      <p className="text-[#6B8B78]">La cuenta de solicitante y la de personal son distintas. Si cumples los dos papeles, usas dos cuentas.</p>
+      <p className="text-[#475569]">La cuenta de solicitante y la de personal son distintas. Si cumples los dos papeles, usas dos cuentas.</p>
       <div className="flex gap-4 text-sm">
-        <button type="button" className={clase === 'solicitante' ? 'text-[#E0643A]' : 'text-[#355044]'} onClick={() => setClase('solicitante')}>Solicitante</button>
-        <button type="button" className={clase === 'personal' ? 'text-[#E0643A]' : 'text-[#355044]'} onClick={() => setClase('personal')}>Personal</button>
+        <button type="button" className={clase === 'solicitante' ? 'text-[#DC2626]' : 'text-[#0F6938]'} onClick={() => setClase('solicitante')}>Solicitante</button>
+        <button type="button" className={clase === 'personal' ? 'text-[#DC2626]' : 'text-[#0F6938]'} onClick={() => setClase('personal')}>Personal</button>
       </div>
       {alta ? <input name="nombre" required className={campo} placeholder="Nombre" /> : null}
       <label className="block text-sm">Correo<input name="correo" type="email" required className={campo} /></label>
@@ -187,9 +187,9 @@ export function EntrarTramite() {
           </label>
         </>
       ) : null}
-      {error ? <p className="text-[#E0643A]">{error}</p> : null}
+      {error ? <p className="text-[#DC2626]">{error}</p> : null}
       <button className={accion} type="submit">{alta ? 'Crear' : 'Entrar'}</button>
-      <button type="button" className="block text-sm text-[#355044]" onClick={() => setAlta((valor) => !valor)}>
+      <button type="button" className="block text-sm text-[#0F6938]" onClick={() => setAlta((valor) => !valor)}>
         {alta ? 'Ya tengo cuenta' : 'Crear una cuenta'}
       </button>
     </form>
@@ -239,7 +239,7 @@ export function NuevaConvocatoria() {
       <input name="nombre_comite" placeholder="Nombre del comité, si ya lo tienes" className={campo} />
       <textarea name="documentos" rows={4} placeholder="Un documento por línea" className={campo} />
       <label className="block text-sm">PDF<input name="pdf" type="file" accept="application/pdf" /></label>
-      {error ? <p className="text-[#E0643A]">{error}</p> : null}
+      {error ? <p className="text-[#DC2626]">{error}</p> : null}
       <button className={accion} type="submit">Guardar borrador</button>
     </form>
   );
@@ -284,7 +284,7 @@ export function NuevaSolicitud() {
       <select name="delegacion" required className={campo}>
         {delegaciones.map((nombre) => <option key={nombre} value={nombre}>{nombre}</option>)}
       </select>
-      {error ? <p className="text-[#E0643A]">{error}</p> : null}
+      {error ? <p className="text-[#DC2626]">{error}</p> : null}
       <button className={accion} type="submit">Abrir solicitud</button>
     </form>
   );
@@ -342,7 +342,7 @@ export function SolicitudTramite() {
     await correr(`/solicitudes/${id}/poligono`, { method: 'POST', body: cuerpo });
   }
 
-  if (!expediente) return <p className="text-[#6B8B78]">{error || 'Cargando el expediente.'}</p>;
+  if (!expediente) return <p className="text-[#475569]">{error || 'Cargando el expediente.'}</p>;
   const solicitud = expediente.solicitud;
   const editable = cuenta?.clase === 'solicitante' && (solicitud.estado === 'borrador' || solicitud.estado === 'subsanacion');
   const ultima = expediente.dictamen.resoluciones.at(-1);
@@ -350,22 +350,22 @@ export function SolicitudTramite() {
   return (
     <div className="space-y-10">
       <div>
-        <p className="text-sm text-[#E0643A]">{solicitud.folio || `Solicitud ${solicitud.id}`}</p>
+        <p className="text-sm font-semibold text-[#0F6938]">{solicitud.folio || `Solicitud ${solicitud.id}`}</p>
         <h1 className={titulo}>{solicitud.nombre_solicitante}</h1>
-        <p className="text-[#6B8B78]">{PROGRAMAS[solicitud.programa] || solicitud.programa} · {solicitud.delegacion} · {solicitud.municipio} · {solicitud.estado}</p>
+        <p className="text-[#475569]">{PROGRAMAS[solicitud.programa] || solicitud.programa} · {solicitud.delegacion} · {solicitud.municipio} · {solicitud.estado}</p>
         {solicitud.fecha_limite_subsanacion ? <p>Fecha límite de subsanación: {solicitud.fecha_limite_subsanacion}</p> : null}
         <p>Superficie del dibujo: {solicitud.superficie_ha} ha</p>
       </div>
-      {error ? <p className="text-[#E0643A]">{error}</p> : null}
-      {aviso ? <p className="text-[#355044]">{aviso}</p> : null}
+      {error ? <p className="text-[#DC2626]">{error}</p> : null}
+      {aviso ? <p className="text-[#0F6938]">{aviso}</p> : null}
 
       {editable ? (
         <section className="space-y-4">
-          <h2 className="font-['Outfit',sans-serif] text-2xl font-light">Predio</h2>
-          <p className="text-sm text-[#6B8B78]">Haz clic en el mapa para marcar los vértices. El sistema guarda el shapefile.</p>
+          <h2 className="font-sans text-2xl font-light">Predio</h2>
+          <p className="text-sm text-[#475569]">Haz clic en el mapa para marcar los vértices. El sistema guarda el shapefile.</p>
           <MapaPoligono vertices={vertices} onChange={setVertices} />
           <button type="button" className={accion} onClick={guardarPoligono}>Guardar polígono</button>
-          <button type="button" className="text-sm text-[#355044]" onClick={() => setVertices([])}>Borrar vértices</button>
+          <button type="button" className="text-sm text-[#0F6938]" onClick={() => setVertices([])}>Borrar vértices</button>
           <form className="space-y-3" onSubmit={(evento) => {
             evento.preventDefault();
             const datos = new FormData(evento.currentTarget);
@@ -376,7 +376,7 @@ export function SolicitudTramite() {
             <input name="shx" type="file" required />
             <input name="dbf" type="file" required />
             <input name="prj" type="file" required />
-            <button className="text-sm text-[#E0643A]" type="submit">Subir shapefile</button>
+            <button className="text-sm font-semibold text-[#0F6938]" type="submit">Subir shapefile</button>
           </form>
           <form className="space-y-3" onSubmit={(evento) => {
             evento.preventDefault();
@@ -385,16 +385,16 @@ export function SolicitudTramite() {
           }}>
             <input name="nombre" required placeholder={`Documento, por ejemplo ${TENENCIA}`} className={campo} />
             <input name="archivo" type="file" required />
-            <button className="text-sm text-[#E0643A]" type="submit">Subir documento</button>
+            <button className="text-sm font-semibold text-[#0F6938]" type="submit">Subir documento</button>
           </form>
           <button type="button" className={accion} onClick={() => correr(`/solicitudes/${id}/enviar`, { method: 'POST' })}>Enviar solicitud</button>
         </section>
       ) : null}
 
       <section className="space-y-2">
-        <h2 className="font-['Outfit',sans-serif] text-2xl font-light">Documentos</h2>
+        <h2 className="font-sans text-2xl font-light">Documentos</h2>
         {solicitud.documentos.map((documento) => (
-          <button key={documento.id} type="button" className="block text-[#355044]" onClick={() => abrirArchivo(`/api/tramite/v1/documentos/${documento.id}`)}>{documento.nombre}</button>
+          <button key={documento.id} type="button" className="block text-[#0F6938]" onClick={() => abrirArchivo(`/api/tramite/v1/documentos/${documento.id}`)}>{documento.nombre}</button>
         ))}
       </section>
 
@@ -407,7 +407,7 @@ export function SolicitudTramite() {
             correr(`/solicitudes/${id}/subsanar`, { method: 'POST', body: JSON.stringify({ fecha_limite_subsanacion: fecha }) });
           }}>
             <input name="fecha_limite_subsanacion" type="date" required className={campo} />
-            <button className="text-sm text-[#E0643A]" type="submit">Pedir corrección</button>
+            <button className="text-sm font-semibold text-[#0F6938]" type="submit">Pedir corrección</button>
           </form>
         </div>
       ) : null}
@@ -422,7 +422,7 @@ export function SolicitudTramite() {
           const datos = Object.fromEntries(new FormData(evento.currentTarget).entries());
           correr(`/solicitudes/${id}/resolucion`, { method: 'POST', body: JSON.stringify(datos) });
         }}>
-          <h2 className="font-['Outfit',sans-serif] text-2xl font-light">Resolución del comité</h2>
+          <h2 className="font-sans text-2xl font-light">Resolución del comité</h2>
           <select name="resultado" className={campo}>
             <option value="beneficiario">Beneficiario</option>
             <option value="lista_espera">Lista de espera</option>
@@ -437,7 +437,7 @@ export function SolicitudTramite() {
           evento.preventDefault();
           correr(`/solicitudes/${id}/contrato`, { method: 'POST', body: new FormData(evento.currentTarget) });
         }}>
-          <h2 className="font-['Outfit',sans-serif] text-2xl font-light">Contrato</h2>
+          <h2 className="font-sans text-2xl font-light">Contrato</h2>
           <textarea name="texto_compromisos" className={campo} placeholder="Compromisos" />
           <input name="archivo" type="file" />
           <button className={accion} type="submit">Registrar contrato</button>
@@ -448,7 +448,7 @@ export function SolicitudTramite() {
           evento.preventDefault();
           correr(`/solicitudes/${id}/ministracion`, { method: 'POST', body: new FormData(evento.currentTarget) });
         }}>
-          <h2 className="font-['Outfit',sans-serif] text-2xl font-light">Ministración</h2>
+          <h2 className="font-sans text-2xl font-light">Ministración</h2>
           <input name="fecha" type="date" required className={campo} />
           <input name="tipo_apoyo" required placeholder="Tipo de apoyo" className={campo} />
           <input name="monto" required placeholder="Monto" className={campo} />
@@ -462,12 +462,12 @@ export function SolicitudTramite() {
             evento.preventDefault();
             correr(`/solicitudes/${id}/seguimiento`, { method: 'POST', body: new FormData(evento.currentTarget) });
           }}>
-            <h2 className="font-['Outfit',sans-serif] text-2xl font-light">Seguimiento</h2>
+            <h2 className="font-sans text-2xl font-light">Seguimiento</h2>
             <input name="nombre" required placeholder="Nombre del documento" className={campo} />
             <input name="archivo" type="file" required />
-            <button className="text-sm text-[#E0643A]" type="submit">Agregar documento</button>
+            <button className="text-sm font-semibold text-[#0F6938]" type="submit">Agregar documento</button>
           </form>
-          <button type="button" className="text-sm text-[#355044]" onClick={() => correr(`/solicitudes/${id}/informe/aprobar`, { method: 'POST' })}>Aprobar informe</button>
+          <button type="button" className="text-sm text-[#0F6938]" onClick={() => correr(`/solicitudes/${id}/informe/aprobar`, { method: 'POST' })}>Aprobar informe</button>
           <form className="space-y-3" onSubmit={(evento) => {
             evento.preventDefault();
             const datos = Object.fromEntries(new FormData(evento.currentTarget).entries());
@@ -488,7 +488,7 @@ export function SolicitudTramite() {
           evento.preventDefault();
           correr(`/solicitudes/${id}/informe`, { method: 'POST', body: new FormData(evento.currentTarget) });
         }}>
-          <h2 className="font-['Outfit',sans-serif] text-2xl font-light">Informe final</h2>
+          <h2 className="font-sans text-2xl font-light">Informe final</h2>
           <textarea name="texto" className={campo} />
           <input name="archivo" type="file" />
           <button className={accion} type="submit">Enviar informe</button>
@@ -500,9 +500,9 @@ export function SolicitudTramite() {
           const texto = new FormData(evento.currentTarget).get('texto');
           correr('/quejas', { method: 'POST', body: JSON.stringify({ solicitud_id: Number(id), texto }) });
         }}>
-          <h2 className="font-['Outfit',sans-serif] text-2xl font-light">Queja</h2>
+          <h2 className="font-sans text-2xl font-light">Queja</h2>
           <textarea name="texto" required className={campo} />
-          <button className="text-sm text-[#E0643A]" type="submit">Presentar queja</button>
+          <button className="text-sm font-semibold text-[#0F6938]" type="submit">Presentar queja</button>
         </form>
       ) : null}
 
@@ -517,7 +517,7 @@ function DictamenForma({ ruta, alListo }: { ruta: string; alListo: (ruta: string
       evento.preventDefault();
       alListo(ruta, { method: 'POST', body: new FormData(evento.currentTarget) });
     }}>
-      <h2 className="font-['Outfit',sans-serif] text-2xl font-light">Dictamen</h2>
+      <h2 className="font-sans text-2xl font-light">Dictamen</h2>
       <select name="procede" className={campo}>
         <option value="true">Procede</option>
         <option value="false">No procede</option>
@@ -531,8 +531,8 @@ function DictamenForma({ ruta, alListo }: { ruta: string; alListo: (ruta: string
 
 function Hechos({ expediente }: { expediente: { dictamen: any; formalizacion: any; cierre: any } }) {
   return (
-    <section className="space-y-3 text-sm text-[#355044]">
-      <h2 className="font-['Outfit',sans-serif] text-2xl font-light text-[#1B2A24]">Lo registrado</h2>
+    <section className="space-y-3 text-sm text-[#0F6938]">
+      <h2 className="font-sans text-2xl font-light text-[#111827]">Lo registrado</h2>
       {expediente.dictamen.juridico ? <p>Dictamen jurídico: {expediente.dictamen.juridico.procede ? 'procede' : 'no procede'}. {expediente.dictamen.juridico.texto}</p> : null}
       {expediente.dictamen.tecnico ? <p>Dictamen técnico: {expediente.dictamen.tecnico.procede ? 'procede' : 'no procede'}. {expediente.dictamen.tecnico.texto}</p> : null}
       {expediente.dictamen.resoluciones.map((fila: { id: number; resultado: string; texto: string }) => (
@@ -562,7 +562,7 @@ export function AvisosTramite() {
       <h1 className={titulo}>Avisos</h1>
       {avisos.map((aviso) => (
         <button key={aviso.id} type="button" className="block text-left" onClick={() => apiTramite(`/avisos/${aviso.id}/leido`, { method: 'POST' }).then(() => setAvisos((filas) => filas.map((fila) => fila.id === aviso.id ? { ...fila, leido: true } : fila)))}>
-          <span className={aviso.leido ? 'text-[#6B8B78]' : 'text-[#1B2A24]'}>{aviso.texto}</span>
+          <span className={aviso.leido ? 'text-[#475569]' : 'text-[#111827]'}>{aviso.texto}</span>
         </button>
       ))}
     </div>
@@ -583,7 +583,7 @@ export function ListaEspera() {
 export function IndicadoresTramite() {
   const [datos, setDatos] = useState<{ solicitudes: { programa: string; estado: string; total: number }[]; resoluciones: { programa: string; resultado: string; total: number }[]; cierres: { programa: string; tipo: string; total: number }[] } | null>(null);
   useEffect(() => { apiTramite<typeof datos>('/indicadores').then(setDatos).catch(() => setDatos(null)); }, []);
-  if (!datos) return <p className="text-[#6B8B78]">Cargando indicadores.</p>;
+  if (!datos) return <p className="text-[#475569]">Cargando indicadores.</p>;
   return (
     <div className="space-y-8">
       <h1 className={titulo}>Indicadores</h1>
@@ -599,8 +599,8 @@ export function IndicadoresTramite() {
 function Dato({ valor, texto }: { valor: number; texto: string }) {
   return (
     <div>
-      <div className="font-['Outfit',sans-serif] text-4xl font-light tabular-nums text-[#355044]">{valor}</div>
-      <p className="max-w-[180px] text-sm text-[#6B8B78]">{texto}</p>
+      <div className="font-sans text-4xl font-light tabular-nums text-[#0F6938]">{valor}</div>
+      <p className="max-w-[180px] text-sm text-[#475569]">{texto}</p>
     </div>
   );
 }
@@ -612,9 +612,9 @@ export function ArchivoTramite() {
     <div className="space-y-6">
       <h1 className={titulo}>Archivo</h1>
       {filas.map((fila) => (
-        <article key={fila.id} className="space-y-2 border-t border-[#6B8B78]/20 pt-4">
+        <article key={fila.id} className="space-y-2 border-t border-[#475569]/20 pt-4">
           <Link to={`/tramite/solicitud/${fila.solicitud_id}`}>{PROGRAMAS[fila.programa] || fila.programa} · solicitud {fila.solicitud_id}</Link>
-          <p className="whitespace-pre-wrap text-sm text-[#355044]">{fila.resumen}</p>
+          <p className="whitespace-pre-wrap text-sm text-[#0F6938]">{fila.resumen}</p>
         </article>
       ))}
     </div>
@@ -628,15 +628,15 @@ export function QuejasTramite() {
   return (
     <div className="space-y-6">
       <h1 className={titulo}>Quejas</h1>
-      {error ? <p className="text-[#E0643A]">{error}</p> : null}
+      {error ? <p className="text-[#DC2626]">{error}</p> : null}
       {filas.map((fila) => (
-        <form key={fila.id} className="space-y-2 border-t border-[#6B8B78]/20 pt-4" onSubmit={(evento) => {
+        <form key={fila.id} className="space-y-2 border-t border-[#475569]/20 pt-4" onSubmit={(evento) => {
           evento.preventDefault();
           const respuesta = new FormData(evento.currentTarget).get('respuesta');
           apiTramite(`/quejas/${fila.id}/atencion`, { method: 'POST', body: JSON.stringify({ respuesta }) }).then(() => window.location.reload()).catch((causa) => setError(mensajeDe(causa)));
         }}>
           <p>Solicitud {fila.solicitud_id}: {fila.texto}</p>
-          {fila.respuesta ? <p className="text-[#6B8B78]">Respuesta: {fila.respuesta}</p> : <><textarea name="respuesta" required className={campo} /><button className={accion} type="submit">Registrar atención</button></>}
+          {fila.respuesta ? <p className="text-[#475569]">Respuesta: {fila.respuesta}</p> : <><textarea name="respuesta" required className={campo} /><button className={accion} type="submit">Registrar atención</button></>}
         </form>
       ))}
     </div>
@@ -673,7 +673,7 @@ export function PersonalNuevo() {
       <input name="password" type="password" required minLength={8} className={campo} placeholder="Contraseña" />
       <select name="puesto" className={campo}>{PUESTOS.map((puesto) => <option key={puesto.id} value={puesto.id}>{puesto.nombre}</option>)}</select>
       <select name="delegacion" className={campo}><option value="">Sin delegación</option>{delegaciones.map((nombre) => <option key={nombre}>{nombre}</option>)}</select>
-      {error ? <p className="text-[#E0643A]">{error}</p> : null}
+      {error ? <p className="text-[#DC2626]">{error}</p> : null}
       {aviso ? <p>{aviso}</p> : null}
       <button className={accion} type="submit">Crear cuenta</button>
     </form>

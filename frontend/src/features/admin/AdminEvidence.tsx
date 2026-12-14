@@ -82,21 +82,21 @@ export function AdminEvidence() {
   });
 
   return (
-    <div className="space-y-8 font-['Plus_Jakarta_Sans',sans-serif] text-[#1B2A24]">
+    <div className="space-y-8 font-sans text-[#111827]">
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#6B8B78]/20 pb-4">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#475569]/20 pb-4">
         <div>
-          <div className="w-8 h-1 rounded-full bg-[#E0643A] mb-2" />
-          <h1 className="font-['Outfit',sans-serif] text-3xl font-light text-[#1B2A24] flex items-center gap-2.5">
-            <ImageIcon className="w-6 h-6 text-[#355044]" />
+          <div className="w-8 h-1 rounded-full bg-[#0F6938] mb-2" />
+          <h1 className="font-sans text-3xl font-light text-[#111827] flex items-center gap-2.5">
+            <ImageIcon className="w-6 h-6 text-[#0F6938]" />
             <span>Galería Forense de Evidencias</span>
           </h1>
-          <p className="text-sm text-[#6B8B78] mt-1">
+          <p className="text-sm text-[#475569] mt-1">
             Registro inmutable con telemetría GNSS, timestamp de cliente/servidor y sellos criptográficos SHA-256
           </p>
         </div>
-        <div className="flex items-center gap-2 text-xs font-semibold text-[#355044] bg-[#D9D1B8] px-3.5 py-1.5 rounded-full">
-          <ShieldCheck className="w-4 h-4 text-[#355044]" />
+        <div className="flex items-center gap-2 text-xs font-semibold text-[#0F6938] bg-[#edf0f3] px-3.5 py-1.5 rounded-full">
+          <ShieldCheck className="w-4 h-4 text-[#0F6938]" />
           <span>Cadena de Custodia Criptográfica</span>
         </div>
       </div>
@@ -109,8 +109,8 @@ export function AdminEvidence() {
             onClick={() => setFilterType(t)}
             className={`px-4 py-2 rounded-full font-semibold transition-all shadow-sm ${
               filterType === t
-                ? 'bg-[#355044] text-white shadow-md'
-                : 'bg-[#D9D1B8] text-[#1B2A24] hover:bg-[#B9C8B2]'
+                ? 'bg-[#0F6938] text-white shadow-md'
+                : 'bg-[#edf0f3] text-[#111827] hover:bg-[#E6F2E4]'
             }`}
           >
             {t === 'ALL' ? 'Todas las tomas' : t.replace('_', ' ')}
@@ -126,32 +126,32 @@ export function AdminEvidence() {
             <div
               key={item.id}
               onClick={() => setSelectedPhoto(item)}
-              className={`rounded-[28px] overflow-hidden cursor-pointer transition-all ${
+              className={`rounded-[12px] overflow-hidden cursor-pointer transition-all ${
                 selectedPhoto?.id === item.id
-                  ? 'bg-[#EAE4D3] shadow-lg border-2 border-[#355044]'
-                  : 'bg-[#F4F1EA] hover:bg-[#EAE4D3]/60 border border-[#6B8B78]/20 shadow-sm'
+                  ? 'bg-[#FCFCFE] shadow-lg border-2 border-[#0F6938]'
+                  : 'bg-[#F4F8F9] hover:bg-[#FCFCFE]/60 border border-[#475569]/20 shadow-sm'
               }`}
             >
-              <div className="h-44 w-full bg-[#EAE4D3] overflow-hidden relative">
+              <div className="h-44 w-full bg-[#FCFCFE] overflow-hidden relative">
                 <img
                   src={item.dataUrl}
                   alt={item.id}
                   className="w-full h-full object-cover transition-transform duration-300 hover:scale-105"
                 />
-                <span className="absolute top-2.5 left-2.5 bg-[#1B2A24]/75 backdrop-blur px-2.5 py-0.5 rounded-full text-[11px] font-semibold text-white">
+                <span className="absolute top-2.5 left-2.5 bg-[#111827]/75 backdrop-blur px-2.5 py-0.5 rounded-full text-[11px] font-semibold text-white">
                   {item.evidenceType}
                 </span>
-                <span className="absolute bottom-2.5 right-2.5 bg-[#B9C8B2] text-[#1B2A24] px-2.5 py-0.5 rounded-full text-[11px] font-semibold flex items-center gap-1 shadow-sm">
-                  <CheckCircle2 className="w-3 h-3 text-[#355044]" />
+                <span className="absolute bottom-2.5 right-2.5 bg-[#E6F2E4] text-[#111827] px-2.5 py-0.5 rounded-full text-[11px] font-semibold flex items-center gap-1 shadow-sm">
+                  <CheckCircle2 className="w-3 h-3 text-[#0F6938]" />
                   <span>Hash Válido</span>
                 </span>
               </div>
               <div className="p-4 text-xs space-y-1.5">
-                <div className="flex justify-between font-semibold text-[#1B2A24]">
+                <div className="flex justify-between font-semibold text-[#111827]">
                   <span>{item.id}</span>
-                  <span className="text-[#6B8B78]">Precisión ±{item.captureAccuracyM}m</span>
+                  <span className="text-[#475569]">Precisión ±{item.captureAccuracyM}m</span>
                 </div>
-                <div className="text-[11px] text-[#6B8B78] truncate">
+                <div className="text-[11px] text-[#475569] truncate">
                   SHA: {item.hashSha256}
                 </div>
               </div>
@@ -161,55 +161,55 @@ export function AdminEvidence() {
 
         {/* Right Col: Forensic Detail Inspection */}
         {selectedPhoto && (
-          <div className="rounded-[28px] bg-[#EAE4D3] p-6 shadow-sm space-y-5 border border-[#6B8B78]/15 text-xs">
-            <div className="border-b border-[#6B8B78]/20 pb-3">
-              <span className="text-xs font-semibold text-[#355044] bg-[#D9D1B8] px-3 py-1 rounded-full block w-fit mb-2">
+          <div className="rounded-[12px] bg-[#FCFCFE] p-6 shadow-sm space-y-5 border border-[#475569]/15 text-xs">
+            <div className="border-b border-[#475569]/20 pb-3">
+              <span className="text-xs font-semibold text-[#0F6938] bg-[#edf0f3] px-3 py-1 rounded-full block w-fit mb-2">
                 Ficha Forense de Evidencia
               </span>
-              <h3 className="font-['Outfit',sans-serif] text-xl font-medium text-[#1B2A24]">
+              <h3 className="font-sans text-xl font-medium text-[#111827]">
                 Toma #{selectedPhoto.id}
               </h3>
-              <p className="text-[#6B8B78] mt-0.5">Categoría: {selectedPhoto.evidenceType}</p>
+              <p className="text-[#475569] mt-0.5">Categoría: {selectedPhoto.evidenceType}</p>
             </div>
 
-            <div className="rounded-2xl bg-[#F4F1EA] p-4 space-y-3 shadow-inner text-xs">
+            <div className="rounded-[12px] bg-[#F4F8F9] p-4 space-y-3 shadow-inner text-xs">
               <div>
-                <span className="text-[#6B8B78] block text-[11px]">Hash SHA-256 (Sello Criptográfico):</span>
-                <span className="text-[#1B2A24] break-all font-semibold">{selectedPhoto.hashSha256}</span>
+                <span className="text-[#475569] block text-[11px]">Hash SHA-256 (Sello Criptográfico):</span>
+                <span className="text-[#111827] break-all font-semibold">{selectedPhoto.hashSha256}</span>
               </div>
 
-              <div className="border-t border-[#6B8B78]/15 pt-2">
-                <span className="text-[#6B8B78] block text-[11px]">Timestamp de Captura (Sensor):</span>
-                <span className="text-[#1B2A24] font-medium">{selectedPhoto.capturedAt}</span>
+              <div className="border-t border-[#475569]/15 pt-2">
+                <span className="text-[#475569] block text-[11px]">Timestamp de Captura (Sensor):</span>
+                <span className="text-[#111827] font-medium">{selectedPhoto.capturedAt}</span>
               </div>
 
               <div>
-                <span className="text-[#6B8B78] block text-[11px]">Coordenadas GNSS:</span>
-                <span className="text-[#1B2A24] font-medium">
+                <span className="text-[#475569] block text-[11px]">Coordenadas GNSS:</span>
+                <span className="text-[#111827] font-medium">
                   {selectedPhoto.captureLat}, {selectedPhoto.captureLon}
                 </span>
               </div>
 
               <div>
-                <span className="text-[#6B8B78] block text-[11px]">Precisión de Telemetría:</span>
-                <span className="text-[#355044] font-semibold">{selectedPhoto.captureAccuracyM} m</span>
+                <span className="text-[#475569] block text-[11px]">Precisión de Telemetría:</span>
+                <span className="text-[#0F6938] font-semibold">{selectedPhoto.captureAccuracyM} m</span>
               </div>
 
-              <div className="border-t border-[#6B8B78]/15 pt-2">
-                <span className="text-[#6B8B78] block text-[11px]">Recepción en Sede Central:</span>
-                <span className="text-[#1B2A24] font-medium">{selectedPhoto.receivedAt || '07/10/2026 09:42:10'}</span>
+              <div className="border-t border-[#475569]/15 pt-2">
+                <span className="text-[#475569] block text-[11px]">Recepción en Sede Central:</span>
+                <span className="text-[#111827] font-medium">{selectedPhoto.receivedAt || '07/10/2026 09:42:10'}</span>
               </div>
 
-              <div className="flex items-center justify-between border-t border-[#6B8B78]/15 pt-2">
-                <span className="text-[#6B8B78]">Estado de Integridad:</span>
-                <span className="px-3 py-1 rounded-full bg-[#B9C8B2] text-[#1B2A24] font-semibold text-xs flex items-center gap-1">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#355044]" />
+              <div className="flex items-center justify-between border-t border-[#475569]/15 pt-2">
+                <span className="text-[#475569]">Estado de Integridad:</span>
+                <span className="px-3 py-1 rounded-full bg-[#E6F2E4] text-[#111827] font-semibold text-xs flex items-center gap-1">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#0F6938]" />
                   <span>Certificada</span>
                 </span>
               </div>
             </div>
 
-            <div className="rounded-2xl bg-[#D9D1B8]/40 p-4 border border-[#6B8B78]/15 text-[11px] text-[#6B8B78] space-y-1.5 leading-relaxed">
+            <div className="rounded-[12px] bg-[#edf0f3]/40 p-4 border border-[#475569]/15 text-[11px] text-[#475569] space-y-1.5 leading-relaxed">
               <p>• La evidencia in situ se preserva con carácter probatorio inmutable.</p>
               <p>• Toda nueva toma complementaria genera un nuevo registro forense independiente.</p>
             </div>

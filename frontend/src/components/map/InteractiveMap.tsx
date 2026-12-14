@@ -39,22 +39,22 @@ export function InteractiveMap({
   });
 
   return (
-    <div className={`relative w-full ${heightClass} bg-[#16251E] rounded-[24px] border border-[#6B8B78]/25 overflow-hidden flex flex-col shadow-sm select-none font-['Plus_Jakarta_Sans',sans-serif]`}>
+    <div className={`relative w-full ${heightClass} bg-[#16251E] rounded-[12px] border border-[#475569]/25 overflow-hidden flex flex-col shadow-sm select-none font-sans`}>
       {/* Top Map Toolbar */}
-      <div className="absolute top-3 left-3 z-10 flex flex-wrap items-center gap-2 bg-[#F4F1EA]/95 backdrop-blur-md border border-[#D9D1B8] p-1.5 rounded-full text-xs text-[#1B2A24] shadow-md">
-        <span className="font-semibold text-[#355044] px-2.5 flex items-center gap-1.5">
-          <Layers className="w-3.5 h-3.5 text-[#355044]" />
+      <div className="absolute top-3 left-3 z-10 flex flex-wrap items-center gap-2 bg-[#F4F8F9]/95 backdrop-blur-md border border-[#edf0f3] p-1.5 rounded-full text-xs text-[#111827] shadow-md">
+        <span className="font-semibold text-[#0F6938] px-2.5 flex items-center gap-1.5">
+          <Layers className="w-3.5 h-3.5 text-[#0F6938]" />
           <span>Edo. de México</span>
         </span>
 
         {showFilters && (
-          <div className="flex items-center gap-1 border-l border-[#D9D1B8] pl-2">
+          <div className="flex items-center gap-1 border-l border-[#edf0f3] pl-2">
             <button
               onClick={() => setFilterTriage('ALL')}
               className={`px-2.5 py-1 rounded-full text-xs transition-colors cursor-pointer ${
                 filterTriage === 'ALL'
-                  ? 'bg-[#355044] text-[#F4F1EA] font-semibold shadow-sm'
-                  : 'hover:bg-[#EAE4D3] text-[#6B8B78]'
+                  ? 'bg-[#0F6938] text-[#F4F8F9] font-semibold shadow-sm'
+                  : 'hover:bg-[#FCFCFE] text-[#475569]'
               }`}
             >
               Todas ({plots.length})
@@ -63,8 +63,8 @@ export function InteractiveMap({
               onClick={() => setFilterTriage('NORMAL')}
               className={`px-2.5 py-1 rounded-full text-xs transition-colors cursor-pointer ${
                 filterTriage === 'NORMAL'
-                  ? 'bg-[#355044] text-[#F4F1EA] font-semibold shadow-sm'
-                  : 'hover:bg-[#EAE4D3] text-[#355044]'
+                  ? 'bg-[#0F6938] text-[#F4F8F9] font-semibold shadow-sm'
+                  : 'hover:bg-[#FCFCFE] text-[#0F6938]'
               }`}
             >
               Normal
@@ -73,8 +73,8 @@ export function InteractiveMap({
               onClick={() => setFilterTriage('ANOMALY')}
               className={`px-2.5 py-1 rounded-full text-xs transition-colors cursor-pointer ${
                 filterTriage === 'ANOMALY'
-                  ? 'bg-[#E0643A] text-[#F4F1EA] font-semibold shadow-sm'
-                  : 'hover:bg-[#EAE4D3] text-[#E0643A]'
+                  ? 'bg-[#DC2626] text-[#F4F8F9] font-semibold shadow-sm'
+                  : 'hover:bg-[#FCFCFE] text-[#DC2626]'
               }`}
             >
               Anomalía
@@ -83,8 +83,8 @@ export function InteractiveMap({
               onClick={() => setFilterTriage('INCONCLUSIVE')}
               className={`px-2.5 py-1 rounded-full text-xs transition-colors cursor-pointer ${
                 filterTriage === 'INCONCLUSIVE'
-                  ? 'bg-[#C48B3F] text-[#F4F1EA] font-semibold shadow-sm'
-                  : 'hover:bg-[#EAE4D3] text-[#C48B3F]'
+                  ? 'bg-[#C48B3F] text-[#F4F8F9] font-semibold shadow-sm'
+                  : 'hover:bg-[#FCFCFE] text-[#C48B3F]'
               }`}
             >
               Inconcluso
@@ -94,24 +94,24 @@ export function InteractiveMap({
       </div>
 
       {/* Floating Controls */}
-      <div className="absolute top-3 right-3 z-10 flex flex-col gap-1.5 bg-[#F4F1EA]/95 backdrop-blur-md border border-[#D9D1B8] p-1 rounded-2xl shadow-md text-[#355044]">
+      <div className="absolute top-3 right-3 z-10 flex flex-col gap-1.5 bg-[#F4F8F9]/95 backdrop-blur-md border border-[#edf0f3] p-1 rounded-[12px] shadow-md text-[#0F6938]">
         <button
           onClick={() => setZoomLevel((z) => Math.min(z + 0.25, 2.5))}
-          className="p-1.5 hover:bg-[#EAE4D3] rounded-xl transition-colors cursor-pointer"
+          className="p-1.5 hover:bg-[#FCFCFE] rounded-xl transition-colors cursor-pointer"
           title="Acercar"
         >
           <ZoomIn className="w-4 h-4" />
         </button>
         <button
           onClick={() => setZoomLevel((z) => Math.max(z - 0.25, 0.75))}
-          className="p-1.5 hover:bg-[#EAE4D3] rounded-xl transition-colors cursor-pointer"
+          className="p-1.5 hover:bg-[#FCFCFE] rounded-xl transition-colors cursor-pointer"
           title="Alejar"
         >
           <ZoomOut className="w-4 h-4" />
         </button>
         <button
           onClick={() => setZoomLevel(1)}
-          className="p-1.5 hover:bg-[#EAE4D3] rounded-xl transition-colors cursor-pointer"
+          className="p-1.5 hover:bg-[#FCFCFE] rounded-xl transition-colors cursor-pointer"
           title="Restablecer vista"
         >
           <Compass className="w-4 h-4" />
@@ -142,7 +142,7 @@ export function InteractiveMap({
           <circle cx="450" cy="350" r="220" fill="url(#mountainNevado)" />
 
           {/* Regional Landmark labels */}
-          <g className="text-[10px] font-sans fill-[#6B8B78] font-medium tracking-wide select-none pointer-events-none opacity-80">
+          <g className="text-[10px] font-sans fill-[#475569] font-medium tracking-wide select-none pointer-events-none opacity-80">
             <text x="440" y="310">VOLCÁN NEVADO DE TOLUCA</text>
             <text x="180" y="240">VALLE DE BRAVO / MONTE ALTO</text>
             <text x="520" y="220">VALLE DE TOLUCA</text>
@@ -171,9 +171,9 @@ export function InteractiveMap({
 
             const strokeColor =
               plot.triageStatus === 'NORMAL'
-                ? '#6B8B78'
+                ? '#475569'
                 : plot.triageStatus === 'ANOMALY'
-                ? '#E0643A'
+                ? '#DC2626'
                 : '#C48B3F';
 
             const fillColor =
@@ -193,7 +193,7 @@ export function InteractiveMap({
                 <polygon
                   points={pointsStr}
                   fill={isSelected ? 'rgba(224, 100, 58, 0.55)' : fillColor}
-                  stroke={isSelected ? '#F4F1EA' : strokeColor}
+                  stroke={isSelected ? '#F4F8F9' : strokeColor}
                   strokeWidth={isSelected ? '3.5' : '2'}
                   strokeDasharray={isSelected ? '4 2' : 'none'}
                   className="transition-all duration-200 group-hover:stroke-white group-hover:stroke-width-3"
@@ -204,8 +204,8 @@ export function InteractiveMap({
                   cx={centroid.x}
                   cy={centroid.y}
                   r={isSelected ? '9' : '6'}
-                  fill={isSelected ? '#E0643A' : strokeColor}
-                  stroke="#F4F1EA"
+                  fill={isSelected ? '#DC2626' : strokeColor}
+                  stroke="#F4F8F9"
                   strokeWidth="2"
                   className="transition-all drop-shadow-md group-hover:r-8"
                 />
@@ -214,7 +214,7 @@ export function InteractiveMap({
                 <text
                   x={centroid.x + 10}
                   y={centroid.y + 4}
-                  fill={isSelected ? '#F4F1EA' : '#D9D1B8'}
+                  fill={isSelected ? '#F4F8F9' : '#edf0f3'}
                   fontSize="10"
                   fontWeight="600"
                   fontFamily="sans-serif"
@@ -229,21 +229,21 @@ export function InteractiveMap({
       </div>
 
       {/* Bottom Map Legend */}
-      <div className="absolute bottom-3 left-3 z-10 flex items-center gap-3 bg-[#F4F1EA]/95 backdrop-blur-md border border-[#D9D1B8] px-3.5 py-1.5 rounded-full text-xs text-[#1B2A24] shadow-md">
+      <div className="absolute bottom-3 left-3 z-10 flex items-center gap-3 bg-[#F4F8F9]/95 backdrop-blur-md border border-[#edf0f3] px-3.5 py-1.5 rounded-full text-xs text-[#111827] shadow-md">
         <span className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-[#6B8B78]"></span>
+          <span className="w-2.5 h-2.5 rounded-full bg-[#475569]"></span>
           <span>Normal</span>
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-[#E0643A]"></span>
+          <span className="w-2.5 h-2.5 rounded-full bg-[#DC2626]"></span>
           <span>Anomalía</span>
         </span>
         <span className="flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-full bg-[#C48B3F]"></span>
           <span>Inconcluso</span>
         </span>
-        <span className="text-[#D9D1B8]">|</span>
-        <span className="text-[#6B8B78] text-[11px]">Clic en parcela para inspeccionar</span>
+        <span className="text-[#edf0f3]">|</span>
+        <span className="text-[#475569] text-[11px]">Clic en parcela para inspeccionar</span>
       </div>
     </div>
   );
