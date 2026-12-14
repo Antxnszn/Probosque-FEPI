@@ -145,7 +145,7 @@ export interface MunicipalChangeMapResponse {
 
 export interface LayerSpec {
   id: string;
-  indicator: 'land_cover' | 'tree_cover_loss' | 'transition' | 'transitions';
+  indicator: 'land_cover' | 'tree_cover_loss' | 'fire_loss' | 'transition' | 'transitions';
   name: string;
   year: number;
   pair_year?: number;
@@ -156,3 +156,120 @@ export interface LayerSpec {
 }
 
 export type BasemapMode = 'carto_dark' | 'carto_positron' | 'satellite';
+
+export interface FireLossYearStat {
+  year: number;
+  fire_loss_ha?: number | null;
+  non_fire_loss_ha?: number | null;
+  total_gross_loss_ha?: number | null;
+  fire_share_pct?: number | null;
+}
+
+export interface FireLossStatsResponse {
+  region_id: string;
+  region_name: string;
+  indicator: string;
+  unit: string;
+  source: Record<string, any>;
+  canopy_threshold_pct: number;
+  total_period_fire_loss_ha?: number | null;
+  total_period_gross_loss_ha?: number | null;
+  period_fire_share_pct?: number | null;
+  peak_fire_year?: number | null;
+  peak_fire_loss_ha?: number | null;
+  scientific_disclaimer: string;
+  series: FireLossYearStat[];
+  data_status: 'ready' | 'pending_ingest' | 'unavailable';
+}
+
+export interface MunicipalFireSummaryItem {
+  region_id: string;
+  name: string;
+  area_ha: number;
+  fire_loss_ha?: number | null;
+  total_gross_loss_ha?: number | null;
+  fire_share_pct?: number | null;
+  peak_year?: number | null;
+  peak_year_ha?: number | null;
+  recent_year_ha?: number | null;
+  pressure_category: 'very_high' | 'high' | 'moderate' | 'low' | 'none' | 'nodata';
+}
+
+export interface MunicipalFireSummaryResponse {
+  year_from: number;
+  year_to: number;
+  source: Record<string, any>;
+  total_state_fire_loss_ha?: number | null;
+  municipalities_with_fire_loss: number;
+  items: MunicipalFireSummaryItem[];
+  data_status: 'ready' | 'pending_ingest' | 'unavailable';
+}
+
+export interface ThermalHotspot {
+  id: string;
+  latitude: number;
+  longitude: number;
+  region_id: string;
+  municipality_name: string;
+  acq_date: string;
+  acq_time_utc: string;
+  daynight: 'D' | 'N';
+  satellite: string;
+  sensor: string;
+  confidence: 'high' | 'nominal' | 'low';
+  frp_mw: number;
+  brightness_k: number;
+}
+
+export interface DailyHotspotCount {
+  date: string;
+  count: number;
+  total_frp_mw: number;
+}
+
+export interface MunicipalHotspotCount {
+  region_id: string;
+  municipality_name: string;
+  count: number;
+  max_frp_mw: number;
+}
+
+export interface ActiveFiresResponse {
+  window: '24h' | '48h' | '7d';
+  region_id: string;
+  region_name: string;
+  fetched_at?: string | null;
+  source: Record<string, any>;
+  scientific_disclaimer: string;
+  state_total_hotspots: number;
+  region_hotspots_count: number;
+  high_confidence_count: number;
+  affected_municipalities_count: number;
+  max_frp_mw: number;
+  total_frp_mw: number;
+  by_sensor: Record<string, number>;
+  by_date: DailyHotspotCount[];
+  by_municipality: MunicipalHotspotCount[];
+  hotspots: ThermalHotspot[];
+  data_status: 'ready' | 'unavailable';
+}
+
+export interface FireWeatherResponse {
+  region_id: string;
+  region_name: string;
+  latitude: number;
+  longitude: number;
+  elevation_m?: number | null;
+  observed_at?: string | null;
+  temperature_c?: number | null;
+  relative_humidity_pct?: number | null;
+  wind_speed_kmh?: number | null;
+  vapour_pressure_deficit_kpa?: number | null;
+  precipitation_mm?: number | null;
+  precip_last_7d_mm?: number | null;
+  propensity_level?: 'extreme' | 'high' | 'moderate' | 'low' | null;
+  propensity_score?: number | null;
+  propensity_note: string;
+  source: Record<string, any>;
+  data_status: 'ready' | 'unavailable';
+}

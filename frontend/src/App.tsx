@@ -65,6 +65,8 @@ export function App() {
           {/* Public Forest Portal & Workspace */}
           <Route path="/" element={<ProbosqueWorkspace />} />
           <Route path="/visor" element={<ForestViewerPage />} />
+          <Route path="/visor/histogramas" element={<ForestViewerPage initialView="histograms" />} />
+          <Route path="/visor/incendios" element={<ForestViewerPage initialView="fires" />} />
           <Route path="/gestion" element={<GestionEstructuraPage />} />
           <Route path="/tramite" element={<PuertaCuentas />} />
           <Route path="/tramite/comite/reintegros" element={<BandejaReintegros puesto="comite" base="/tramite/comite/reintegros" />} />

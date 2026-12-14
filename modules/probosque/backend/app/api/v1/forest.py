@@ -12,6 +12,10 @@ from app.schemas.forest import (
     TransitionStatsResponse,
     MunicipalChangeMapResponse,
     LayerSpec,
+    FireLossStatsResponse,
+    MunicipalFireSummaryResponse,
+    ActiveFiresResponse,
+    FireWeatherResponse,
 )
 from app.services.forest_service import (
     forest_service,
@@ -256,3 +260,146 @@ async def get_municipal_changes(
         return await forest_service.get_municipal_changes_async(from_year, to_year)
     except ForestServiceUnavailableError as exc:
         _raise_service_unavailable(exc)
+
+
+@router.get("/tiles/fire-loss/{year}/{z}/{x}/{y}.png")
+async def get_umd_fire_loss_tile(
+    year: int,
+    z: int,
+    x: int,
+    y: int,
+):
+    """
+    Serves permanent self-hosted 256x256 RGBA PNG XYZ tiles for UMD/GLAD v1.13
+    tree cover loss directly caused by forest fires (canopy cover >= 30%) up to year (2010-2025).
+    """
+    if year < MVP_MIN_YEAR or year > MVP_MAX_YEAR:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"year must be between {MVP_MIN_YEAR} and {MVP_MAX_YEAR}.",
+        )
+    png_bytes = await forest_service.render_fire_loss_tile_async(year=year, z=z, x=x, y=y)
+    if png_bytes is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="UMD Fire Loss v1.13 raster product has not been ingested yet.",
+        )
+    return Response(
+        content=png_bytes,
+        media_type="image/png",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
+@router.get("/fires/overlay.png")
+async def get_fire_zones_overlay_png(
+    from_year: int = Query(MVP_MIN_YEAR, alias="from", ge=MVP_MIN_YEAR, le=MVP_MAX_YEAR),
+    to_year: int = Query(MVP_MAX_YEAR, alias="to", ge=MVP_MIN_YEAR, le=MVP_MAX_YEAR),
+    min_lon: float = Query(-100.62, ge=-102.5, le=-97.0),
+    min_lat: float = Query(18.36, ge=17.5, le=21.0),
+    max_lon: float = Query(-98.59, ge=-102.5, le=-97.0),
+    max_lat: float = Query(20.29, ge=17.5, le=21.0),
+    w: int = Query(960, ge=64, le=1600),
+    h: int = Query(780, ge=64, le=1600),
+):
+    """
+    Serves an exact transparent RGBA PNG overlay of all 30m fire-loss pixels (UMD/GLAD v1.13)
+    in [from, to] aligned linearly to the requested WGS84 bounding box.
+    """
+    if from_year > to_year or min_lon >= max_lon or min_lat >= max_lat:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid year range or geographic bounding box.",
+        )
+    png_bytes = await forest_service.render_fire_overlay_async(
+        year_from=from_year,
+        year_to=to_year,
+        min_lon=min_lon,
+        min_lat=min_lat,
+        max_lon=max_lon,
+        max_lat=max_lat,
+        width=w,
+        height=h,
+    )
+    if png_bytes is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="UMD Fire Loss v1.13 raster product has not been ingested yet.",
+        )
+    return Response(
+        content=png_bytes,
+        media_type="image/png",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
+@router.get("/stats/fires", response_model=FireLossStatsResponse)
+async def get_fire_loss_stats(
+    region_id: str = Query(..., description="INEGI code of municipality (e.g. '15110') or '15' for State"),
+    from_year: int = Query(MVP_MIN_YEAR, alias="from", ge=MVP_MIN_YEAR, le=MVP_MAX_YEAR),
+    to_year: int = Query(MVP_MAX_YEAR, alias="to", ge=MVP_MIN_YEAR, le=MVP_MAX_YEAR),
+):
+    """
+    Returns annual tree cover loss due to forest fires (UMD/GLAD v1.13, Tyukavina et al., 2022)
+    contrasted with non-fire canopy loss and total Hansen gross loss (2010-2025).
+    """
+    if from_year > to_year:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="from_year must be less than or equal to to_year.",
+        )
+    try:
+        return await forest_service.get_fire_loss_stats_async(region_id, from_year, to_year)
+    except ForestRegionNotFoundError as exc:
+        _raise_region_not_found(exc)
+    except ForestServiceUnavailableError as exc:
+        _raise_service_unavailable(exc)
+
+
+@router.get("/stats/municipal-fires", response_model=MunicipalFireSummaryResponse)
+async def get_municipal_fire_summary(
+    from_year: int = Query(MVP_MIN_YEAR, alias="from", ge=MVP_MIN_YEAR, le=MVP_MAX_YEAR),
+    to_year: int = Query(MVP_MAX_YEAR, alias="to", ge=MVP_MIN_YEAR, le=MVP_MAX_YEAR),
+):
+    """
+    Returns aggregated forest fire canopy loss across all 125 official Estado de México
+    municipalities for the selected period (2010-2025).
+    """
+    if from_year > to_year:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="from_year must be less than or equal to to_year.",
+        )
+    try:
+        return await forest_service.get_municipal_fire_summary_async(from_year, to_year)
+    except ForestServiceUnavailableError as exc:
+        _raise_service_unavailable(exc)
+
+
+@router.get("/fires/active", response_model=ActiveFiresResponse)
+async def get_active_thermal_fires(
+    window: str = Query("7d", pattern="^(24h|48h|7d)$"),
+    region_id: str = Query("15", description="INEGI code of municipality or '15' for State"),
+):
+    """
+    Returns near-real-time satellite thermal anomalies (NASA FIRMS VIIRS 375 m & MODIS 1 km)
+    spatially clipped to Estado de México's 125 official INEGI municipal boundaries.
+    """
+    try:
+        return await forest_service.get_active_fires_async(window=window, region_id=region_id)
+    except ForestRegionNotFoundError as exc:
+        _raise_region_not_found(exc)
+
+
+@router.get("/fires/weather", response_model=FireWeatherResponse)
+async def get_fire_weather_conditions(
+    region_id: str = Query("15", description="INEGI code of municipality or '15' for State"),
+):
+    """
+    Returns live surface meteorological observations (temperature, relative humidity, 10 m wind,
+    vapour pressure deficit, 7-day accumulated rain) and fire-spread propensity for the region.
+    """
+    try:
+        return await forest_service.get_fire_weather_async(region_id=region_id)
+    except ForestRegionNotFoundError as exc:
+        _raise_region_not_found(exc)

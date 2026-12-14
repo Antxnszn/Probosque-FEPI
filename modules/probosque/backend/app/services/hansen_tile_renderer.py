@@ -14,18 +14,32 @@ from PIL import Image
 
 
 class HansenTileRenderer:
-    def __init__(self, data_root: pathlib.Path):
+    def __init__(
+        self,
+        data_root: pathlib.Path,
+        filename: str = "edomex_hansen_v1_13_t30.npz",
+        epoch_colors: Optional[Dict[str, Tuple[int, int, int, int]]] = None,
+    ):
         self.data_root = data_root
+        self.filename = filename
+        self.epoch_colors = epoch_colors or {
+            "early": (245, 158, 11, 230),   # #f59e0b
+            "mid": (234, 88, 12, 235),      # #ea580c
+            "recent": (220, 38, 38, 240),   # #dc2626
+        }
         self._loaded = False
         self._bounds: Optional[Tuple[float, float, float, float]] = None  # min_lon, min_lat, max_lon, max_lat
         self._pyramid: List[np.ndarray] = []  # level 0 (1x), 1 (2x), 2 (4x), 3 (8x)
+        self._nz_r: Optional[np.ndarray] = None
+        self._nz_c: Optional[np.ndarray] = None
+        self._nz_code: Optional[np.ndarray] = None
         self._empty_png: Optional[bytes] = None
 
     def _raster_path(self) -> Optional[pathlib.Path]:
         candidates = [
-            self.data_root / "hansen" / "edomex_hansen_v1_13_t30.npz",
-            self.data_root.parent / "hansen" / "edomex_hansen_v1_13_t30.npz",
-            pathlib.Path("/data/hansen/edomex_hansen_v1_13_t30.npz"),
+            self.data_root / "hansen" / self.filename,
+            self.data_root.parent / "hansen" / self.filename,
+            pathlib.Path("/data/hansen") / self.filename,
         ]
         for candidate in candidates:
             if candidate.exists():
@@ -60,6 +74,10 @@ class HansenTileRenderer:
             pyramid.append(curr)
 
         self._pyramid = pyramid
+        nz_r, nz_c = np.nonzero((lossyear >= 10) & (lossyear <= 25))
+        self._nz_r = nz_r.astype(np.int32)
+        self._nz_c = nz_c.astype(np.int32)
+        self._nz_code = lossyear[nz_r, nz_c].astype(np.uint8)
         self._loaded = True
         return True
 
@@ -139,9 +157,92 @@ class HansenTileRenderer:
         if not (np.any(early) or np.any(mid) or np.any(recent)):
             return self._get_empty_png()
 
-        rgba[early] = (245, 158, 11, 230)   # #f59e0b
-        rgba[mid] = (234, 88, 12, 235)      # #ea580c
-        rgba[recent] = (220, 38, 38, 240)   # #dc2626
+        rgba[early] = self.epoch_colors["early"]
+        rgba[mid] = self.epoch_colors["mid"]
+        rgba[recent] = self.epoch_colors["recent"]
+
+        buf = BytesIO()
+        Image.fromarray(rgba, mode="RGBA").save(buf, format="PNG", optimize=False)
+        return buf.getvalue()
+
+    def render_bbox_overlay(
+        self,
+        year_from: int,
+        year_to: int,
+        min_lon: float,
+        min_lat: float,
+        max_lon: float,
+        max_lat: float,
+        width: int = 960,
+        height: int = 780,
+    ) -> Optional[bytes]:
+        """
+        Renders an exact equirectangular RGBA PNG overlay clipped to the requested lon/lat bbox
+        showing every 30m fire-loss pixel in [year_from, year_to] without dropping sparse scars.
+        """
+        if not self._ensure_loaded() or self._bounds is None or self._nz_r is None or self._nz_c is None or self._nz_code is None:
+            return None
+        if max_lon <= min_lon or max_lat <= min_lat or width <= 0 or height <= 0:
+            return self._get_empty_png()
+
+        r_min_lon, r_min_lat, r_max_lon, r_max_lat = self._bounds
+        base_h, base_w = self._pyramid[0].shape
+        deg_x = (r_max_lon - r_min_lon) / float(base_w)
+        deg_y = (r_max_lat - r_min_lat) / float(base_h)
+
+        c_from = max(10, year_from - 2000)
+        c_to = min(25, year_to - 2000)
+        if c_from > c_to:
+            return self._get_empty_png()
+
+        r_start = max(0, int(math.floor((r_max_lat - max_lat) / deg_y)) - 1)
+        r_end = min(base_h, int(math.ceil((r_max_lat - min_lat) / deg_y)) + 1)
+        c_start = max(0, int(math.floor((min_lon - r_min_lon) / deg_x)) - 1)
+        c_end = min(base_w, int(math.ceil((max_lon - r_min_lon) / deg_x)) + 1)
+
+        mask = (
+            (self._nz_code >= c_from)
+            & (self._nz_code <= c_to)
+            & (self._nz_r >= r_start)
+            & (self._nz_r < r_end)
+            & (self._nz_c >= c_start)
+            & (self._nz_c < c_end)
+        )
+        if not np.any(mask):
+            buf = BytesIO()
+            Image.new("RGBA", (width, height), (0, 0, 0, 0)).save(buf, format="PNG", optimize=False)
+            return buf.getvalue()
+
+        mr = self._nz_r[mask]
+        mc = self._nz_c[mask]
+        mcodes = self._nz_code[mask]
+
+        lons = r_min_lon + (mc.astype(np.float64) + 0.5) * deg_x
+        lats = r_max_lat - (mr.astype(np.float64) + 0.5) * deg_y
+
+        ox = np.floor((lons - min_lon) / (max_lon - min_lon) * width).astype(np.int32)
+        oy = np.floor((max_lat - lats) / (max_lat - min_lat) * height).astype(np.int32)
+        in_view = (ox >= 0) & (ox < width) & (oy >= 0) & (oy < height)
+        if not np.any(in_view):
+            buf = BytesIO()
+            Image.new("RGBA", (width, height), (0, 0, 0, 0)).save(buf, format="PNG", optimize=False)
+            return buf.getvalue()
+
+        ox = ox[in_view]
+        oy = oy[in_view]
+        mcodes = mcodes[in_view]
+
+        code_grid = np.zeros((height, width), dtype=np.uint8)
+        np.maximum.at(code_grid, (oy, ox), mcodes)
+
+        rgba = np.zeros((height, width, 4), dtype=np.uint8)
+        early = (code_grid >= 10) & (code_grid <= 14)
+        mid = (code_grid >= 15) & (code_grid <= 19)
+        recent = (code_grid >= 20) & (code_grid <= 25)
+
+        rgba[early] = self.epoch_colors["early"]
+        rgba[mid] = self.epoch_colors["mid"]
+        rgba[recent] = self.epoch_colors["recent"]
 
         buf = BytesIO()
         Image.fromarray(rgba, mode="RGBA").save(buf, format="PNG", optimize=False)

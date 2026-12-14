@@ -36,8 +36,13 @@ from app.schemas.forest import (
     MunicipalChangeItem,
     MunicipalChangeMapResponse,
     LayerSpec,
+    FireLossStatsResponse,
+    MunicipalFireSummaryResponse,
+    ActiveFiresResponse,
+    FireWeatherResponse,
 )
 from app.services.hansen_tile_renderer import HansenTileRenderer
+from app.services.fire_service import fire_monitor_helper
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +63,16 @@ POSITIVE_TILE_CACHE_TTL_SECONDS = 21600  # 6 hours
 NEGATIVE_TILE_CACHE_TTL_SECONDS = 60     # 60 seconds
 MAX_RASTER_TOKEN_AGE_SECONDS = 86400     # 24 hours
 
+MAPBIOMAS_API_BASE = "https://prd.plataforma.mapbiomas.org/api/v1/mexico"
+DEFAULT_LAND_COVER_KEYS: Tuple[str, str] = (
+    "coverage-copy-w8f1s6_coverage-6r9buk",
+    "coverage-rzcej2",
+)
+DEFAULT_TRANSITIONS_KEYS: Tuple[str, str] = (
+    "coverage-copy-w8f1s6_coverage-6r9buk_transitions-0dirpk",
+    "coverage-copy-w8f1s6_coverage-6r9buk_transitions-0dirpk",
+)
+
 MAPBIOMAS_TRANSITION_LEGEND = [
     {"code": 5, "label": "Pérdida / conversión de bosque o área natural", "color": "#F59E0B"},
     {"code": 1, "label": "Recuperación hacia bosque o área natural", "color": "#00E5A0"},
@@ -70,6 +85,12 @@ HANSEN_LOSS_LEGEND = [
     {"label": "Pérdida temprana (2010–2014)", "color": "#f59e0b"},
     {"label": "Pérdida intermedia (2015–2019)", "color": "#ea580c"},
     {"label": "Pérdida reciente (2020–2025)", "color": "#dc2626"},
+]
+
+UMD_FIRE_LOSS_LEGEND = [
+    {"label": "Incendio forestal (2010–2014)", "color": "#f59e0b"},
+    {"label": "Incendio forestal (2015–2019)", "color": "#ea580c"},
+    {"label": "Incendio forestal reciente (2020–2025)", "color": "#dc2626"},
 ]
 
 
@@ -104,6 +125,15 @@ class ForestService:
             self.data_dir = pathlib.Path(__file__).resolve().parent.parent / "data" / "inegi"
 
         self.hansen_renderer = HansenTileRenderer(self.data_dir.parent)
+        self.fire_renderer = HansenTileRenderer(
+            self.data_dir.parent,
+            filename="edomex_fire_loss_v1_13_t30.npz",
+            epoch_colors={
+                "early": (245, 158, 11, 240),
+                "mid": (234, 88, 12, 245),
+                "recent": (220, 38, 38, 252),
+            },
+        )
 
         self._metadata_cache: Optional[ForestMetadataResponse] = None
         self._catalog_cache: Optional[List[RegionSummary]] = None
@@ -112,6 +142,10 @@ class ForestService:
         self._tile_cache: Dict[Any, Dict[str, Any]] = {}
         self._tile_failure_cache: Dict[Any, datetime] = {}
         self._tile_locks: Dict[Any, asyncio.Lock] = {}
+        self._mapbiomas_keys: Dict[str, Tuple[str, str]] = {
+            "land_cover": DEFAULT_LAND_COVER_KEYS,
+            "transitions": DEFAULT_TRANSITIONS_KEYS,
+        }
 
     def _get_tile_lock(self, key: Any) -> asyncio.Lock:
         lock = self._tile_locks.get(key)
@@ -784,6 +818,48 @@ class ForestService:
         finally:
             session.close()
 
+    async def _discover_mapbiomas_keys_async(
+        self, client: httpx.AsyncClient, headers: Dict[str, str]
+    ) -> Dict[str, Tuple[str, str]]:
+        """
+        Queries MapBiomas Mexico public legends endpoint to discover active (subthemeKey, legendKey)
+        pairs when MapBiomas rotates collection identifiers (e.g. Collection 1.0 -> 1.1).
+        """
+        discovered: Dict[str, Tuple[str, str]] = {}
+        try:
+            resp = await client.get(f"{MAPBIOMAS_API_BASE}/legends?limit=50", headers=headers)
+            if resp.status_code != 200:
+                return discovered
+            legends = resp.json().get("legends", [])
+        except (httpx.HTTPError, ValueError, AttributeError):
+            return discovered
+
+        for leg in legends:
+            if not isinstance(leg, dict):
+                continue
+            legend_key = leg.get("key")
+            subtheme_key = (leg.get("subtheme") or {}).get("key")
+            if not legend_key or not subtheme_key:
+                continue
+            sub_lower = subtheme_key.lower()
+            names = " ".join(str(v).lower() for v in (leg.get("name") or {}).values())
+
+            if "transitions" not in discovered and ("transition" in sub_lower or "transici" in names):
+                discovered["transitions"] = (subtheme_key, legend_key)
+                continue
+
+            if (
+                "land_cover" not in discovered
+                and "coverage" in sub_lower
+                and not any(tok in sub_lower for tok in ("stable", "transition", "number_of"))
+                and ("coverage" in names or "cobertura" in names or leg.get("order") == 0)
+            ):
+                discovered["land_cover"] = (subtheme_key, legend_key)
+
+        if discovered:
+            self._mapbiomas_keys.update(discovered)
+        return discovered
+
     async def _fetch_live_tile_url_async(self, year: int) -> Optional[str]:
         """
         Asynchronously fetches or returns cached live Earth Engine XYZ tile URL template from MapBiomas México API.
@@ -810,15 +886,26 @@ class ForestService:
 
             leaf_pixels = [88, 89, 3, 5, 66, 45, 11, 15, 36, 19, 9, 21, 24, 25, 33, 34, 27]
             query = "&".join([f"pixelValue={v}" for v in leaf_pixels])
-            url = (
-                "https://prd.plataforma.mapbiomas.org/api/v1/mexico/maps/map"
-                f"?subthemeKey=coverage_lclu&legendKey=default&year={year}&{query}"
-            )
             headers = {"tenant-id": "mapbiomas", "User-Agent": "Probosque-FEPI-Visor/1.0"}
 
             try:
                 async with httpx.AsyncClient(timeout=8.0) as client:
+                    subtheme_key, legend_key = self._mapbiomas_keys["land_cover"]
+                    url = (
+                        f"{MAPBIOMAS_API_BASE}/maps/map"
+                        f"?subthemeKey={subtheme_key}&legendKey={legend_key}&year={year}&{query}"
+                    )
                     resp = await client.get(url, headers=headers)
+                    if resp.status_code == 404:
+                        discovered = await self._discover_mapbiomas_keys_async(client, headers)
+                        new_keys = discovered.get("land_cover")
+                        if new_keys and new_keys != (subtheme_key, legend_key):
+                            subtheme_key, legend_key = new_keys
+                            url = (
+                                f"{MAPBIOMAS_API_BASE}/maps/map"
+                                f"?subthemeKey={subtheme_key}&legendKey={legend_key}&year={year}&{query}"
+                            )
+                            resp = await client.get(url, headers=headers)
                     if resp.status_code == 200:
                         data = resp.json()
                         live_url = data.get("url")
@@ -856,16 +943,28 @@ class ForestService:
             if cached and (now - cached["timestamp"]).total_seconds() < POSITIVE_TILE_CACHE_TTL_SECONDS:
                 return cached["url"]
 
-            url = (
-                "https://prd.plataforma.mapbiomas.org/api/v1/mexico/maps/map"
-                f"?subthemeKey=coverage_lclu_transitions&legendKey=coverage_lclu_transitions"
-                f"&year={year_from}&year={year_to}&pixelValue=1&pixelValue=2&pixelValue=3&pixelValue=4&pixelValue=5"
-            )
             headers = {"tenant-id": "mapbiomas", "User-Agent": "Probosque-FEPI-Visor/1.0"}
 
             try:
                 async with httpx.AsyncClient(timeout=8.0) as client:
+                    subtheme_key, legend_key = self._mapbiomas_keys["transitions"]
+                    url = (
+                        f"{MAPBIOMAS_API_BASE}/maps/map"
+                        f"?subthemeKey={subtheme_key}&legendKey={legend_key}"
+                        f"&year={year_from}&year={year_to}&pixelValue=1&pixelValue=2&pixelValue=3&pixelValue=4&pixelValue=5"
+                    )
                     resp = await client.get(url, headers=headers)
+                    if resp.status_code == 404:
+                        discovered = await self._discover_mapbiomas_keys_async(client, headers)
+                        new_keys = discovered.get("transitions")
+                        if new_keys and new_keys != (subtheme_key, legend_key):
+                            subtheme_key, legend_key = new_keys
+                            url = (
+                                f"{MAPBIOMAS_API_BASE}/maps/map"
+                                f"?subthemeKey={subtheme_key}&legendKey={legend_key}"
+                                f"&year={year_from}&year={year_to}&pixelValue=1&pixelValue=2&pixelValue=3&pixelValue=4&pixelValue=5"
+                            )
+                            resp = await client.get(url, headers=headers)
                     if resp.status_code == 200:
                         live_url = resp.json().get("url")
                         if live_url:
@@ -943,6 +1042,86 @@ class ForestService:
 
     async def render_hansen_tile_async(self, year: int, z: int, x: int, y: int) -> Optional[bytes]:
         return await asyncio.to_thread(self.hansen_renderer.render_tile, year, z, x, y)
+
+    async def render_fire_loss_tile_async(self, year: int, z: int, x: int, y: int) -> Optional[bytes]:
+        return await asyncio.to_thread(self.fire_renderer.render_tile, year, z, x, y)
+
+    async def render_fire_overlay_async(
+        self,
+        year_from: int,
+        year_to: int,
+        min_lon: float,
+        min_lat: float,
+        max_lon: float,
+        max_lat: float,
+        width: int = 960,
+        height: int = 780,
+    ) -> Optional[bytes]:
+        return await asyncio.to_thread(
+            self.fire_renderer.render_bbox_overlay,
+            year_from,
+            year_to,
+            min_lon,
+            min_lat,
+            max_lon,
+            max_lat,
+            width,
+            height,
+        )
+
+    def get_fire_loss_stats(
+        self, region_id: str, year_from: int = MVP_MIN_YEAR, year_to: int = MVP_MAX_YEAR
+    ) -> FireLossStatsResponse:
+        region_detail = self._resolve_region_or_raise(region_id)
+        clamped_from = max(MVP_MIN_YEAR, year_from)
+        clamped_to = min(MVP_MAX_YEAR, year_to)
+        return fire_monitor_helper.get_fire_loss_stats(
+            get_session_fn=self._get_db_session,
+            region_detail=region_detail,
+            year_from=clamped_from,
+            year_to=clamped_to,
+            unavailable_exc_cls=ForestServiceUnavailableError,
+        )
+
+    async def get_fire_loss_stats_async(
+        self, region_id: str, year_from: int = MVP_MIN_YEAR, year_to: int = MVP_MAX_YEAR
+    ) -> FireLossStatsResponse:
+        return await asyncio.to_thread(self.get_fire_loss_stats, region_id, year_from, year_to)
+
+    def get_municipal_fire_summary(
+        self, year_from: int = MVP_MIN_YEAR, year_to: int = MVP_MAX_YEAR
+    ) -> MunicipalFireSummaryResponse:
+        clamped_from = max(MVP_MIN_YEAR, year_from)
+        clamped_to = min(MVP_MAX_YEAR, year_to)
+        return fire_monitor_helper.get_municipal_fire_summary(
+            get_session_fn=self._get_db_session,
+            mun_catalog=self.get_municipalities(),
+            year_from=clamped_from,
+            year_to=clamped_to,
+            unavailable_exc_cls=ForestServiceUnavailableError,
+        )
+
+    async def get_municipal_fire_summary_async(
+        self, year_from: int = MVP_MIN_YEAR, year_to: int = MVP_MAX_YEAR
+    ) -> MunicipalFireSummaryResponse:
+        return await asyncio.to_thread(self.get_municipal_fire_summary, year_from, year_to)
+
+    async def get_active_fires_async(
+        self, window: str = "7d", region_id: str = "15"
+    ) -> ActiveFiresResponse:
+        region_detail = await asyncio.to_thread(self._resolve_region_or_raise, region_id)
+        mun_geojson = await asyncio.to_thread(self.get_municipalities_geojson, False)
+        if not mun_geojson.get("features"):
+            mun_geojson = await asyncio.to_thread(self.get_municipalities_geojson, True)
+        return await fire_monitor_helper.get_active_fires_async(
+            window=window,
+            region_detail=region_detail,
+            municipalities_geojson=mun_geojson,
+        )
+
+    async def get_fire_weather_async(self, region_id: str = "15") -> FireWeatherResponse:
+        region_detail = await asyncio.to_thread(self._resolve_region_or_raise, region_id)
+        return await fire_monitor_helper.get_fire_weather_async(region_detail)
 
     async def get_layers_async(
         self,
@@ -1065,6 +1244,38 @@ class ForestService:
                     tile_url_template=proxied_url,
                     status="ready" if proxied_url else "unavailable",
                     legend=legend,
+                )
+            )
+
+        if indicator == "fire_loss":
+            fire_rp: Optional[Dict[str, str]] = None
+            fire_status = "pending_ingest"
+            try:
+                fire_rp = await asyncio.to_thread(
+                    self._get_fresh_db_raster_product, "fire_loss", target_year, now
+                )
+                if fire_rp:
+                    fire_status = "ready"
+            except ForestServiceUnavailableError:
+                raise
+
+            if not fire_rp and self.fire_renderer.is_available():
+                fire_rp = {
+                    "tile_url_template": f"/api/v1/forest/tiles/fire-loss/{target_year}/{{z}}/{{x}}/{{y}}.png",
+                    "tile_strategy": "local_xyz",
+                }
+                fire_status = "ready"
+
+            layers.append(
+                LayerSpec(
+                    id=f"umd_fire_loss_{target_year}",
+                    indicator="fire_loss",
+                    name=f"Pérdida Arbórea por Incendios Forestales {target_year} (UMD/GLAD v1.13)",
+                    year=target_year,
+                    tile_strategy=fire_rp["tile_strategy"] if fire_rp else "local_xyz",
+                    tile_url_template=fire_rp["tile_url_template"] if fire_rp else None,
+                    status=fire_status,
+                    legend=UMD_FIRE_LOSS_LEGEND,
                 )
             )
 

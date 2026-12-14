@@ -1651,6 +1651,432 @@
         }
       }
     },
+    "/api/v1/forest/tiles/fire-loss/{year}/{z}/{x}/{y}.png": {
+      "get": {
+        "tags": [
+          "Forest Viewer"
+        ],
+        "summary": "Get Umd Fire Loss Tile",
+        "description": "Serves permanent self-hosted 256x256 RGBA PNG XYZ tiles for UMD/GLAD v1.13\ntree cover loss directly caused by forest fires (canopy cover >= 30%) up to year (2010-2025).",
+        "operationId": "get_umd_fire_loss_tile_api_v1_forest_tiles_fire_loss__year___z___x___y__png_get",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Year"
+            }
+          },
+          {
+            "name": "z",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Z"
+            }
+          },
+          {
+            "name": "x",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "X"
+            }
+          },
+          {
+            "name": "y",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Y"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/forest/fires/overlay.png": {
+      "get": {
+        "tags": [
+          "Forest Viewer"
+        ],
+        "summary": "Get Fire Zones Overlay Png",
+        "description": "Serves an exact transparent RGBA PNG overlay of all 30m fire-loss pixels (UMD/GLAD v1.13)\nin [from, to] aligned linearly to the requested WGS84 bounding box.",
+        "operationId": "get_fire_zones_overlay_png_api_v1_forest_fires_overlay_png_get",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2025,
+              "minimum": 2010,
+              "default": 2010,
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2025,
+              "minimum": 2010,
+              "default": 2025,
+              "title": "To"
+            }
+          },
+          {
+            "name": "min_lon",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "maximum": -97.0,
+              "minimum": -102.5,
+              "default": -100.62,
+              "title": "Min Lon"
+            }
+          },
+          {
+            "name": "min_lat",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "maximum": 21.0,
+              "minimum": 17.5,
+              "default": 18.36,
+              "title": "Min Lat"
+            }
+          },
+          {
+            "name": "max_lon",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "maximum": -97.0,
+              "minimum": -102.5,
+              "default": -98.59,
+              "title": "Max Lon"
+            }
+          },
+          {
+            "name": "max_lat",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "maximum": 21.0,
+              "minimum": 17.5,
+              "default": 20.29,
+              "title": "Max Lat"
+            }
+          },
+          {
+            "name": "w",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1600,
+              "minimum": 64,
+              "default": 960,
+              "title": "W"
+            }
+          },
+          {
+            "name": "h",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1600,
+              "minimum": 64,
+              "default": 780,
+              "title": "H"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/forest/stats/fires": {
+      "get": {
+        "tags": [
+          "Forest Viewer"
+        ],
+        "summary": "Get Fire Loss Stats",
+        "description": "Returns annual tree cover loss due to forest fires (UMD/GLAD v1.13, Tyukavina et al., 2022)\ncontrasted with non-fire canopy loss and total Hansen gross loss (2010-2025).",
+        "operationId": "get_fire_loss_stats_api_v1_forest_stats_fires_get",
+        "parameters": [
+          {
+            "name": "region_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "INEGI code of municipality (e.g. '15110') or '15' for State",
+              "title": "Region Id"
+            },
+            "description": "INEGI code of municipality (e.g. '15110') or '15' for State"
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2025,
+              "minimum": 2010,
+              "default": 2010,
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2025,
+              "minimum": 2010,
+              "default": 2025,
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FireLossStatsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/forest/stats/municipal-fires": {
+      "get": {
+        "tags": [
+          "Forest Viewer"
+        ],
+        "summary": "Get Municipal Fire Summary",
+        "description": "Returns aggregated forest fire canopy loss across all 125 official Estado de México\nmunicipalities for the selected period (2010-2025).",
+        "operationId": "get_municipal_fire_summary_api_v1_forest_stats_municipal_fires_get",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2025,
+              "minimum": 2010,
+              "default": 2010,
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2025,
+              "minimum": 2010,
+              "default": 2025,
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MunicipalFireSummaryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/forest/fires/active": {
+      "get": {
+        "tags": [
+          "Forest Viewer"
+        ],
+        "summary": "Get Active Thermal Fires",
+        "description": "Returns near-real-time satellite thermal anomalies (NASA FIRMS VIIRS 375 m & MODIS 1 km)\nspatially clipped to Estado de México's 125 official INEGI municipal boundaries.",
+        "operationId": "get_active_thermal_fires_api_v1_forest_fires_active_get",
+        "parameters": [
+          {
+            "name": "window",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(24h|48h|7d)$",
+              "default": "7d",
+              "title": "Window"
+            }
+          },
+          {
+            "name": "region_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "INEGI code of municipality or '15' for State",
+              "default": "15",
+              "title": "Region Id"
+            },
+            "description": "INEGI code of municipality or '15' for State"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActiveFiresResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/forest/fires/weather": {
+      "get": {
+        "tags": [
+          "Forest Viewer"
+        ],
+        "summary": "Get Fire Weather Conditions",
+        "description": "Returns live surface meteorological observations (temperature, relative humidity, 10 m wind,\nvapour pressure deficit, 7-day accumulated rain) and fire-spread propensity for the region.",
+        "operationId": "get_fire_weather_conditions_api_v1_forest_fires_weather_get",
+        "parameters": [
+          {
+            "name": "region_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "INEGI code of municipality or '15' for State",
+              "default": "15",
+              "title": "Region Id"
+            },
+            "description": "INEGI code of municipality or '15' for State"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FireWeatherResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "tags": [
@@ -1673,6 +2099,114 @@
   },
   "components": {
     "schemas": {
+      "ActiveFiresResponse": {
+        "properties": {
+          "window": {
+            "type": "string",
+            "title": "Window"
+          },
+          "region_id": {
+            "type": "string",
+            "title": "Region Id"
+          },
+          "region_name": {
+            "type": "string",
+            "title": "Region Name"
+          },
+          "fetched_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetched At"
+          },
+          "source": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Source"
+          },
+          "scientific_disclaimer": {
+            "type": "string",
+            "title": "Scientific Disclaimer",
+            "default": "Una anomalía térmica satelital (punto de calor NASA FIRMS VIIRS 375 m / MODIS 1 km) detecta radiación infrarroja activa en superficie al paso del satélite y puede corresponder a incendio forestal, quema agropecuaria o fuente térmica industrial; requiere verificación en campo."
+          },
+          "state_total_hotspots": {
+            "type": "integer",
+            "title": "State Total Hotspots",
+            "default": 0
+          },
+          "region_hotspots_count": {
+            "type": "integer",
+            "title": "Region Hotspots Count",
+            "default": 0
+          },
+          "high_confidence_count": {
+            "type": "integer",
+            "title": "High Confidence Count",
+            "default": 0
+          },
+          "affected_municipalities_count": {
+            "type": "integer",
+            "title": "Affected Municipalities Count",
+            "default": 0
+          },
+          "max_frp_mw": {
+            "type": "number",
+            "title": "Max Frp Mw",
+            "default": 0.0
+          },
+          "total_frp_mw": {
+            "type": "number",
+            "title": "Total Frp Mw",
+            "default": 0.0
+          },
+          "by_sensor": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "By Sensor"
+          },
+          "by_date": {
+            "items": {
+              "$ref": "#/components/schemas/DailyHotspotCount"
+            },
+            "type": "array",
+            "title": "By Date"
+          },
+          "by_municipality": {
+            "items": {
+              "$ref": "#/components/schemas/MunicipalHotspotCount"
+            },
+            "type": "array",
+            "title": "By Municipality"
+          },
+          "hotspots": {
+            "items": {
+              "$ref": "#/components/schemas/ThermalHotspot"
+            },
+            "type": "array",
+            "title": "Hotspots"
+          },
+          "data_status": {
+            "type": "string",
+            "title": "Data Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "window",
+          "region_id",
+          "region_name",
+          "source",
+          "data_status"
+        ],
+        "title": "ActiveFiresResponse"
+      },
       "AnnualClassStat": {
         "properties": {
           "code": {
@@ -2898,6 +3432,29 @@
         ],
         "title": "ChallengeResponse"
       },
+      "DailyHotspotCount": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "title": "Date"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "total_frp_mw": {
+            "type": "number",
+            "title": "Total Frp Mw"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "count",
+          "total_frp_mw"
+        ],
+        "title": "DailyHotspotCount"
+      },
       "DataSourceInfo": {
         "properties": {
           "key": {
@@ -3100,6 +3657,329 @@
           "created_at"
         ],
         "title": "EvidenceResponse"
+      },
+      "FireLossStatsResponse": {
+        "properties": {
+          "region_id": {
+            "type": "string",
+            "title": "Region Id"
+          },
+          "region_name": {
+            "type": "string",
+            "title": "Region Name"
+          },
+          "indicator": {
+            "type": "string",
+            "title": "Indicator",
+            "default": "tree_cover_loss_from_fires"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit",
+            "default": "ha"
+          },
+          "source": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Source"
+          },
+          "canopy_threshold_pct": {
+            "type": "integer",
+            "title": "Canopy Threshold Pct",
+            "default": 30
+          },
+          "total_period_fire_loss_ha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Period Fire Loss Ha"
+          },
+          "total_period_gross_loss_ha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Period Gross Loss Ha"
+          },
+          "period_fire_share_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Fire Share Pct"
+          },
+          "peak_fire_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peak Fire Year"
+          },
+          "peak_fire_loss_ha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peak Fire Loss Ha"
+          },
+          "scientific_disclaimer": {
+            "type": "string",
+            "title": "Scientific Disclaimer",
+            "default": "La pérdida de cobertura arbórea por incendios (UMD/GLAD v1.13, Tyukavina et al., 2022) cuantifica perturbaciones del dosel (>= 30%) cuyo agente directo fue el fuego. No incluye incendios superficiales de pastizal o sotobosque que no abrieron el dosel arbóreo ni equivale automáticamente a cambio permanente de uso del suelo."
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/FireLossYearStat"
+            },
+            "type": "array",
+            "title": "Series"
+          },
+          "data_status": {
+            "type": "string",
+            "title": "Data Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "region_id",
+          "region_name",
+          "source",
+          "series",
+          "data_status"
+        ],
+        "title": "FireLossStatsResponse"
+      },
+      "FireLossYearStat": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "fire_loss_ha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fire Loss Ha"
+          },
+          "non_fire_loss_ha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Non Fire Loss Ha"
+          },
+          "total_gross_loss_ha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Gross Loss Ha"
+          },
+          "fire_share_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fire Share Pct"
+          }
+        },
+        "type": "object",
+        "required": [
+          "year"
+        ],
+        "title": "FireLossYearStat"
+      },
+      "FireWeatherResponse": {
+        "properties": {
+          "region_id": {
+            "type": "string",
+            "title": "Region Id"
+          },
+          "region_name": {
+            "type": "string",
+            "title": "Region Name"
+          },
+          "latitude": {
+            "type": "number",
+            "title": "Latitude"
+          },
+          "longitude": {
+            "type": "number",
+            "title": "Longitude"
+          },
+          "elevation_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elevation M"
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed At"
+          },
+          "temperature_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature C"
+          },
+          "relative_humidity_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relative Humidity Pct"
+          },
+          "wind_speed_kmh": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wind Speed Kmh"
+          },
+          "vapour_pressure_deficit_kpa": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vapour Pressure Deficit Kpa"
+          },
+          "precipitation_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precipitation Mm"
+          },
+          "precip_last_7d_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precip Last 7D Mm"
+          },
+          "propensity_level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Propensity Level"
+          },
+          "propensity_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Propensity Score"
+          },
+          "propensity_note": {
+            "type": "string",
+            "title": "Propensity Note",
+            "default": ""
+          },
+          "source": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Source"
+          },
+          "data_status": {
+            "type": "string",
+            "title": "Data Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "region_id",
+          "region_name",
+          "latitude",
+          "longitude",
+          "source",
+          "data_status"
+        ],
+        "title": "FireWeatherResponse"
       },
       "ForestMetadataResponse": {
         "properties": {
@@ -3499,6 +4379,181 @@
           "data_status"
         ],
         "title": "MunicipalChangeMapResponse"
+      },
+      "MunicipalFireSummaryItem": {
+        "properties": {
+          "region_id": {
+            "type": "string",
+            "title": "Region Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "area_ha": {
+            "type": "number",
+            "title": "Area Ha"
+          },
+          "fire_loss_ha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fire Loss Ha"
+          },
+          "total_gross_loss_ha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Gross Loss Ha"
+          },
+          "fire_share_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fire Share Pct"
+          },
+          "peak_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peak Year"
+          },
+          "peak_year_ha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peak Year Ha"
+          },
+          "recent_year_ha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recent Year Ha"
+          },
+          "pressure_category": {
+            "type": "string",
+            "title": "Pressure Category"
+          }
+        },
+        "type": "object",
+        "required": [
+          "region_id",
+          "name",
+          "area_ha",
+          "pressure_category"
+        ],
+        "title": "MunicipalFireSummaryItem"
+      },
+      "MunicipalFireSummaryResponse": {
+        "properties": {
+          "year_from": {
+            "type": "integer",
+            "title": "Year From"
+          },
+          "year_to": {
+            "type": "integer",
+            "title": "Year To"
+          },
+          "source": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Source"
+          },
+          "total_state_fire_loss_ha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total State Fire Loss Ha"
+          },
+          "municipalities_with_fire_loss": {
+            "type": "integer",
+            "title": "Municipalities With Fire Loss",
+            "default": 0
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MunicipalFireSummaryItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "data_status": {
+            "type": "string",
+            "title": "Data Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "year_from",
+          "year_to",
+          "source",
+          "items",
+          "data_status"
+        ],
+        "title": "MunicipalFireSummaryResponse"
+      },
+      "MunicipalHotspotCount": {
+        "properties": {
+          "region_id": {
+            "type": "string",
+            "title": "Region Id"
+          },
+          "municipality_name": {
+            "type": "string",
+            "title": "Municipality Name"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "max_frp_mw": {
+            "type": "number",
+            "title": "Max Frp Mw"
+          }
+        },
+        "type": "object",
+        "required": [
+          "region_id",
+          "municipality_name",
+          "count",
+          "max_frp_mw"
+        ],
+        "title": "MunicipalHotspotCount"
       },
       "PlotCreate": {
         "properties": {
@@ -4048,6 +5103,79 @@
           "decided_at"
         ],
         "title": "SubsidyDecisionResponse"
+      },
+      "ThermalHotspot": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "latitude": {
+            "type": "number",
+            "title": "Latitude"
+          },
+          "longitude": {
+            "type": "number",
+            "title": "Longitude"
+          },
+          "region_id": {
+            "type": "string",
+            "title": "Region Id"
+          },
+          "municipality_name": {
+            "type": "string",
+            "title": "Municipality Name"
+          },
+          "acq_date": {
+            "type": "string",
+            "title": "Acq Date"
+          },
+          "acq_time_utc": {
+            "type": "string",
+            "title": "Acq Time Utc"
+          },
+          "daynight": {
+            "type": "string",
+            "title": "Daynight"
+          },
+          "satellite": {
+            "type": "string",
+            "title": "Satellite"
+          },
+          "sensor": {
+            "type": "string",
+            "title": "Sensor"
+          },
+          "confidence": {
+            "type": "string",
+            "title": "Confidence"
+          },
+          "frp_mw": {
+            "type": "number",
+            "title": "Frp Mw"
+          },
+          "brightness_k": {
+            "type": "number",
+            "title": "Brightness K"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "latitude",
+          "longitude",
+          "region_id",
+          "municipality_name",
+          "acq_date",
+          "acq_time_utc",
+          "daynight",
+          "satellite",
+          "sensor",
+          "confidence",
+          "frp_mw",
+          "brightness_k"
+        ],
+        "title": "ThermalHotspot"
       },
       "Token": {
         "properties": {

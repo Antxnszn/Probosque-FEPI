@@ -508,3 +508,223 @@ def test_transition_tile_recolor_filters_and_removes_garish_red():
     recolored_gain = np.array(Image.open(BytesIO(ForestService._recolor_transition_tile_png(raw_png, "gain"))))
     assert recolored_gain[0, 0, 3] == 0
     assert recolored_gain[0, 1, 3] > 0
+
+
+@pytest.mark.asyncio
+async def test_mapbiomas_404_auto_discovers_rotated_keys(monkeypatch):
+    """When MapBiomas rotates subtheme/legend keys (404), ForestService discovers active keys via /legends."""
+    import httpx
+    from app.services.forest_service import forest_service
+
+    forest_service._tile_cache.clear()
+    forest_service._tile_failure_cache.clear()
+    original_keys = dict(forest_service._mapbiomas_keys)
+    forest_service._mapbiomas_keys["land_cover"] = ("old_coverage_key", "old_legend_key")
+
+    class FakeResp:
+        def __init__(self, status_code: int, payload: dict):
+            self.status_code = status_code
+            self._payload = payload
+
+        def json(self):
+            return self._payload
+
+    class MockClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        async def get(self, url, headers=None):
+            if "/legends" in url:
+                return FakeResp(
+                    200,
+                    {
+                        "legends": [
+                            {
+                                "key": "new-cov-legend",
+                                "order": 0,
+                                "name": {"es-ES": "Cobertura", "en-US": "Coverage"},
+                                "subtheme": {"key": "new-col_coverage"},
+                            }
+                        ]
+                    },
+                )
+            if "subthemeKey=new-col_coverage" in url and "legendKey=new-cov-legend" in url:
+                return FakeResp(
+                    200,
+                    {"url": "https://earthengine.googleapis.com/v1/projects/mapbiomas/maps/new-2025/tiles/{z}/{x}/{y}"},
+                )
+            return FakeResp(404, {"message": "Subtheme not found"})
+
+    monkeypatch.setattr(httpx, "AsyncClient", MockClient)
+    monkeypatch.setattr(forest_service, "_persist_raster_tile_url", lambda year, live_url, now: None)
+
+    try:
+        resolved = await forest_service._fetch_live_tile_url_async(2025)
+        assert resolved == "https://earthengine.googleapis.com/v1/projects/mapbiomas/maps/new-2025/tiles/{z}/{x}/{y}"
+        assert forest_service._mapbiomas_keys["land_cover"] == ("new-col_coverage", "new-cov-legend")
+    finally:
+        forest_service._tile_cache.clear()
+        forest_service._tile_failure_cache.clear()
+        forest_service._mapbiomas_keys.clear()
+        forest_service._mapbiomas_keys.update(original_keys)
+
+
+@pytest.mark.asyncio
+async def test_fire_loss_stats_municipal_summary_and_tiles():
+    """Verify UMD/GLAD v1.13 fire-driven tree cover loss stats, 125-municipality summary, and self-hosted tiles."""
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        res_meta = await ac.get("/api/v1/forest/metadata")
+        assert res_meta.status_code == 200
+        assert "umd_fire_loss" in res_meta.json()["sources"]
+        assert "nasa_firms" in res_meta.json()["sources"]
+
+        res_valle = await ac.get("/api/v1/forest/stats/fires?region_id=15110&from=2010&to=2025")
+        assert res_valle.status_code == 200
+        f_data = res_valle.json()
+        assert f_data["data_status"] == "ready"
+        assert f_data["region_name"] == "Valle de Bravo"
+        assert len(f_data["series"]) == 16
+        assert f_data["total_period_fire_loss_ha"] > 0
+        assert "Tyukavina" in f_data["scientific_disclaimer"]
+
+        for yr_row in f_data["series"]:
+            assert yr_row["fire_loss_ha"] <= yr_row["total_gross_loss_ha"] + 1e-3
+            assert round(yr_row["fire_loss_ha"] + yr_row["non_fire_loss_ha"], 2) == round(
+                yr_row["total_gross_loss_ha"], 2
+            )
+
+        res_bad_range = await ac.get("/api/v1/forest/stats/fires?region_id=15110&from=2025&to=2010")
+        assert res_bad_range.status_code == 400
+
+        res_unknown = await ac.get("/api/v1/forest/stats/fires?region_id=99999&from=2010&to=2025")
+        assert res_unknown.status_code == 404
+
+        res_mun = await ac.get("/api/v1/forest/stats/municipal-fires?from=2010&to=2025")
+        assert res_mun.status_code == 200
+        m_data = res_mun.json()
+        assert m_data["data_status"] == "ready"
+        assert len(m_data["items"]) == 125
+        assert m_data["municipalities_with_fire_loss"] > 50
+
+        res_layer = await ac.get("/api/v1/forest/layers?indicator=fire_loss&year=2025")
+        assert res_layer.status_code == 200
+        assert res_layer.json()[0]["status"] == "ready"
+
+        res_tile = await ac.get("/api/v1/forest/tiles/fire-loss/2025/9/113/228.png")
+        assert res_tile.status_code == 200
+        assert res_tile.headers["content-type"] == "image/png"
+
+        res_bad_tile = await ac.get("/api/v1/forest/tiles/fire-loss/2026/9/113/228.png")
+        assert res_bad_tile.status_code == 422
+
+        res_overlay = await ac.get(
+            "/api/v1/forest/fires/overlay.png?from=2010&to=2025&min_lon=-100.62&min_lat=18.36&max_lon=-98.59&max_lat=20.29&w=320&h=260"
+        )
+        assert res_overlay.status_code == 200
+        assert res_overlay.headers["content-type"] == "image/png"
+        from io import BytesIO
+        import numpy as np
+        from PIL import Image
+        overlay_arr = np.array(Image.open(BytesIO(res_overlay.content)).convert("RGBA"))
+        assert overlay_arr.shape == (260, 320, 4)
+        assert int(np.sum(overlay_arr[:, :, 3] > 0)) > 50
+
+        res_bad_overlay = await ac.get("/api/v1/forest/fires/overlay.png?from=2025&to=2010")
+        assert res_bad_overlay.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_active_firms_spatial_clip_and_weather_telemetry(monkeypatch):
+    """Verify NASA FIRMS point-in-polygon clipping to Estado de Mexico and Open-Meteo surface propensity."""
+    import httpx
+    from app.services.fire_service import fire_monitor_helper
+
+    fire_monitor_helper._firms_cache.clear()
+    fire_monitor_helper._firms_fail_cache.clear()
+    fire_monitor_helper._weather_cache.clear()
+
+    # One hotspot inside Valle de Bravo (19.1885, -100.1045) and one outside Edomex (CDMX: 19.4326, -99.1332)
+    sample_csv = (
+        "latitude,longitude,bright_ti4,scan,track,acq_date,acq_time,satellite,confidence,version,bright_ti5,frp,daynight\n"
+        "19.1885,-100.1045,342.4,0.39,0.36,2026-12-11,1945,N20,high,2.0NRT,298.1,18.6,D\n"
+        "19.4326,-99.1332,331.0,0.39,0.36,2026-12-11,1945,N20,nominal,2.0NRT,295.0,7.2,D\n"
+    )
+
+    class FakeResp:
+        def __init__(self, status_code: int, text: str = "", json_data: dict | None = None):
+            self.status_code = status_code
+            self.text = text
+            self._json = json_data or {}
+
+        def json(self):
+            return self._json
+
+    class MockClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        async def get(self, url, params=None, headers=None):
+            if "J1_VIIRS_C2" in url:
+                return FakeResp(200, text=sample_csv)
+            if "firms.modaps" in url:
+                return FakeResp(
+                    200,
+                    text="latitude,longitude,bright_ti4,scan,track,acq_date,acq_time,satellite,confidence,version,bright_ti5,frp,daynight\n",
+                )
+            if "open-meteo.com" in url:
+                return FakeResp(
+                    200,
+                    json_data={
+                        "elevation": 1850.0,
+                        "current": {
+                            "time": "2026-12-14T12:00",
+                            "temperature_2m": 26.4,
+                            "relative_humidity_2m": 21.0,
+                            "wind_speed_10m": 22.5,
+                            "precipitation": 0.0,
+                            "vapour_pressure_deficit": 2.45,
+                        },
+                        "daily": {"precipitation_sum": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]},
+                    },
+                )
+            return FakeResp(404)
+
+    monkeypatch.setattr(httpx, "AsyncClient", MockClient)
+
+    try:
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as ac:
+            res_firms = await ac.get("/api/v1/forest/fires/active?window=7d&region_id=15110")
+            assert res_firms.status_code == 200
+            payload = res_firms.json()
+            assert payload["data_status"] == "ready"
+            assert payload["state_total_hotspots"] == 1  # CDMX point strictly excluded
+            assert payload["region_hotspots_count"] == 1
+            assert payload["hotspots"][0]["region_id"] == "15110"
+            assert payload["hotspots"][0]["frp_mw"] == 18.6
+            assert payload["hotspots"][0]["confidence"] == "high"
+
+            res_weather = await ac.get("/api/v1/forest/fires/weather?region_id=15110")
+            assert res_weather.status_code == 200
+            w_data = res_weather.json()
+            assert w_data["data_status"] == "ready"
+            assert w_data["temperature_c"] == 26.4
+            assert w_data["relative_humidity_pct"] == 21.0
+            assert w_data["propensity_level"] in ("high", "extreme")
+    finally:
+        fire_monitor_helper._firms_cache.clear()
+        fire_monitor_helper._firms_fail_cache.clear()
+        fire_monitor_helper._weather_cache.clear()
