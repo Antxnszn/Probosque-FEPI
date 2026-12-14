@@ -241,7 +241,7 @@ function buildMunicipalFillPaint(
   fillOpacity: maplibregl.ExpressionSpecification;
 } {
   if (isDimmedDiffMode) {
-    const veilColor = basemapMode === 'carto_positron' ? '#EAE4D3' : '#0F1A15';
+    const veilColor = basemapMode === 'carto_positron' ? '#FCFCFE' : '#0F1A15';
     return {
       fillColor: [
         'case',
@@ -1103,8 +1103,8 @@ export const ForestMap: React.FC<ForestMapProps> = ({
           style={{ left: `${splitPercent}%` }}
           title={`Desliza para contrastar ${compareYearA} (izquierda) vs ${compareYearB} (derecha)`}
         >
-          <div className="h-full w-0.5 bg-[#F4F1EA] shadow-[0_0_12px_rgba(27,42,36,0.6)] pointer-events-none" />
-          <div className="absolute w-11 h-11 rounded-full bg-[#E0643A] group-hover:bg-[#EB7147] border-2 border-[#F4F1EA] text-white shadow-[0_8px_22px_rgba(27,42,36,0.45)] flex items-center justify-center transition-transform group-hover:scale-105 pointer-events-none">
+          <div className="h-full w-0.5 bg-[#F4F8F9] shadow-[0_0_12px_rgba(27,42,36,0.6)] pointer-events-none" />
+          <div className="absolute w-11 h-11 rounded-full bg-[#0F6938] group-hover:bg-[#0B572E] border-2 border-[#F4F8F9] text-white shadow-[0_8px_22px_rgba(27,42,36,0.45)] flex items-center justify-center transition-transform group-hover:scale-105 pointer-events-none">
             <ChevronsLeftRight className="w-5 h-5" />
           </div>
         </div>
@@ -1117,7 +1117,7 @@ export const ForestMap: React.FC<ForestMapProps> = ({
         }`}
       >
         {/* Single Compact Command Bar: Mode + Quick Year Stepper + Compare + Solo Cambios */}
-        <div className="pointer-events-auto flex flex-wrap items-center gap-1 sm:gap-1.5 bg-[#EAE4D3]/95 backdrop-blur-md border border-[#6B8B78]/30 px-2 py-1 rounded-full shadow-lg text-xs text-[#1B2A24]">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-1 sm:gap-1.5 bg-white/95 backdrop-blur-md border border-[#D3D9E1] px-2 py-1 rounded-full shadow-lg text-xs text-[#111827]">
           {/* Status Indicator Dot + Mode Label */}
           <div
             className="flex items-center gap-1.5 pl-1 pr-0.5"
@@ -1134,11 +1134,11 @@ export const ForestMap: React.FC<ForestMapProps> = ({
                 isRasterActive
                   ? 'bg-[#10B981]'
                   : isLayerUnavailable
-                  ? 'bg-[#E0643A]'
-                  : 'bg-[#6B8B78]'
+                  ? 'bg-[#DC2626]'
+                  : 'bg-[#475569]'
               }`}
             />
-            <span className="font-semibold text-[#1B2A24] tracking-tight text-[11px] sm:text-xs">
+            <span className="font-semibold text-[#111827] tracking-tight text-[11px] sm:text-xs">
               {hasPixelTransitionRaster
                 ? 'Cambios'
                 : activeIndicator === 'fire_loss' || primaryLayer?.indicator === 'fire_loss'
@@ -1149,17 +1149,17 @@ export const ForestMap: React.FC<ForestMapProps> = ({
             </span>
           </div>
 
-          <div className="w-px h-4 bg-[#6B8B78]/25" />
+          <div className="w-px h-4 bg-[#475569]/25" />
 
           {/* Direct Year Stepper (Single Mode) or Compare / Diff Range Badge */}
           {isCompareMode || hasPixelTransitionRaster ? (
-            <span className="inline-flex items-center gap-1 bg-[#355044] text-[#F4F1EA] px-2 py-0.5 rounded-full text-[11px] font-semibold tabular-nums">
+            <span className="inline-flex items-center gap-1 bg-[#0F6938] text-[#F4F8F9] px-2 py-0.5 rounded-full text-[11px] font-semibold tabular-nums">
               <span>{fromYr}</span>
-              <span className="text-[#A3C962]">{isCompareMode ? '↔' : '→'}</span>
+              <span className="text-[#80c28a]">{isCompareMode ? '↔' : '→'}</span>
               <span>{toYr}</span>
             </span>
           ) : (
-            <div className="inline-flex items-center gap-0.5 bg-[#D9D1B8]/80 rounded-full p-0.5">
+            <div className="inline-flex items-center gap-0.5 bg-[#edf0f3]/80 rounded-full p-0.5">
               {onChangeYear && (
                 <button
                   type="button"
@@ -1167,12 +1167,12 @@ export const ForestMap: React.FC<ForestMapProps> = ({
                   onClick={() => onChangeYear(Math.max(2010, selectedYear - 1))}
                   aria-label="Año anterior"
                   title="Año anterior"
-                  className="p-0.5 rounded-full text-[#355044] hover:bg-[#EAE4D3] disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+                  className="p-0.5 rounded-full text-[#0F6938] hover:bg-[#FCFCFE] disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                 </button>
               )}
-              <span className="px-2 py-0.5 rounded-full bg-[#E0643A] text-white text-[11px] font-bold tabular-nums">
+              <span className="px-2 py-0.5 rounded-full bg-[#0F6938] text-white text-[11px] font-bold tabular-nums">
                 {selectedYear}
               </span>
               {onChangeYear && (
@@ -1182,7 +1182,7 @@ export const ForestMap: React.FC<ForestMapProps> = ({
                   onClick={() => onChangeYear(Math.min(2025, selectedYear + 1))}
                   aria-label="Año siguiente"
                   title="Año siguiente"
-                  className="p-0.5 rounded-full text-[#355044] hover:bg-[#EAE4D3] disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+                  className="p-0.5 rounded-full text-[#0F6938] hover:bg-[#FCFCFE] disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
                 >
                   <ChevronRight className="w-3.5 h-3.5" />
                 </button>
@@ -1198,8 +1198,8 @@ export const ForestMap: React.FC<ForestMapProps> = ({
               onClick={() => onToggleCompare(!isCompareMode)}
               className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors ${
                 isCompareMode
-                  ? 'bg-[#E0643A] text-white shadow-xs'
-                  : 'bg-[#D9D1B8]/80 text-[#1B2A24] hover:bg-[#B9C8B2]'
+                  ? 'bg-[#0F6938] text-white shadow-xs'
+                  : 'bg-[#edf0f3]/80 text-[#111827] hover:bg-[#E6F2E4]'
               }`}
               title="Activar o desactivar cortinilla comparativa"
             >
@@ -1216,14 +1216,14 @@ export const ForestMap: React.FC<ForestMapProps> = ({
               onClick={() => onToggleChangeHighlight(!isChangeHighlightActive)}
               className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors ${
                 effectiveChangeHighlight
-                  ? 'bg-[#355044] text-[#F4F1EA] shadow-xs'
-                  : 'bg-[#D9D1B8]/80 text-[#1B2A24] hover:bg-[#B9C8B2]'
+                  ? 'bg-[#0F6938] text-[#F4F8F9] shadow-xs'
+                  : 'bg-[#edf0f3]/80 text-[#111827] hover:bg-[#E6F2E4]'
               }`}
               title={`Resaltar solo píxeles modificados (${fromYr}→${toYr})`}
             >
               <span
                 className={`w-2 h-2 rounded-full ${
-                  effectiveChangeHighlight ? 'bg-[#F59E0B]' : 'bg-[#6B8B78]'
+                  effectiveChangeHighlight ? 'bg-[#F59E0B]' : 'bg-[#475569]'
                 }`}
               />
               <span>Solo cambios</span>
@@ -1233,14 +1233,14 @@ export const ForestMap: React.FC<ForestMapProps> = ({
 
         {/* Layer Unavailable Alert (only shown on real error) */}
         {isLayerUnavailable && (
-          <div className="pointer-events-auto self-start bg-[#F9DFD5]/95 backdrop-blur border border-[#E0643A]/40 px-3 py-1.5 rounded-full text-xs text-[#1B2A24] shadow-md font-medium flex items-center gap-2">
-            <AlertTriangle className="w-3.5 h-3.5 text-[#E0643A] shrink-0" />
+          <div className="pointer-events-auto self-start bg-[#FDE8E8]/95 backdrop-blur border border-[#DC2626]/40 px-3 py-1.5 rounded-full text-xs text-[#111827] shadow-md font-medium flex items-center gap-2">
+            <AlertTriangle className="w-3.5 h-3.5 text-[#DC2626] shrink-0" />
             <span>Capa satelital no disponible temporalmente</span>
             {onRetryLayer && (
               <button
                 type="button"
                 onClick={onRetryLayer}
-                className="inline-flex items-center gap-1 bg-[#E0643A] hover:bg-[#c9532b] text-white px-2.5 py-0.5 rounded-full text-[11px] font-semibold transition-colors"
+                className="inline-flex items-center gap-1 bg-[#DC2626] hover:bg-[#B91C1C] text-white px-2.5 py-0.5 rounded-full text-[11px] font-semibold transition-colors"
               >
                 <RefreshCw className="w-3 h-3" />
                 <span>Reintentar</span>
@@ -1251,8 +1251,8 @@ export const ForestMap: React.FC<ForestMapProps> = ({
 
         {/* Slim Single-Row Difference Summary Chip */}
         {showDiffSummary && (selectedForestDeltaHa !== null || transitionStats?.changed_area_ha != null) && (
-          <div className="pointer-events-auto self-start bg-[#EAE4D3]/95 backdrop-blur-md border border-[#6B8B78]/30 px-3 py-1.5 rounded-full shadow-md text-[11px] text-[#1B2A24] flex flex-wrap items-center gap-2 tabular-nums">
-            <span className="font-semibold text-[#355044]">
+          <div className="pointer-events-auto self-start bg-white/95 backdrop-blur-md border border-[#D3D9E1] px-3 py-1.5 rounded-full shadow-md text-[11px] text-[#111827] flex flex-wrap items-center gap-2 tabular-nums">
+            <span className="font-semibold text-[#0F6938]">
               {fromYr}→{toYr}
             </span>
             {selectedForestDeltaHa !== null && (
@@ -1262,7 +1262,7 @@ export const ForestMap: React.FC<ForestMapProps> = ({
                     ? 'text-[#B45309]'
                     : selectedForestDeltaHa > 5
                     ? 'text-[#047857]'
-                    : 'text-[#355044]'
+                    : 'text-[#0F6938]'
                 }`}
               >
                 Balance: {selectedForestDeltaHa >= 0 ? '+' : ''}
@@ -1274,10 +1274,10 @@ export const ForestMap: React.FC<ForestMapProps> = ({
             )}
             {transitionStats?.data_status === 'ready' && transitionStats.changed_area_ha != null && (
               <>
-                <span className="text-[#6B8B78]/50">·</span>
-                <span className="text-[#6B8B78]">
+                <span className="text-[#475569]/50">·</span>
+                <span className="text-[#475569]">
                   Modificado:{' '}
-                  <strong className="text-[#1B2A24]">
+                  <strong className="text-[#111827]">
                     {Math.round(transitionStats.changed_area_ha).toLocaleString('es-MX')} ha
                   </strong>
                 </span>
@@ -1288,8 +1288,8 @@ export const ForestMap: React.FC<ForestMapProps> = ({
 
         {/* Compact Hovered Municipality Tooltip Pill */}
         {hoveredMuni && (
-          <div className="self-start bg-[#EAE4D3]/95 backdrop-blur border border-[#6B8B78]/30 px-3 py-1.5 rounded-full text-xs text-[#1B2A24] shadow-md font-medium flex flex-wrap items-center gap-2">
-            <span className="font-semibold text-[#1B2A24]">
+          <div className="self-start bg-white/95 backdrop-blur border border-[#D3D9E1] px-3 py-1.5 rounded-full text-xs text-[#111827] shadow-md font-medium flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-[#111827]">
               {hoveredMuni.name} ({hoveredMuni.code})
             </span>
             {showDiffSummary && hoveredMuniChange && hoveredMuniChange.delta_forest_ha != null && (
@@ -1299,7 +1299,7 @@ export const ForestMap: React.FC<ForestMapProps> = ({
                     ? 'text-[#B45309]'
                     : hoveredMuniChange.delta_forest_ha > 5
                     ? 'text-[#047857]'
-                    : 'text-[#355044]'
+                    : 'text-[#0F6938]'
                 }`}
               >
                 Δ {fromYr}→{toYr}: {hoveredMuniChange.delta_forest_ha >= 0 ? '+' : ''}
@@ -1315,11 +1315,11 @@ export const ForestMap: React.FC<ForestMapProps> = ({
 
       {/* Top-Right Compact Floating Controls (drops below command bar on mobile so they never overlap) */}
       <div className="absolute top-14 md:top-3 right-3 z-10 flex flex-col items-end gap-1.5">
-        <div className="flex items-center gap-1 bg-[#EAE4D3]/95 backdrop-blur-md border border-[#6B8B78]/25 p-1 rounded-full shadow-lg">
+        <div className="flex items-center gap-1 bg-white/95 backdrop-blur-md border border-[#D3D9E1] p-1 rounded-full shadow-lg">
           {/* Opacity slider for active raster layer */}
           {isRasterActive && (
-            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-0.5 bg-[#F4F1EA] rounded-full text-[11px] text-[#1B2A24] border border-[#6B8B78]/20">
-              <Eye className="w-3 h-3 text-[#355044] shrink-0" />
+            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-0.5 bg-[#F4F8F9] rounded-full text-[11px] text-[#111827] border border-[#D3D9E1]">
+              <Eye className="w-3 h-3 text-[#0F6938] shrink-0" />
               <input
                 type="range"
                 min="0.2"
@@ -1327,11 +1327,11 @@ export const ForestMap: React.FC<ForestMapProps> = ({
                 step="0.05"
                 value={rasterOpacity}
                 onChange={(e) => setRasterOpacity(parseFloat(e.target.value))}
-                className="w-14 h-1 accent-[#355044] cursor-pointer"
+                className="w-14 h-1 accent-[#0F6938] cursor-pointer"
                 aria-label="Opacidad de capa satelital"
                 title={`Opacidad del mosaico: ${Math.round(rasterOpacity * 100)}%`}
               />
-              <span className="text-[11px] font-semibold text-[#355044] w-7 text-right tabular-nums">
+              <span className="text-[11px] font-semibold text-[#0F6938] w-7 text-right tabular-nums">
                 {Math.round(rasterOpacity * 100)}%
               </span>
             </div>
@@ -1340,7 +1340,7 @@ export const ForestMap: React.FC<ForestMapProps> = ({
           <button
             type="button"
             onClick={() => handleBasemapChange('carto_dark')}
-            className={`p-1.5 rounded-full transition-all ${basemap === 'carto_dark' ? 'bg-[#355044] text-white shadow-xs' : 'text-[#355044] hover:bg-[#D9D1B8]'}`}
+            className={`p-1.5 rounded-full transition-all ${basemap === 'carto_dark' ? 'bg-[#0F6938] text-white shadow-xs' : 'text-[#0F6938] hover:bg-[#edf0f3]'}`}
             title="Mapa Oscuro"
             aria-label="Mapa Oscuro"
           >
@@ -1349,7 +1349,7 @@ export const ForestMap: React.FC<ForestMapProps> = ({
           <button
             type="button"
             onClick={() => handleBasemapChange('carto_positron')}
-            className={`p-1.5 rounded-full transition-all ${basemap === 'carto_positron' ? 'bg-[#355044] text-white shadow-xs' : 'text-[#355044] hover:bg-[#D9D1B8]'}`}
+            className={`p-1.5 rounded-full transition-all ${basemap === 'carto_positron' ? 'bg-[#0F6938] text-white shadow-xs' : 'text-[#0F6938] hover:bg-[#edf0f3]'}`}
             title="Mapa Claro"
             aria-label="Mapa Claro"
           >
@@ -1358,17 +1358,17 @@ export const ForestMap: React.FC<ForestMapProps> = ({
           <button
             type="button"
             onClick={() => handleBasemapChange('satellite')}
-            className={`p-1.5 rounded-full transition-all ${basemap === 'satellite' ? 'bg-[#355044] text-white shadow-xs' : 'text-[#355044] hover:bg-[#D9D1B8]'}`}
+            className={`p-1.5 rounded-full transition-all ${basemap === 'satellite' ? 'bg-[#0F6938] text-white shadow-xs' : 'text-[#0F6938] hover:bg-[#edf0f3]'}`}
             title="Satélite"
             aria-label="Satélite"
           >
             <Globe className="w-3.5 h-3.5" />
           </button>
-          <div className="w-px h-4 bg-[#6B8B78]/20 mx-0.5" />
+          <div className="w-px h-4 bg-[#475569]/20 mx-0.5" />
           <button
             type="button"
             onClick={resetView}
-            className="p-1.5 rounded-full text-[#355044] hover:bg-[#D9D1B8] transition-all"
+            className="p-1.5 rounded-full text-[#0F6938] hover:bg-[#edf0f3] transition-all"
             title="Centrar en Estado de México"
             aria-label="Centrar en Estado de México"
           >
@@ -1377,9 +1377,9 @@ export const ForestMap: React.FC<ForestMapProps> = ({
         </div>
 
         {isCompareMode && (
-          <div className="bg-[#EAE4D3]/95 backdrop-blur-md border border-[#F59E0B]/40 px-3 py-1 rounded-full shadow-md flex items-center gap-1.5 text-[11px] text-[#1B2A24]">
-            <span className={`w-2 h-2 rounded-full ${hasPixelTransitionRaster ? 'bg-[#F59E0B]' : 'bg-[#E0643A]'}`} />
-            <span className="font-semibold text-[#1B2A24]">
+          <div className="bg-white/95 backdrop-blur-md border border-[#D3D9E1] px-3 py-1 rounded-full shadow-md flex items-center gap-1.5 text-[11px] text-[#111827]">
+            <span className={`w-2 h-2 rounded-full ${hasPixelTransitionRaster ? 'bg-[#F59E0B]' : 'bg-[#0F6938]'}`} />
+            <span className="font-semibold text-[#111827]">
               {hasPixelTransitionRaster
                 ? `Derecha: Solo cambios (${fromYr} → ${toYr})`
                 : `Derecha: ${compareYearB}`}

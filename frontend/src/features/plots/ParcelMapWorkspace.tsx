@@ -148,25 +148,25 @@ export function ParcelMapWorkspace() {
   };
 
   return (
-    <div className="space-y-6 font-['Plus_Jakarta_Sans',sans-serif] text-[#1B2A24]">
+    <div className="space-y-6 font-sans text-[#111827]">
       {/* Header Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#6B8B78]/20 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#475569]/20 pb-4">
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={() => navigate('/app/plots')}
-            className="p-2.5 rounded-full bg-[#EAE4D3] hover:bg-[#D9D1B8] text-[#355044] transition-colors shadow-sm"
+            className="p-2.5 rounded-full bg-[#FCFCFE] hover:bg-[#edf0f3] text-[#0F6938] transition-colors shadow-sm"
             title="Volver al catálogo de parcelas"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div>
-            <div className="w-8 h-1 rounded-full bg-[#E0643A] mb-1.5" />
-            <h1 className="font-['Outfit',sans-serif] text-2xl font-light text-[#1B2A24] flex items-center gap-2">
-              <MapPin className="w-5 h-5 text-[#355044]" />
+            <div className="w-8 h-1 rounded-full bg-[#0F6938] mb-1.5" />
+            <h1 className="font-sans text-2xl font-light text-[#111827] flex items-center gap-2">
+              <MapPin className="w-5 h-5 text-[#0F6938]" />
               <span>Delimitación de Parcela y Estimación de Carbono</span>
             </h1>
-            <p className="text-xs text-[#6B8B78] mt-0.5">
+            <p className="text-xs text-[#475569] mt-0.5">
               Espacio unificado de dibujo cartográfico sobre el Estado de México y calculadora forestal
             </p>
           </div>
@@ -177,11 +177,11 @@ export function ParcelMapWorkspace() {
           <div
             className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold shadow-sm ${
               isOnline
-                ? 'bg-[#E5ECE3] text-[#355044]'
-                : 'bg-[#F9EDE8] text-[#9A381E]'
+                ? 'bg-[#E6F2E4] text-[#0F6938]'
+                : 'bg-[#FDE8E8] text-[#DC2626]'
             }`}
           >
-            {isOnline ? <Wifi className="w-3.5 h-3.5 text-[#355044]" /> : <WifiOff className="w-3.5 h-3.5 text-[#E0643A]" />}
+            {isOnline ? <Wifi className="w-3.5 h-3.5 text-[#0F6938]" /> : <WifiOff className="w-3.5 h-3.5 text-[#DC2626]" />}
             <span>{isOnline ? 'En línea (Sync Activo)' : 'Modo Offline'}</span>
           </div>
 
@@ -198,14 +198,14 @@ export function ParcelMapWorkspace() {
       </div>
 
       {/* Mobile Tab Selector */}
-      <div className="flex lg:hidden bg-[#EAE4D3] p-1 rounded-full border border-[#6B8B78]/20 shadow-sm">
+      <div className="flex lg:hidden bg-[#FCFCFE] p-1 rounded-full border border-[#475569]/20 shadow-sm">
         <button
           type="button"
           onClick={() => setActiveTab('MAP')}
           className={`flex-1 py-2 text-xs font-semibold rounded-full transition-all cursor-pointer ${
             activeTab === 'MAP'
-              ? 'bg-[#355044] text-[#F4F1EA] shadow-sm'
-              : 'text-[#6B8B78] hover:text-[#1B2A24]'
+              ? 'bg-[#0F6938] text-[#F4F8F9] shadow-sm'
+              : 'text-[#475569] hover:text-[#111827]'
           }`}
         >
           1. Mapa y Trazo ({polygonCoords.length} pts)
@@ -215,19 +215,19 @@ export function ParcelMapWorkspace() {
           onClick={() => setActiveTab('PANEL')}
           className={`flex-1 py-2 text-xs font-semibold rounded-full transition-all cursor-pointer flex items-center justify-center gap-1 ${
             activeTab === 'PANEL'
-              ? 'bg-[#355044] text-[#F4F1EA] shadow-sm'
-              : 'text-[#6B8B78] hover:text-[#1B2A24]'
+              ? 'bg-[#0F6938] text-[#F4F8F9] shadow-sm'
+              : 'text-[#475569] hover:text-[#111827]'
           }`}
         >
           <span>2. Parcela y Carbono</span>
-          {isPolygonClosed && <Check className="w-3.5 h-3.5 text-[#355044]" />}
+          {isPolygonClosed && <Check className="w-3.5 h-3.5 text-[#0F6938]" />}
         </button>
       </div>
 
       {/* Error Banner */}
       {submitError && (
-        <div className="bg-[#F9EDE8] border border-[#E8C8B8] text-[#9A381E] px-4 py-3 rounded-2xl text-xs flex items-center gap-2 shadow-sm">
-          <AlertCircle className="w-4 h-4 text-[#E0643A] shrink-0" />
+        <div className="bg-[#FDE8E8] border border-[#FECACA] text-[#DC2626] px-4 py-3 rounded-[12px] text-xs flex items-center gap-2 shadow-sm">
+          <AlertCircle className="w-4 h-4 text-[#DC2626] shrink-0" />
           <span>{submitError}</span>
         </div>
       )}
@@ -246,9 +246,9 @@ export function ParcelMapWorkspace() {
             selectedMunicipality={municipality}
           />
 
-          <div className="mt-2.5 text-xs text-[#6B8B78] flex items-center justify-between px-2">
+          <div className="mt-2.5 text-xs text-[#475569] flex items-center justify-between px-2">
             <span>Delimitación territorial estricta: Estado de México (Proyección WGS84).</span>
-            <span className="font-medium text-[#1B2A24]">Lat 18.35° - 20.35° N · Lon -100.62° - -98.55° W</span>
+            <span className="font-medium text-[#111827]">Lat 18.35° - 20.35° N · Lon -100.62° - -98.55° W</span>
           </div>
         </div>
 
@@ -259,20 +259,20 @@ export function ParcelMapWorkspace() {
           }`}
         >
           {/* Administrative Card */}
-          <div className="rounded-[28px] bg-[#EAE4D3] border border-[#6B8B78]/20 p-5 shadow-sm space-y-4 text-xs">
-            <div className="flex items-center justify-between border-b border-[#6B8B78]/15 pb-2.5">
-              <span className="font-bold text-[#1B2A24] flex items-center gap-1.5">
-                <FileCheck2 className="w-4 h-4 text-[#355044]" />
+          <div className="rounded-[12px] bg-[#FCFCFE] border border-[#475569]/20 p-5 shadow-sm space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-[#475569]/15 pb-2.5">
+              <span className="font-bold text-[#111827] flex items-center gap-1.5">
+                <FileCheck2 className="w-4 h-4 text-[#0F6938]" />
                 <span>Ficha Técnica de la Parcela</span>
               </span>
-              <span className="text-[11px] text-[#355044] bg-[#D9D1B8] px-2.5 py-0.5 rounded-full font-medium">
+              <span className="text-[11px] text-[#0F6938] bg-[#edf0f3] px-2.5 py-0.5 rounded-full font-medium">
                 Registro Oficial
               </span>
             </div>
 
             {/* Cadastral Key */}
             <div>
-              <label className="block text-xs font-semibold text-[#1B2A24] mb-1">
+              <label className="block text-xs font-semibold text-[#111827] mb-1">
                 Clave Catastral / Folio
               </label>
               <input
@@ -281,13 +281,13 @@ export function ParcelMapWorkspace() {
                 value={cadastralKey}
                 onChange={(e) => setCadastralKey(e.target.value)}
                 placeholder="PB-2026-XXXXX"
-                className="w-full bg-[#F4F1EA] border border-[#D9D1B8] rounded-xl px-3.5 py-2.5 text-[#1B2A24] font-medium focus:outline-none focus:border-[#355044] shadow-inner"
+                className="w-full bg-[#F4F8F9] border border-[#edf0f3] rounded-xl px-3.5 py-2.5 text-[#111827] font-medium focus:outline-none focus:border-[#0F6938] shadow-inner"
               />
             </div>
 
             {/* Beneficiary Name */}
             <div>
-              <label className="block text-xs font-semibold text-[#1B2A24] mb-1">
+              <label className="block text-xs font-semibold text-[#111827] mb-1">
                 Nombre del Beneficiario / Ejido
               </label>
               <input
@@ -296,20 +296,20 @@ export function ParcelMapWorkspace() {
                 value={beneficiaryName}
                 onChange={(e) => setBeneficiaryName(e.target.value)}
                 placeholder="Ej. Ejido San Juan o Propietario"
-                className="w-full bg-[#F4F1EA] border border-[#D9D1B8] rounded-xl px-3.5 py-2.5 text-[#1B2A24] focus:outline-none focus:border-[#355044] shadow-inner"
+                className="w-full bg-[#F4F8F9] border border-[#edf0f3] rounded-xl px-3.5 py-2.5 text-[#111827] focus:outline-none focus:border-[#0F6938] shadow-inner"
               />
             </div>
 
             {/* Municipality & Planting Date */}
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-[#1B2A24] mb-1">
+                <label className="block text-xs font-semibold text-[#111827] mb-1">
                   Municipio (EdoMéx)
                 </label>
                 <select
                   value={municipality}
                   onChange={(e) => setMunicipality(e.target.value)}
-                  className="w-full bg-[#F4F1EA] border border-[#D9D1B8] rounded-xl px-3 py-2.5 text-[#1B2A24] focus:outline-none focus:border-[#355044] text-xs shadow-inner cursor-pointer"
+                  className="w-full bg-[#F4F8F9] border border-[#edf0f3] rounded-xl px-3 py-2.5 text-[#111827] focus:outline-none focus:border-[#0F6938] text-xs shadow-inner cursor-pointer"
                 >
                   {EDOMEX_FOREST_MUNICIPALITIES.map((m) => (
                     <option key={m.name} value={m.name}>
@@ -320,14 +320,14 @@ export function ParcelMapWorkspace() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#1B2A24] mb-1">
+                <label className="block text-xs font-semibold text-[#111827] mb-1">
                   Fecha de Plantación
                 </label>
                 <input
                   type="date"
                   value={plantingDate}
                   onChange={(e) => setPlantingDate(e.target.value)}
-                  className="w-full bg-[#F4F1EA] border border-[#D9D1B8] rounded-xl px-3 py-2.5 text-[#1B2A24] focus:outline-none focus:border-[#355044] text-xs shadow-inner"
+                  className="w-full bg-[#F4F8F9] border border-[#edf0f3] rounded-xl px-3 py-2.5 text-[#111827] focus:outline-none focus:border-[#0F6938] text-xs shadow-inner"
                 />
               </div>
             </div>
@@ -349,7 +349,7 @@ export function ParcelMapWorkspace() {
               type="button"
               onClick={handleSavePlot}
               disabled={!isPolygonClosed || isSubmitting}
-              className="clay-btn-terracotta w-full py-3.5 px-4 text-white font-bold rounded-2xl text-xs transition-all shadow-lg flex items-center justify-center gap-2 disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+              className="clay-btn-terracotta w-full py-3.5 px-4 text-white font-bold rounded-[12px] text-xs transition-all shadow-lg flex items-center justify-center gap-2 disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
             >
               <Save className="w-4 h-4" />
               <span>

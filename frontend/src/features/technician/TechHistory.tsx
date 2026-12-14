@@ -109,22 +109,22 @@ export function TechHistory() {
   }, []);
 
   return (
-    <div className="space-y-6 font-['Plus_Jakarta_Sans',sans-serif] text-[#1B2A24]">
+    <div className="space-y-6 font-sans text-[#111827]">
       {/* Editorial Header */}
-      <div className="border-b border-[#6B8B78]/20 pb-4">
-        <div className="w-8 h-1 rounded-full bg-[#E0643A] mb-2" />
+      <div className="border-b border-[#475569]/20 pb-4">
+        <div className="w-8 h-1 rounded-full bg-[#0F6938] mb-2" />
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="font-['Outfit',sans-serif] text-2xl font-light text-[#1B2A24] flex items-center gap-2">
-              <History className="w-5 h-5 text-[#355044]" />
+            <h1 className="font-sans text-2xl font-light text-[#111827] flex items-center gap-2">
+              <History className="w-5 h-5 text-[#0F6938]" />
               <span>Historial de Auditorías</span>
             </h1>
-            <p className="text-xs text-[#6B8B78] mt-0.5">
+            <p className="text-xs text-[#475569] mt-0.5">
               Registro inmutable de levantamientos en campo
             </p>
           </div>
-          <span className="flex items-center gap-1.5 text-xs text-[#355044] bg-[#EAE4D3] px-3 py-1 rounded-full font-medium shadow-inner">
-            <Lock className="w-3.5 h-3.5 text-[#355044]" />
+          <span className="flex items-center gap-1.5 text-xs text-[#0F6938] bg-[#FCFCFE] px-3 py-1 rounded-full font-medium shadow-inner">
+            <Lock className="w-3.5 h-3.5 text-[#0F6938]" />
             <span>Inmutable</span>
           </span>
         </div>
@@ -137,42 +137,42 @@ export function TechHistory() {
           return (
             <div
               key={a.id}
-              className="rounded-[22px] bg-[#EAE4D3] p-4 border border-[#6B8B78]/15 shadow-sm flex flex-wrap items-center justify-between gap-3 text-xs"
+              className="rounded-[22px] bg-[#FCFCFE] p-4 border border-[#475569]/15 shadow-sm flex flex-wrap items-center justify-between gap-3 text-xs"
             >
               <div className="space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-bold text-[#355044] bg-[#D9D1B8] px-2.5 py-0.5 rounded-full text-xs">
+                  <span className="font-bold text-[#0F6938] bg-[#edf0f3] px-2.5 py-0.5 rounded-full text-xs">
                     {a.plotCadastralKey || plotData?.cadastralKey || a.plotId}
                   </span>
-                  <span className="font-medium text-[#1B2A24] flex items-center gap-1">
-                    <MapPin className="w-3.5 h-3.5 text-[#6B8B78]" />
+                  <span className="font-medium text-[#111827] flex items-center gap-1">
+                    <MapPin className="w-3.5 h-3.5 text-[#475569]" />
                     {plotData?.municipality || 'Estado de México'}
                   </span>
                 </div>
-                <p className="text-[#6B8B78] text-[11px] flex items-center gap-1.5">
-                  <Calendar className="w-3 h-3 text-[#6B8B78]" />
+                <p className="text-[#475569] text-[11px] flex items-center gap-1.5">
+                  <Calendar className="w-3 h-3 text-[#475569]" />
                   <span>
                     Iniciado: {new Date(a.startedAt).toLocaleDateString()} {new Date(a.startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                   </span>
-                  <span className="text-[#6B8B78]/40">·</span>
+                  <span className="text-[#475569]/40">·</span>
                   <span>{a.evidenceCount} evidencias</span>
                 </p>
               </div>
 
               <div className="flex items-center gap-2">
                 {a.syncStatus === 'SYNCED' && a.status !== 'CON_INCIDENCIA' ? (
-                  <span className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E5ECE3] text-[#355044] font-semibold text-xs shadow-sm">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-[#355044]" />
+                  <span className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E6F2E4] text-[#0F6938] font-semibold text-xs shadow-sm">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[#0F6938]" />
                     <span>Sincronizada</span>
                   </span>
                 ) : a.status === 'CON_INCIDENCIA' ? (
-                  <span className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F9EDE8] text-[#9A381E] font-semibold text-xs shadow-sm">
-                    <AlertTriangle className="w-3.5 h-3.5 text-[#E0643A]" />
+                  <span className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FDE8E8] text-[#DC2626] font-semibold text-xs shadow-sm">
+                    <AlertTriangle className="w-3.5 h-3.5 text-[#DC2626]" />
                     <span>Incidencia (GPS &gt; 30m)</span>
                   </span>
                 ) : (
-                  <span className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#D9D1B8] text-[#1B2A24] font-semibold text-xs shadow-sm">
-                    <Clock className="w-3.5 h-3.5 text-[#6B8B78]" />
+                  <span className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#edf0f3] text-[#111827] font-semibold text-xs shadow-sm">
+                    <Clock className="w-3.5 h-3.5 text-[#475569]" />
                     <span>Guardada Local</span>
                   </span>
                 )}
@@ -183,7 +183,7 @@ export function TechHistory() {
       </div>
 
       {/* Architectural Guarantee Note */}
-      <div className="rounded-2xl bg-[#EAE4D3]/70 p-3.5 border border-[#6B8B78]/15 text-xs text-[#6B8B78] leading-relaxed shadow-inner">
+      <div className="rounded-[12px] bg-[#FCFCFE]/70 p-3.5 border border-[#475569]/15 text-xs text-[#475569] leading-relaxed shadow-inner">
         Las auditorías originales son inmutables y no pueden eliminarse desde la vista móvil. Cualquier observación complementaria genera un evento de revisión criptográfico en el servidor.
       </div>
     </div>

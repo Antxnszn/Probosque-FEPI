@@ -52,10 +52,10 @@ export const ForestLossChart: React.FC<ForestLossChartProps> = ({
   return (
     <div className="space-y-3 animate-fadeIn">
       {/* Mandatory Scientific Disclaimer Banner (RN-05, RN-06, HU-VIS-09, HU-VIS-16) */}
-      <div className="rounded-2xl bg-[#F9DFD5]/80 border border-[#E0643A]/30 px-4 py-2.5 text-xs text-[#1B2A24] flex items-start gap-2.5">
-        <ShieldAlert className="w-4 h-4 text-[#E0643A] shrink-0 mt-0.5" />
+      <div className="rounded-[12px] bg-[#FDE8E8]/80 border border-[#DC2626]/30 px-4 py-2.5 text-xs text-[#111827] flex items-start gap-2.5">
+        <ShieldAlert className="w-4 h-4 text-[#DC2626] shrink-0 mt-0.5" />
         <div className="leading-relaxed">
-          <strong className="text-[#E0643A]">
+          <strong className="text-[#DC2626]">
             Aviso científico obligatorio (Umbral de copa ≥ {lossStats.canopy_threshold_pct || 30}% · Hansen GFC v1.13):
           </strong>{' '}
           {lossStats.scientific_disclaimer ||
@@ -65,33 +65,33 @@ export const ForestLossChart: React.FC<ForestLossChartProps> = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* Left 2 Columns: SVG Annual Bar Chart (2010–2025) */}
-        <div className="lg:col-span-2 rounded-2xl bg-[#F4F1EA] p-4 space-y-3 shadow-inner">
+        <div className="lg:col-span-2 rounded-[12px] bg-[#F4F8F9] p-4 space-y-3 shadow-inner">
           <div className="flex items-center justify-between flex-wrap gap-2">
-            <span className="text-xs font-semibold text-[#1B2A24] flex items-center gap-1.5">
-              <BarChart3 className="w-4 h-4 text-[#E0643A]" />
+            <span className="text-xs font-semibold text-[#111827] flex items-center gap-1.5">
+              <BarChart3 className="w-4 h-4 text-[#DC2626]" />
               <span>Pérdida Bruta Anual de Dosel Arbóreo (2010–2025)</span>
             </span>
-            <span className="text-[11px] font-semibold bg-[#F9DFD5] text-[#E0643A] px-2.5 py-0.5 rounded-full">
+            <span className="text-[11px] font-semibold bg-[#FDE8E8] text-[#DC2626] px-2.5 py-0.5 rounded-full">
               Hansen / UMD / GLAD v1.13 · CC BY 4.0
             </span>
           </div>
 
-          <div className="grid grid-cols-3 gap-2.5 rounded-xl bg-[#EAE4D3] p-2.5 text-xs">
+          <div className="grid grid-cols-3 gap-2.5 rounded-xl bg-[#FCFCFE] p-2.5 text-xs">
             <div>
-              <span className="text-[10px] text-[#6B8B78] block">Acumulado bruto (2010–2025)</span>
-              <strong className="font-['Outfit',sans-serif] text-sm font-semibold text-[#E0643A] tabular-nums">
+              <span className="text-[10px] text-[#475569] block">Acumulado bruto (2010–2025)</span>
+              <strong className="font-sans text-sm font-semibold text-[#DC2626] tabular-nums">
                 {totalAccumulatedHa.toLocaleString('es-MX', { maximumFractionDigits: 1 })} ha
               </strong>
             </div>
             <div>
-              <span className="text-[10px] text-[#6B8B78] block">Año de mayor perturbación</span>
-              <strong className="font-['Outfit',sans-serif] text-sm font-semibold text-[#1B2A24] tabular-nums">
+              <span className="text-[10px] text-[#475569] block">Año de mayor perturbación</span>
+              <strong className="font-sans text-sm font-semibold text-[#111827] tabular-nums">
                 {peakPoint ? `${peakPoint.year} (${peakPoint.lossHa.toLocaleString('es-MX', { maximumFractionDigits: 1 })} ha)` : '—'}
               </strong>
             </div>
             <div>
-              <span className="text-[10px] text-[#6B8B78] block">Umbral de referencia (2000)</span>
-              <strong className="font-['Outfit',sans-serif] text-sm font-semibold text-[#355044] tabular-nums">
+              <span className="text-[10px] text-[#475569] block">Umbral de referencia (2000)</span>
+              <strong className="font-sans text-sm font-semibold text-[#0F6938] tabular-nums">
                 Dosel ≥ {lossStats.canopy_threshold_pct || 30}%
               </strong>
             </div>
@@ -113,7 +113,7 @@ export const ForestLossChart: React.FC<ForestLossChartProps> = ({
                     y1={yPos}
                     x2={svgWidth - padRight}
                     y2={yPos}
-                    stroke="#6B8B78"
+                    stroke="#475569"
                     strokeOpacity={0.2}
                     strokeDasharray="3 3"
                   />
@@ -121,7 +121,7 @@ export const ForestLossChart: React.FC<ForestLossChartProps> = ({
                     x={padLeft - 6}
                     y={yPos + 3.5}
                     textAnchor="end"
-                    className="fill-[#6B8B78] text-[10px] tabular-nums"
+                    className="fill-[#475569] text-[10px] tabular-nums"
                   >
                     {Math.round(yVal).toLocaleString('es-MX')}
                   </text>
@@ -154,7 +154,7 @@ export const ForestLossChart: React.FC<ForestLossChartProps> = ({
                       width={barW}
                       height={barH}
                       rx={4}
-                      fill={isSelected ? '#1B2A24' : isHovered ? '#c9532b' : '#E0643A'}
+                      fill={isSelected ? '#111827' : isHovered ? '#B91C1C' : '#DC2626'}
                     />
                   )}
                   {showTick && (
@@ -163,7 +163,7 @@ export const ForestLossChart: React.FC<ForestLossChartProps> = ({
                       y={svgHeight - 8}
                       textAnchor="middle"
                       className={`text-[10px] tabular-nums ${
-                        isSelected ? 'fill-[#1B2A24] font-bold' : 'fill-[#6B8B78]'
+                        isSelected ? 'fill-[#111827] font-bold' : 'fill-[#475569]'
                       }`}
                     >
                       {pt.year}
@@ -175,11 +175,11 @@ export const ForestLossChart: React.FC<ForestLossChartProps> = ({
           </svg>
 
           {inspected && (
-            <div className="flex items-center justify-between text-[11px] text-[#6B8B78] pt-1 border-t border-[#6B8B78]/15">
+            <div className="flex items-center justify-between text-[11px] text-[#475569] pt-1 border-t border-[#D3D9E1]">
               <span>
-                Año inspeccionado: <strong className="text-[#1B2A24]">{inspected.year}</strong>
+                Año inspeccionado: <strong className="text-[#111827]">{inspected.year}</strong>
               </span>
-              <span className="font-semibold text-[#E0643A] tabular-nums">
+              <span className="font-semibold text-[#DC2626] tabular-nums">
                 {inspected.lossHa !== null
                   ? `${inspected.lossHa.toLocaleString('es-MX', { maximumFractionDigits: 2 })} ha de pérdida bruta`
                   : 'Pendiente de ingesta'}
@@ -189,23 +189,23 @@ export const ForestLossChart: React.FC<ForestLossChartProps> = ({
         </div>
 
         {/* Right Column: Accessible Annual Table */}
-        <div className="rounded-2xl bg-[#F4F1EA] p-4 space-y-2.5 shadow-inner flex flex-col">
+        <div className="rounded-[12px] bg-[#F4F8F9] p-4 space-y-2.5 shadow-inner flex flex-col">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[#1B2A24]">Serie anual Hansen (ha)</span>
-            <span className="text-[10px] font-semibold bg-[#F9DFD5] text-[#E0643A] px-2 py-0.5 rounded-full">
+            <span className="text-xs font-semibold text-[#111827]">Serie anual Hansen (ha)</span>
+            <span className="text-[10px] font-semibold bg-[#FDE8E8] text-[#DC2626] px-2 py-0.5 rounded-full">
               2010–2025
             </span>
           </div>
 
-          <div className="max-h-52 overflow-y-auto rounded-xl border border-[#6B8B78]/15 bg-[#EAE4D3]">
+          <div className="max-h-52 overflow-y-auto rounded-xl border border-[#D3D9E1] bg-[#FCFCFE]">
             <table className="w-full text-left text-xs border-collapse">
-              <thead className="sticky top-0 bg-[#D9D1B8] text-[#1B2A24] text-[11px]">
+              <thead className="sticky top-0 bg-[#edf0f3] text-[#111827] text-[11px]">
                 <tr>
                   <th className="py-1.5 px-3 font-semibold">Año</th>
                   <th className="py-1.5 px-3 font-semibold text-right">Pérdida bruta (ha)</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#6B8B78]/15">
+              <tbody className="divide-y divide-[#475569]/15">
                 {points.map((pt) => {
                   const active = pt.year === selectedYear;
                   return (
@@ -213,7 +213,7 @@ export const ForestLossChart: React.FC<ForestLossChartProps> = ({
                       key={pt.year}
                       onClick={() => onSelectYear?.(pt.year)}
                       className={`cursor-pointer transition-colors ${
-                        active ? 'bg-[#E0643A] text-white font-semibold' : 'hover:bg-[#D9D1B8]/60 text-[#1B2A24]'
+                        active ? 'bg-[#DC2626] text-white font-semibold' : 'hover:bg-[#edf0f3]/60 text-[#111827]'
                       }`}
                     >
                       <td className="py-1.5 px-3 tabular-nums">{pt.year}</td>

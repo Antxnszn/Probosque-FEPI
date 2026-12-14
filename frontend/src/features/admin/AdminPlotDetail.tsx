@@ -96,11 +96,11 @@ export function AdminPlotDetail() {
 
   if (!plot) {
     return (
-      <div className="text-center py-16 space-y-3 font-['Plus_Jakarta_Sans',sans-serif]">
-        <p className="text-sm text-[#6B8B78]">Expediente no encontrado en el acervo local.</p>
+      <div className="text-center py-16 space-y-3 font-sans">
+        <p className="text-sm text-[#475569]">Expediente no encontrado en el acervo local.</p>
         <button
           onClick={() => navigate('/admin/plots')}
-          className="text-xs text-[#355044] font-semibold underline"
+          className="text-xs text-[#0F6938] font-semibold underline"
         >
           Regresar al catálogo
         </button>
@@ -109,14 +109,14 @@ export function AdminPlotDetail() {
   }
 
   return (
-    <div className="space-y-8 font-['Plus_Jakarta_Sans',sans-serif] text-[#1B2A24]">
+    <div className="space-y-8 font-sans text-[#111827]">
       {/* Top Breadcrumb & Actions */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <button
           onClick={() => navigate('/admin/plots')}
-          className="clay-pebble px-4 py-2 text-xs font-semibold text-[#1B2A24] flex items-center gap-2 hover:-translate-y-0.5 transition-transform"
+          className="clay-pebble px-4 py-2 text-xs font-semibold text-[#111827] flex items-center gap-2 hover:-translate-y-0.5 transition-transform"
         >
-          <ArrowLeft className="w-4 h-4 text-[#355044]" />
+          <ArrowLeft className="w-4 h-4 text-[#0F6938]" />
           <span>Volver al catálogo</span>
         </button>
 
@@ -130,20 +130,20 @@ export function AdminPlotDetail() {
       </div>
 
       {/* Main Dossier Header Banner (Recessed Clay Well) */}
-      <div className="rounded-[32px] bg-[#EAE4D3] p-6 sm:p-8 shadow-[inset_4px_4px_12px_rgba(107,139,120,0.18),inset_-4px_-4px_12px_rgba(255,255,255,0.85)] space-y-6">
+      <div className="rounded-[12px] bg-[#FCFCFE] p-6 sm:p-8 border border-[#D3D9E1] shadow-[0_4px_12px_rgba(15,23,42,0.08)] space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex items-center gap-2.5">
-              <span className="text-xs font-semibold text-[#355044] bg-[#D9D1B8] px-3.5 py-1 rounded-full">
+              <span className="text-xs font-semibold text-[#0F6938] bg-[#edf0f3] px-3.5 py-1 rounded-full">
                 Expediente: {plot.cadastralKey}
               </span>
-              <span className="text-xs text-[#6B8B78]">Ref: {plot.id.slice(0, 8)}</span>
+              <span className="text-xs text-[#475569]">Ref: {plot.id.slice(0, 8)}</span>
             </div>
-            <h1 className="font-['Outfit',sans-serif] text-2xl sm:text-3xl font-light text-[#1B2A24]">
+            <h1 className="font-sans text-2xl sm:text-3xl font-light text-[#111827]">
               {plot.beneficiaryName}
             </h1>
-            <p className="text-xs sm:text-sm text-[#6B8B78] flex items-center gap-1.5">
-              <MapPin className="w-4 h-4 text-[#355044]" />
+            <p className="text-xs sm:text-sm text-[#475569] flex items-center gap-1.5">
+              <MapPin className="w-4 h-4 text-[#0F6938]" />
               <span>{plot.municipality} · {plot.region}</span>
             </p>
           </div>
@@ -156,24 +156,24 @@ export function AdminPlotDetail() {
         </div>
 
         {/* Administrative Summary Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4 border-t border-[#6B8B78]/20 text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4 border-t border-[#475569]/20 text-xs">
           <div>
-            <span className="text-[11px] text-[#6B8B78] block">Superficie Total</span>
-            <span className="font-['Outfit',sans-serif] text-xl font-medium text-[#1B2A24] tabular-nums">
+            <span className="text-[11px] text-[#475569] block">Superficie Total</span>
+            <span className="font-sans text-xl font-medium text-[#111827] tabular-nums">
               {plot.areaHa} ha
             </span>
           </div>
           <div>
-            <span className="text-[11px] text-[#6B8B78] block">Fecha de Plantación</span>
-            <span className="font-medium text-[#1B2A24]">{plot.plantingDate || 'Sin registro'}</span>
+            <span className="text-[11px] text-[#475569] block">Fecha de Plantación</span>
+            <span className="font-medium text-[#111827]">{plot.plantingDate || 'Sin registro'}</span>
           </div>
           <div>
-            <span className="text-[11px] text-[#6B8B78] block">Técnico Asignado</span>
-            <span className="font-medium text-[#355044]">{plot.assignedTechnicianName}</span>
+            <span className="text-[11px] text-[#475569] block">Técnico Asignado</span>
+            <span className="font-medium text-[#0F6938]">{plot.assignedTechnicianName}</span>
           </div>
           <div>
-            <span className="text-[11px] text-[#6B8B78] block">Monto Programado</span>
-            <span className="font-['Outfit',sans-serif] text-xl font-medium text-[#E0643A] tabular-nums">
+            <span className="text-[11px] text-[#475569] block">Monto Programado</span>
+            <span className="font-sans text-xl font-medium text-[#DC2626] tabular-nums">
               ${(plot.subsidyAmountMxn || plot.areaHa * 2000).toLocaleString('es-MX')} MXN
             </span>
           </div>
@@ -185,12 +185,12 @@ export function AdminPlotDetail() {
         {/* Left Column */}
         <div className="lg:col-span-2 space-y-8">
           {/* Geospatial Map */}
-          <div className="rounded-[28px] bg-[#EAE4D3] p-5 shadow-sm space-y-3 border border-[#6B8B78]/15">
-            <h2 className="font-['Outfit',sans-serif] text-base font-medium text-[#1B2A24] flex items-center gap-2">
-              <Layers className="w-4 h-4 text-[#355044]" />
+          <div className="rounded-[12px] bg-[#FCFCFE] p-5 shadow-sm space-y-3 border border-[#475569]/15">
+            <h2 className="font-sans text-base font-medium text-[#111827] flex items-center gap-2">
+              <Layers className="w-4 h-4 text-[#0F6938]" />
               <span>Delimitación y Polígono Georreferenciado</span>
             </h2>
-            <div className="rounded-2xl overflow-hidden shadow-inner border border-[#6B8B78]/20">
+            <div className="rounded-[12px] overflow-hidden shadow-inner border border-[#475569]/20">
               <InteractiveMap
                 plots={[plot]}
                 selectedPlotId={plot.id}
@@ -201,44 +201,44 @@ export function AdminPlotDetail() {
           </div>
 
           {/* Statistical Result */}
-          <div className="rounded-[28px] bg-[#EAE4D3] p-6 shadow-sm space-y-4 border border-[#6B8B78]/15">
-            <div className="flex items-center justify-between border-b border-[#6B8B78]/15 pb-3">
-              <h2 className="font-['Outfit',sans-serif] text-base font-medium text-[#1B2A24] flex items-center gap-2">
-                <TrendingUp className="w-4 h-4 text-[#355044]" />
+          <div className="rounded-[12px] bg-[#FCFCFE] p-6 shadow-sm space-y-4 border border-[#475569]/15">
+            <div className="flex items-center justify-between border-b border-[#475569]/15 pb-3">
+              <h2 className="font-sans text-base font-medium text-[#111827] flex items-center gap-2">
+                <TrendingUp className="w-4 h-4 text-[#0F6938]" />
                 <span>Resultado Bioestadístico Inmutable</span>
               </h2>
-              <span className="text-[11px] font-semibold text-[#355044] bg-[#D9D1B8] px-2.5 py-0.5 rounded-full">
+              <span className="text-[11px] font-semibold text-[#0F6938] bg-[#edf0f3] px-2.5 py-0.5 rounded-full">
                 Modelo Cochran
               </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-              <div className="bg-[#F4F1EA] p-4 rounded-2xl text-center space-y-1 shadow-inner">
-                <span className="text-xs text-[#6B8B78] block">Supervivencia Estimada</span>
-                <div className="font-['Outfit',sans-serif] text-3xl font-light text-[#355044] tabular-nums">
+              <div className="bg-[#F4F8F9] p-4 rounded-[12px] text-center space-y-1 shadow-inner">
+                <span className="text-xs text-[#475569] block">Supervivencia Estimada</span>
+                <div className="font-sans text-3xl font-light text-[#0F6938] tabular-nums">
                   {plot.survivalRate ? `${plot.survivalRate}%` : 'En cálculo'}
                 </div>
-                <span className="text-[11px] font-semibold text-[#355044]">
+                <span className="text-[11px] font-semibold text-[#0F6938]">
                   {plot.survivalRate && plot.survivalRate >= 80 ? '≥ 80% Umbral Cumplido' : '< 80% Insuficiente'}
                 </span>
               </div>
 
-              <div className="bg-[#F4F1EA] p-4 rounded-2xl text-center space-y-1 shadow-inner">
-                <span className="text-xs text-[#6B8B78] block">Intervalo de Confianza 95%</span>
-                <div className="font-['Outfit',sans-serif] text-xl font-light text-[#1B2A24] tabular-nums py-1">
+              <div className="bg-[#F4F8F9] p-4 rounded-[12px] text-center space-y-1 shadow-inner">
+                <span className="text-xs text-[#475569] block">Intervalo de Confianza 95%</span>
+                <div className="font-sans text-xl font-light text-[#111827] tabular-nums py-1">
                   {plot.confidenceIntervalLow
                     ? `[${plot.confidenceIntervalLow}%, ${plot.confidenceIntervalHigh}%]`
                     : 'En proceso'}
                 </div>
-                <span className="text-[11px] text-[#6B8B78]">Distribución t-Student</span>
+                <span className="text-[11px] text-[#475569]">Distribución t-Student</span>
               </div>
 
-              <div className="bg-[#F4F1EA] p-4 rounded-2xl text-center space-y-1 shadow-inner">
-                <span className="text-xs text-[#6B8B78] block">Muestreo Censado</span>
-                <div className="font-['Outfit',sans-serif] text-xl font-light text-[#1B2A24] tabular-nums py-1">
+              <div className="bg-[#F4F8F9] p-4 rounded-[12px] text-center space-y-1 shadow-inner">
+                <span className="text-xs text-[#475569] block">Muestreo Censado</span>
+                <div className="font-sans text-xl font-light text-[#111827] tabular-nums py-1">
                   {plot.sampledUnitsCount || 5} unidades
                 </div>
-                <span className="text-[11px] text-[#6B8B78]">
+                <span className="text-[11px] text-[#475569]">
                   {plot.totalObservedTrees || 243} árboles contados
                 </span>
               </div>
@@ -246,33 +246,33 @@ export function AdminPlotDetail() {
           </div>
 
           {/* Satellite Triage Detail */}
-          <div className="rounded-[28px] bg-[#EAE4D3] p-6 shadow-sm space-y-4 border border-[#6B8B78]/15">
-            <h2 className="font-['Outfit',sans-serif] text-base font-medium text-[#1B2A24] flex items-center gap-2">
-              <Satellite className="w-4 h-4 text-[#355044]" />
+          <div className="rounded-[12px] bg-[#FCFCFE] p-6 shadow-sm space-y-4 border border-[#475569]/15">
+            <h2 className="font-sans text-base font-medium text-[#111827] flex items-center gap-2">
+              <Satellite className="w-4 h-4 text-[#0F6938]" />
               <span>Triage Satelital Sentinel-2</span>
             </h2>
-            <div className="bg-[#F4F1EA] p-4 rounded-2xl grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs shadow-inner">
+            <div className="bg-[#F4F8F9] p-4 rounded-[12px] grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs shadow-inner">
               <div>
-                <span className="text-[#6B8B78] block text-[11px]">NDVI Base</span>
-                <span className="font-['Outfit',sans-serif] text-lg font-medium text-[#1B2A24] tabular-nums">
+                <span className="text-[#475569] block text-[11px]">NDVI Base</span>
+                <span className="font-sans text-lg font-medium text-[#111827] tabular-nums">
                   {plot.ndviBase ?? 0.65}
                 </span>
               </div>
               <div>
-                <span className="text-[#6B8B78] block text-[11px]">NDVI Actual</span>
-                <span className="font-['Outfit',sans-serif] text-lg font-medium text-[#1B2A24] tabular-nums">
+                <span className="text-[#475569] block text-[11px]">NDVI Actual</span>
+                <span className="font-sans text-lg font-medium text-[#111827] tabular-nums">
                   {plot.ndviCurrent ?? 0.42}
                 </span>
               </div>
               <div>
-                <span className="text-[#6B8B78] block text-[11px]">Variación ΔNDVI</span>
-                <span className={`font-['Outfit',sans-serif] text-lg font-medium tabular-nums ${plot.deltaNdvi && plot.deltaNdvi < 0 ? 'text-[#E0643A]' : 'text-[#355044]'}`}>
+                <span className="text-[#475569] block text-[11px]">Variación ΔNDVI</span>
+                <span className={`font-sans text-lg font-medium tabular-nums ${plot.deltaNdvi && plot.deltaNdvi < 0 ? 'text-[#DC2626]' : 'text-[#0F6938]'}`}>
                   {plot.deltaNdvi ?? -0.23}
                 </span>
               </div>
               <div>
-                <span className="text-[#6B8B78] block text-[11px]">Calidad Atmosférica</span>
-                <span className="font-semibold text-[#355044] text-sm">
+                <span className="text-[#475569] block text-[11px]">Calidad Atmosférica</span>
+                <span className="font-semibold text-[#0F6938] text-sm">
                   {plot.satelliteQuality ?? 'ALTA'}
                 </span>
               </div>
@@ -282,25 +282,25 @@ export function AdminPlotDetail() {
 
         {/* Right Column: Timeline */}
         <div className="space-y-6">
-          <div className="rounded-[28px] bg-[#EAE4D3] p-6 shadow-sm space-y-5 border border-[#6B8B78]/15">
-            <h2 className="font-['Outfit',sans-serif] text-base font-medium text-[#1B2A24] flex items-center gap-2 border-b border-[#6B8B78]/15 pb-3">
-              <Clock className="w-4 h-4 text-[#355044]" />
+          <div className="rounded-[12px] bg-[#FCFCFE] p-6 shadow-sm space-y-5 border border-[#475569]/15">
+            <h2 className="font-sans text-base font-medium text-[#111827] flex items-center gap-2 border-b border-[#475569]/15 pb-3">
+              <Clock className="w-4 h-4 text-[#0F6938]" />
               <span>Trazabilidad del Expediente</span>
             </h2>
 
-            <div className="relative pl-6 space-y-6 before:content-[''] before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-[#6B8B78]/25 text-xs">
+            <div className="relative pl-6 space-y-6 before:content-[''] before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-[#475569]/25 text-xs">
               {timeline.map((ev) => (
                 <div key={ev.id} className="relative">
-                  <span className="absolute -left-6 top-1 w-3.5 h-3.5 rounded-full bg-[#355044] border-2 border-[#EAE4D3] shadow-sm" />
+                  <span className="absolute -left-6 top-1 w-3.5 h-3.5 rounded-full bg-[#0F6938] border-2 border-[#FCFCFE] shadow-sm" />
                   <div className="space-y-1">
-                    <span className="text-[11px] text-[#6B8B78] font-medium block">
+                    <span className="text-[11px] text-[#475569] font-medium block">
                       {ev.date}
                     </span>
-                    <h4 className="font-semibold text-[#1B2A24]">{ev.title}</h4>
-                    <p className="text-[#6B8B78] text-xs leading-relaxed">
+                    <h4 className="font-semibold text-[#111827]">{ev.title}</h4>
+                    <p className="text-[#475569] text-xs leading-relaxed">
                       {ev.description}
                     </p>
-                    <span className="text-[11px] text-[#355044] font-medium block">
+                    <span className="text-[11px] text-[#0F6938] font-medium block">
                       Responsable: {ev.actor}
                     </span>
                   </div>

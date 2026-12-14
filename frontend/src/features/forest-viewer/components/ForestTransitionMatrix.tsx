@@ -90,7 +90,7 @@ export const ForestTransitionMatrix: React.FC<ForestTransitionMatrixProps> = ({
         aria-label="Año origen para transiciones"
         value={yearFrom}
         onChange={(e) => onChangeYears(Number(e.target.value), yearTo)}
-        className="bg-[#EAE4D3] border border-[#6B8B78]/25 rounded-lg px-2 py-1 text-xs font-semibold text-[#1B2A24]"
+        className="bg-[#FCFCFE] border border-[#D3D9E1] rounded-lg px-2 py-1 text-xs font-semibold text-[#111827]"
       >
         {MVP_YEARS.map((y) => (
           <option key={y} value={y}>
@@ -98,12 +98,12 @@ export const ForestTransitionMatrix: React.FC<ForestTransitionMatrixProps> = ({
           </option>
         ))}
       </select>
-      <ArrowRight className="w-3.5 h-3.5 text-[#6B8B78]" />
+      <ArrowRight className="w-3.5 h-3.5 text-[#475569]" />
       <select
         aria-label="Año destino para transiciones"
         value={yearTo}
         onChange={(e) => onChangeYears(yearFrom, Number(e.target.value))}
-        className="bg-[#EAE4D3] border border-[#6B8B78]/25 rounded-lg px-2 py-1 text-xs font-semibold text-[#1B2A24]"
+        className="bg-[#FCFCFE] border border-[#D3D9E1] rounded-lg px-2 py-1 text-xs font-semibold text-[#111827]"
       >
         {MVP_YEARS.map((y) => (
           <option key={y} value={y}>
@@ -116,12 +116,12 @@ export const ForestTransitionMatrix: React.FC<ForestTransitionMatrixProps> = ({
 
   if (isInvalidOrder) {
     return (
-      <div className="rounded-2xl bg-[#F9DFD5]/80 border border-[#E0643A]/30 p-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+      <div className="rounded-[12px] bg-[#FDE8E8]/80 border border-[#DC2626]/30 p-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
         <div className="flex items-center gap-3">
-          <AlertCircle className="w-5 h-5 text-[#E0643A] shrink-0" />
+          <AlertCircle className="w-5 h-5 text-[#DC2626] shrink-0" />
           <div>
-            <h4 className="font-semibold text-[#1B2A24]">Rango de años inválido para análisis de transiciones</h4>
-            <p className="text-[#6B8B78]">
+            <h4 className="font-semibold text-[#111827]">Rango de años inválido para análisis de transiciones</h4>
+            <p className="text-[#475569]">
               El año origen ({yearFrom}) debe ser estrictamente anterior al año destino ({yearTo}) para calcular la matriz de cambios.
             </p>
           </div>
@@ -135,7 +135,7 @@ export const ForestTransitionMatrix: React.FC<ForestTransitionMatrixProps> = ({
                 yearFrom === yearTo ? 2025 : Math.max(yearFrom, yearTo)
               )
             }
-            className="px-4 py-2 rounded-full bg-[#355044] text-white font-semibold flex items-center gap-1.5 shrink-0"
+            className="px-4 py-2 rounded-full bg-[#0F6938] text-white font-semibold flex items-center gap-1.5 shrink-0"
           >
             <ArrowLeftRight className="w-3.5 h-3.5" />
             <span>Corregir orden de años</span>
@@ -147,14 +147,14 @@ export const ForestTransitionMatrix: React.FC<ForestTransitionMatrixProps> = ({
 
   if (transitionStats?.data_status === 'unavailable') {
     return (
-      <div className="rounded-2xl bg-[#F9DFD5]/80 border border-[#E0643A]/30 p-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+      <div className="rounded-[12px] bg-[#FDE8E8]/80 border border-[#DC2626]/30 p-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
         <div className="flex items-center gap-3">
-          <AlertTriangle className="w-5 h-5 text-[#E0643A] shrink-0" />
+          <AlertTriangle className="w-5 h-5 text-[#DC2626] shrink-0" />
           <div>
-            <h4 className="font-semibold text-[#1B2A24]">
+            <h4 className="font-semibold text-[#111827]">
               Servicio de matriz de transiciones no disponible temporalmente
             </h4>
-            <p className="text-[#6B8B78]">
+            <p className="text-[#475569]">
               No fue posible consultar la matriz de cambios ({yearFrom} → {yearTo}) por una falla temporal del servidor o de conexión.
             </p>
           </div>
@@ -163,7 +163,7 @@ export const ForestTransitionMatrix: React.FC<ForestTransitionMatrixProps> = ({
           <button
             type="button"
             onClick={onRetry}
-            className="px-4 py-2 rounded-full bg-[#E0643A] hover:bg-[#c9532b] text-white font-semibold flex items-center gap-1.5 shrink-0"
+            className="px-4 py-2 rounded-full bg-[#DC2626] hover:bg-[#B91C1C] text-white font-semibold flex items-center gap-1.5 shrink-0"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             <span>Reintentar consulta</span>
@@ -180,56 +180,56 @@ export const ForestTransitionMatrix: React.FC<ForestTransitionMatrixProps> = ({
     const unchangedHa = transitionStats.unchanged_area_ha ?? 0;
 
     return (
-      <div className="rounded-2xl bg-[#F4F1EA] p-4 space-y-3 shadow-inner animate-fadeIn">
+      <div className="rounded-[12px] bg-[#F4F8F9] p-4 space-y-3 shadow-inner animate-fadeIn">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <span className="text-xs font-semibold text-[#1B2A24] block">
+            <span className="text-xs font-semibold text-[#111827] block">
               Matriz de Transiciones de Uso del Suelo ({yearFrom} → {yearTo})
             </span>
-            <span className="text-[11px] text-[#6B8B78]">
+            <span className="text-[11px] text-[#475569]">
               Área común válida: {validCommon.toLocaleString('es-MX', { maximumFractionDigits: 1 })} ha · Excluida sin observación (no-data):{' '}
-              <strong className="text-[#355044]">{excludedNodata.toLocaleString('es-MX', { maximumFractionDigits: 1 })} ha</strong>
+              <strong className="text-[#0F6938]">{excludedNodata.toLocaleString('es-MX', { maximumFractionDigits: 1 })} ha</strong>
             </span>
           </div>
 
           <div className="flex items-center gap-3 flex-wrap">
             {yearSelectors}
-            <label className="inline-flex items-center gap-2 text-xs text-[#355044] font-medium cursor-pointer">
+            <label className="inline-flex items-center gap-2 text-xs text-[#0F6938] font-medium cursor-pointer">
               <input
                 type="checkbox"
                 checked={showPersistence}
                 onChange={(e) => setShowPersistence(e.target.checked)}
-                className="rounded accent-[#355044]"
+                className="rounded accent-[#0F6938]"
               />
               <span>Incluir permanencia ({unchangedHa.toLocaleString('es-MX', { maximumFractionDigits: 0 })} ha)</span>
             </label>
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-2.5 rounded-xl bg-[#EAE4D3] p-2.5 text-xs">
+        <div className="grid grid-cols-3 gap-2.5 rounded-xl bg-[#FCFCFE] p-2.5 text-xs">
           <div>
-            <span className="text-[10px] text-[#6B8B78] block">Superficie con cambio de clase</span>
-            <strong className="font-['Outfit',sans-serif] text-sm font-semibold text-[#E0643A] tabular-nums">
+            <span className="text-[10px] text-[#475569] block">Superficie con cambio de clase</span>
+            <strong className="font-sans text-sm font-semibold text-[#DC2626] tabular-nums">
               {changedHa.toLocaleString('es-MX', { maximumFractionDigits: 1 })} ha
             </strong>
           </div>
           <div>
-            <span className="text-[10px] text-[#6B8B78] block">Superficie permanente</span>
-            <strong className="font-['Outfit',sans-serif] text-sm font-semibold text-[#355044] tabular-nums">
+            <span className="text-[10px] text-[#475569] block">Superficie permanente</span>
+            <strong className="font-sans text-sm font-semibold text-[#0F6938] tabular-nums">
               {unchangedHa.toLocaleString('es-MX', { maximumFractionDigits: 1 })} ha
             </strong>
           </div>
           <div>
-            <span className="text-[10px] text-[#6B8B78] block">Excluida por no-data (clase 27)</span>
-            <strong className="font-['Outfit',sans-serif] text-sm font-semibold text-[#1B2A24] tabular-nums">
+            <span className="text-[10px] text-[#475569] block">Excluida por no-data (clase 27)</span>
+            <strong className="font-sans text-sm font-semibold text-[#111827] tabular-nums">
               {excludedNodata.toLocaleString('es-MX', { maximumFractionDigits: 1 })} ha
             </strong>
           </div>
         </div>
 
-        <div className="max-h-52 overflow-y-auto rounded-xl border border-[#6B8B78]/15 bg-[#EAE4D3]">
+        <div className="max-h-52 overflow-y-auto rounded-xl border border-[#D3D9E1] bg-[#FCFCFE]">
           <table className="w-full text-left text-xs border-collapse">
-            <thead className="sticky top-0 bg-[#D9D1B8] text-[#1B2A24] text-[11px]">
+            <thead className="sticky top-0 bg-[#edf0f3] text-[#111827] text-[11px]">
               <tr>
                 <th className="py-1.5 px-3 font-semibold">Clase Origen ({yearFrom})</th>
                 <th className="py-1.5 px-2 font-semibold text-center"> Flujo </th>
@@ -237,16 +237,16 @@ export const ForestTransitionMatrix: React.FC<ForestTransitionMatrixProps> = ({
                 <th className="py-1.5 px-3 font-semibold text-right">Superficie (ha)</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#6B8B78]/15">
+            <tbody className="divide-y divide-[#475569]/15">
               {filteredTransitions.map((cell) => (
-                <tr key={`${cell.class_from}-${cell.class_to}`} className="hover:bg-[#D9D1B8]/50">
+                <tr key={`${cell.class_from}-${cell.class_to}`} className="hover:bg-[#edf0f3]/50">
                   <td className="py-1.5 px-3">
                     <span className="inline-flex items-center gap-2">
                       <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: cell.hex_from }} />
                       <span>{cell.name_from}</span>
                     </span>
                   </td>
-                  <td className="py-1.5 px-2 text-center text-[#6B8B78]">
+                  <td className="py-1.5 px-2 text-center text-[#475569]">
                     <ArrowRight className="w-3.5 h-3.5 inline" />
                   </td>
                   <td className="py-1.5 px-3">
@@ -255,7 +255,7 @@ export const ForestTransitionMatrix: React.FC<ForestTransitionMatrixProps> = ({
                       <span>{cell.name_to}</span>
                     </span>
                   </td>
-                  <td className="py-1.5 px-3 text-right font-semibold tabular-nums text-[#1B2A24]">
+                  <td className="py-1.5 px-3 text-right font-semibold tabular-nums text-[#111827]">
                     {(cell.area_ha ?? 0).toLocaleString('es-MX', { maximumFractionDigits: 2 })} ha
                   </td>
                 </tr>
@@ -271,17 +271,17 @@ export const ForestTransitionMatrix: React.FC<ForestTransitionMatrixProps> = ({
   const hasBalances = classNetBalances.balances.length > 0;
 
   return (
-    <div className="rounded-2xl bg-[#F4F1EA] p-4 space-y-3 shadow-inner animate-fadeIn">
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 rounded-xl bg-[#EAE4D3] p-3 text-xs">
+    <div className="rounded-[12px] bg-[#F4F8F9] p-4 space-y-3 shadow-inner animate-fadeIn">
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 rounded-xl bg-[#FCFCFE] p-3 text-xs">
         <div className="flex items-start gap-2.5">
-          <Clock className="w-4 h-4 text-[#E0643A] shrink-0 mt-0.5" />
+          <Clock className="w-4 h-4 text-[#DC2626] shrink-0 mt-0.5" />
           <div>
-            <span className="font-semibold text-[#1B2A24] block">
+            <span className="font-semibold text-[#111827] block">
               Matriz píxel a píxel ({yearFrom} → {yearTo}) pendiente de ingesta cruzada
             </span>
-            <span className="text-[#6B8B78]">
+            <span className="text-[#475569]">
               La tabulación cruzada píxel a píxel aún no está disponible para este par de años. Se muestra el balance neto verificado por clase oficial excluyendo áreas sin observación (clase 27:{' '}
-              <strong className="text-[#355044]">
+              <strong className="text-[#0F6938]">
                 {classNetBalances.nodataMax.toLocaleString('es-MX', { maximumFractionDigits: 1 })} ha
               </strong>
               ).
@@ -292,9 +292,9 @@ export const ForestTransitionMatrix: React.FC<ForestTransitionMatrixProps> = ({
       </div>
 
       {hasBalances && (
-        <div className="max-h-48 overflow-y-auto rounded-xl border border-[#6B8B78]/15 bg-[#EAE4D3]">
+        <div className="max-h-48 overflow-y-auto rounded-xl border border-[#D3D9E1] bg-[#FCFCFE]">
           <table className="w-full text-left text-xs border-collapse">
-            <thead className="sticky top-0 bg-[#D9D1B8] text-[#1B2A24] text-[11px]">
+            <thead className="sticky top-0 bg-[#edf0f3] text-[#111827] text-[11px]">
               <tr>
                 <th className="py-1.5 px-3 font-semibold">Categoría Oficial</th>
                 <th className="py-1.5 px-3 font-semibold text-right">{yearFrom} (ha)</th>
@@ -302,9 +302,9 @@ export const ForestTransitionMatrix: React.FC<ForestTransitionMatrixProps> = ({
                 <th className="py-1.5 px-3 font-semibold text-right">Balance neto (ha)</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#6B8B78]/15">
+            <tbody className="divide-y divide-[#475569]/15">
               {classNetBalances.balances.map((b) => (
-                <tr key={b.code} className="hover:bg-[#D9D1B8]/50">
+                <tr key={b.code} className="hover:bg-[#edf0f3]/50">
                   <td className="py-1.5 px-3">
                     <span className="inline-flex items-center gap-2">
                       <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: b.hex_color }} />
@@ -315,7 +315,7 @@ export const ForestTransitionMatrix: React.FC<ForestTransitionMatrixProps> = ({
                   <td className="py-1.5 px-3 text-right tabular-nums">{b.areaTo.toLocaleString('es-MX', { maximumFractionDigits: 1 })}</td>
                   <td
                     className={`py-1.5 px-3 text-right font-semibold tabular-nums ${
-                      b.delta > 0 ? 'text-[#355044]' : b.delta < 0 ? 'text-[#E0643A]' : 'text-[#6B8B78]'
+                      b.delta > 0 ? 'text-[#0F6938]' : b.delta < 0 ? 'text-[#DC2626]' : 'text-[#475569]'
                     }`}
                   >
                     {b.delta >= 0 ? '+' : ''}

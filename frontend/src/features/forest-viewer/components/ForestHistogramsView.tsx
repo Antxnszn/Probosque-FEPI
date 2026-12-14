@@ -114,7 +114,7 @@ const MUNICIPAL_BINS_SPEC: Array<Omit<DistributionBin, 'items'>> = [
     minInclusive: -5,
     maxExclusive: 5,
     tone: 'stable',
-    color: '#B9C8B2',
+    color: '#E6F2E4',
   },
   {
     id: 'gain_low',
@@ -141,7 +141,7 @@ const MUNICIPAL_BINS_SPEC: Array<Omit<DistributionBin, 'items'>> = [
     minInclusive: 200,
     maxExclusive: null,
     tone: 'gain_high',
-    color: '#355044',
+    color: '#0F6938',
   },
 ];
 
@@ -246,7 +246,7 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
       return {
         label: 'Cobertura Forestal Aprobada (probosque-v1.0)',
         shortLabel: 'Cobertura Forestal Aprobada',
-        color: '#355044',
+        color: '#0F6938',
       };
     }
     if (selectedMetric === 'native') {
@@ -268,7 +268,7 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
     return {
       label: found ? `${found.name_es} (clase ${found.code})` : `Clase ${code}`,
       shortLabel: found ? found.name_es : `Clase ${code}`,
-      color: found?.hex_color || '#355044',
+      color: found?.hex_color || '#0F6938',
     };
   }, [selectedMetric, availableClasses]);
 
@@ -633,7 +633,7 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
 
   return (
     <div
-      className="flex-1 overflow-y-auto overflow-x-hidden bg-[#F4F1EA] text-[#1B2A24] font-['Plus_Jakarta_Sans',sans-serif]"
+      className="flex-1 overflow-y-auto overflow-x-hidden bg-[#F4F8F9] text-[#111827] font-sans"
       aria-label="Vista de histogramas de avance y deterioro forestal"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-10">
@@ -641,39 +641,39 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
         <section className="space-y-6">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
             <div className="space-y-1.5 min-w-0">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-[#6B8B78]">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-[#355044]">
-                  <BarChart3 className="w-3.5 h-3.5 text-[#E0643A]" />
+              <div className="flex flex-wrap items-center gap-2 text-xs text-[#475569]">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-[#0F6938]">
+                  <BarChart3 className="w-3.5 h-3.5 text-[#0F6938]" />
                   <span>Histogramas de avance y deterioro</span>
                 </span>
                 <span>·</span>
                 <span>MapBiomas Col. 1.0 y Hansen GFC v1.13 (30 m)</span>
               </div>
-              <h1 className="font-['Outfit',sans-serif] text-2xl sm:text-3xl lg:text-4xl font-light tracking-tight text-[#1B2A24] flex flex-wrap items-baseline gap-2.5">
+              <h1 className="font-sans text-2xl sm:text-3xl lg:text-4xl font-light tracking-tight text-[#111827] flex flex-wrap items-baseline gap-2.5">
                 <span>{regionName}</span>
-                <span className="text-xs sm:text-sm font-medium text-[#355044] bg-[#D9D1B8] px-2.5 py-0.5 rounded-full tabular-nums">
+                <span className="text-xs sm:text-sm font-medium text-[#0F6938] bg-[#edf0f3] px-2.5 py-0.5 rounded-full tabular-nums">
                   Clave {regionCode}
                 </span>
               </h1>
-              <p className="text-xs sm:text-sm text-[#6B8B78] tabular-nums">
+              <p className="text-xs sm:text-sm text-[#475569] tabular-nums">
                 Superficie oficial INEGI (dic-2023):{' '}
-                <strong className="text-[#1B2A24] font-semibold">
+                <strong className="text-[#111827] font-semibold">
                   {totalAreaHa.toLocaleString('es-MX', { maximumFractionDigits: 1 })} ha
                 </strong>
                 {' · '}
-                Periodo analizado: <strong className="text-[#1B2A24] font-semibold">{safeFrom}–{safeTo}</strong>
+                Periodo analizado: <strong className="text-[#111827] font-semibold">{safeFrom}–{safeTo}</strong>
               </p>
             </div>
 
             {/* Single Recessed Clay Well for Territory, Period & Map Return */}
-            <div className="rounded-3xl bg-[#EAE4D3] p-3 sm:p-3.5 shadow-[inset_4px_4px_10px_rgba(107,139,120,0.18),inset_-4px_-4px_10px_rgba(255,255,255,0.85)] flex flex-wrap items-center gap-2.5">
-              <label className="flex items-center gap-1.5 text-xs text-[#6B8B78]">
+            <div className="rounded-[12px] bg-[#FCFCFE] p-3 sm:p-3.5 border border-[#D3D9E1] shadow-[0_4px_12px_rgba(15,23,42,0.08)] flex flex-wrap items-center gap-2.5">
+              <label className="flex items-center gap-1.5 text-xs text-[#475569]">
                 <span className="sr-only">Seleccionar territorio</span>
                 <select
                   aria-label="Territorio analizado"
                   value={regionCode}
                   onChange={(e) => onSelectMunicipality(e.target.value)}
-                  className="rounded-full bg-[#F4F1EA] border border-[#6B8B78]/25 px-3 py-1.5 text-xs font-semibold text-[#1B2A24] focus:outline-none focus:ring-2 focus:ring-[#355044]/40 max-w-[210px]"
+                  className="rounded-full bg-[#F4F8F9] border border-[#D3D9E1] px-3 py-1.5 text-xs font-semibold text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#0F6938]/40 max-w-[210px]"
                 >
                   <option value="15">Estado de México (Total)</option>
                   {sortedMunicipalities.map((m) => (
@@ -693,7 +693,7 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                     const nextTo = nextFrom >= safeTo ? Math.min(2025, nextFrom + 1) : safeTo;
                     onChangeRange(nextFrom, nextTo);
                   }}
-                  className="rounded-full bg-[#F4F1EA] border border-[#6B8B78]/25 px-2.5 py-1.5 text-xs font-semibold text-[#1B2A24] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#355044]/40"
+                  className="rounded-full bg-[#F4F8F9] border border-[#D3D9E1] px-2.5 py-1.5 text-xs font-semibold text-[#111827] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#0F6938]/40"
                 >
                   {ALL_YEARS.filter((y) => y < 2025).map((y) => (
                     <option key={y} value={y}>
@@ -701,7 +701,7 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                     </option>
                   ))}
                 </select>
-                <span className="text-[#6B8B78] font-medium">a</span>
+                <span className="text-[#475569] font-medium">a</span>
                 <select
                   aria-label="Año final del periodo"
                   value={safeTo}
@@ -710,7 +710,7 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                     const nextFrom = nextTo <= safeFrom ? Math.max(2010, nextTo - 1) : safeFrom;
                     onChangeRange(nextFrom, nextTo);
                   }}
-                  className="rounded-full bg-[#F4F1EA] border border-[#6B8B78]/25 px-2.5 py-1.5 text-xs font-semibold text-[#1B2A24] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#355044]/40"
+                  className="rounded-full bg-[#F4F8F9] border border-[#D3D9E1] px-2.5 py-1.5 text-xs font-semibold text-[#111827] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#0F6938]/40"
                 >
                   {ALL_YEARS.filter((y) => y > safeFrom).map((y) => (
                     <option key={y} value={y}>
@@ -722,7 +722,7 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onChangeRange(2010, 2025)}
-                    className="px-2.5 py-1.5 rounded-full bg-[#D9D1B8] hover:bg-[#B9C8B2] text-[11px] font-semibold text-[#1B2A24] transition-colors"
+                    className="px-2.5 py-1.5 rounded-full bg-[#edf0f3] hover:bg-[#E6F2E4] text-[11px] font-semibold text-[#111827] transition-colors"
                   >
                     2010–2025
                   </button>
@@ -732,9 +732,9 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenYearOnMap(effectiveSelectedYear, 'land_cover')}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#355044] hover:bg-[#1B2A24] text-[#F4F1EA] px-3.5 py-1.5 text-xs font-semibold transition-colors shadow-xs"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#0F6938] hover:bg-[#0B572E] text-white px-3.5 py-1.5 text-xs font-semibold transition-colors shadow-xs"
               >
-                <MapIcon className="w-3.5 h-3.5 text-[#A3C962]" />
+                <MapIcon className="w-3.5 h-3.5 text-[#80c28a]" />
                 <span>Ver mapa ({effectiveSelectedYear})</span>
               </button>
             </div>
@@ -742,22 +742,22 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
 
           {/* Open-Air Editorial Verdict Strip (No Cloned Cards) */}
           {isLoadingStats && !isAnnualReady ? (
-            <div className="border-y border-[#6B8B78]/20 py-5 flex items-center gap-3 text-xs text-[#6B8B78] animate-pulse">
-              <div className="w-8 h-8 rounded-xl bg-[#D9D1B8]" />
+            <div className="border-y border-[#D3D9E1] py-5 flex items-center gap-3 text-xs text-[#475569] animate-pulse">
+              <div className="w-8 h-8 rounded-xl bg-[#edf0f3]" />
               <div className="space-y-1.5 flex-1">
-                <div className="h-3.5 w-56 rounded bg-[#D9D1B8]" />
-                <div className="h-3 w-80 rounded bg-[#D9D1B8]/70" />
+                <div className="h-3.5 w-56 rounded bg-[#edf0f3]" />
+                <div className="h-3 w-80 rounded bg-[#edf0f3]/70" />
               </div>
             </div>
           ) : isAnnualUnavailable ? (
-            <div className="rounded-2xl bg-[#F9DFD5]/80 border border-[#E0643A]/35 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <div className="rounded-[12px] bg-[#FDE8E8]/80 border border-[#DC2626]/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
               <div className="flex items-start gap-3">
                 <AlertTriangle className="w-5 h-5 text-[#E0643A] shrink-0 mt-0.5" />
                 <div className="space-y-0.5">
-                  <h2 className="font-semibold text-[#1B2A24]">
+                  <h2 className="font-semibold text-[#111827]">
                     Servicio estadístico de cobertura (MapBiomas) no disponible temporalmente
                   </h2>
-                  <p className="text-[#6B8B78]">
+                  <p className="text-[#475569]">
                     No fue posible consultar las series multitemporales de {regionName} ({regionCode}). La falta de respuesta no equivale a cero cobertura forestal.
                   </p>
                 </div>
@@ -765,39 +765,39 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
               <button
                 type="button"
                 onClick={onRetryStats}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#E0643A] hover:bg-[#c9532b] text-white font-semibold shrink-0"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#DC2626] hover:bg-[#B91C1C] text-white font-semibold shrink-0"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>Reintentar consulta</span>
               </button>
             </div>
           ) : !isAnnualReady ? (
-            <div className="rounded-2xl bg-[#EAE4D3] border border-[#6B8B78]/20 p-4 flex items-center gap-3 text-xs">
+            <div className="rounded-[12px] bg-[#FCFCFE] border border-[#D3D9E1] p-4 flex items-center gap-3 text-xs">
               <Clock className="w-5 h-5 text-[#E0643A] shrink-0" />
               <div>
-                <h2 className="font-semibold text-[#1B2A24]">Serie anual en cola de ingesta</h2>
-                <p className="text-[#6B8B78]">
+                <h2 className="font-semibold text-[#111827]">Serie anual en cola de ingesta</h2>
+                <p className="text-[#475569]">
                   Aún no hay registros anuales de MapBiomas cargados para {regionName} ({regionCode}) en el periodo {safeFrom}–{safeTo}.
                 </p>
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 border-y border-[#6B8B78]/20 py-5 lg:divide-x lg:divide-[#6B8B78]/20">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 border-y border-[#D3D9E1] py-5 lg:divide-x lg:divide-[#475569]/20">
               {/* Verdict 1: Net Balance */}
               <div className="space-y-1">
-                <span className="text-xs font-medium text-[#6B8B78] block">
+                <span className="text-xs font-medium text-[#475569] block">
                   Balance neto {safeFrom}→{safeTo} ({metricMeta.shortLabel})
                 </span>
                 <div className="flex items-baseline gap-2 flex-wrap">
                   <span
-                    className={`font-['Outfit',sans-serif] text-3xl sm:text-4xl font-light tracking-tight tabular-nums ${
+                    className={`font-sans text-3xl sm:text-4xl font-light tracking-tight tabular-nums ${
                       periodSummary.netDeltaHa === null
-                        ? 'text-[#6B8B78]'
+                        ? 'text-[#475569]'
                         : periodSummary.netDeltaHa > 0
-                        ? 'text-[#355044]'
+                        ? 'text-[#0F6938]'
                         : periodSummary.netDeltaHa < 0
                         ? 'text-[#E0643A]'
-                        : 'text-[#1B2A24]'
+                        : 'text-[#111827]'
                     }`}
                   >
                     {periodSummary.netDeltaHa !== null ? formatSignedHa(periodSummary.netDeltaHa, 1) : 'Sin dato'}
@@ -805,19 +805,19 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                   <span
                     className={`text-xs font-semibold px-2 py-0.5 rounded-full tabular-nums ${
                       periodSummary.netDeltaPctText.startsWith('+')
-                        ? 'bg-[#B9C8B2]/70 text-[#1B2A24]'
+                        ? 'bg-[#E6F2E4]/70 text-[#111827]'
                         : periodSummary.netDeltaPctText.startsWith('-')
-                        ? 'bg-[#F9DFD5] text-[#B8431D]'
-                        : 'bg-[#D9D1B8] text-[#6B8B78]'
+                        ? 'bg-[#FDE8E8] text-[#B8431D]'
+                        : 'bg-[#edf0f3] text-[#475569]'
                     }`}
                   >
                     {periodSummary.netDeltaPctText}
                   </span>
                 </div>
-                <span className="text-[11px] text-[#6B8B78] inline-flex items-center gap-1">
+                <span className="text-[11px] text-[#475569] inline-flex items-center gap-1">
                   {periodSummary.netDeltaHa !== null && periodSummary.netDeltaHa > 0 ? (
                     <>
-                      <TrendingUp className="w-3.5 h-3.5 text-[#355044]" />
+                      <TrendingUp className="w-3.5 h-3.5 text-[#0F6938]" />
                       <span>Avance neto acumulado en el periodo</span>
                     </>
                   ) : periodSummary.netDeltaHa !== null && periodSummary.netDeltaHa < 0 ? (
@@ -827,7 +827,7 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                     </>
                   ) : (
                     <>
-                      <Minus className="w-3.5 h-3.5 text-[#6B8B78]" />
+                      <Minus className="w-3.5 h-3.5 text-[#475569]" />
                       <span>Sin variación neta registrada</span>
                     </>
                   )}
@@ -836,35 +836,35 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
 
               {/* Verdict 2: Annual Cadence (Advance vs Deterioration intervals) */}
               <div className="space-y-2 lg:pl-6">
-                <span className="text-xs font-medium text-[#6B8B78] block">
+                <span className="text-xs font-medium text-[#475569] block">
                   Ritmo interanual ({periodSummary.totalIntervals} transiciones)
                 </span>
                 <div className="flex items-baseline gap-3 tabular-nums">
                   <div>
-                    <span className="font-['Outfit',sans-serif] text-2xl sm:text-3xl font-light text-[#355044]">
+                    <span className="font-sans text-2xl sm:text-3xl font-light text-[#0F6938]">
                       {periodSummary.advanceYears}
                     </span>
-                    <span className="text-xs text-[#6B8B78] ml-1">avance</span>
+                    <span className="text-xs text-[#475569] ml-1">avance</span>
                   </div>
-                  <span className="text-[#6B8B78]/40">/</span>
+                  <span className="text-[#475569]/40">/</span>
                   <div>
-                    <span className="font-['Outfit',sans-serif] text-2xl sm:text-3xl font-light text-[#E0643A]">
+                    <span className="font-sans text-2xl sm:text-3xl font-light text-[#E0643A]">
                       {periodSummary.deteriorationYears}
                     </span>
-                    <span className="text-xs text-[#6B8B78] ml-1">deterioro</span>
+                    <span className="text-xs text-[#475569] ml-1">deterioro</span>
                   </div>
                 </div>
                 {periodSummary.totalIntervals > 0 && (
-                  <div className="h-2 w-full rounded-full overflow-hidden bg-[#D9D1B8] flex">
+                  <div className="h-2 w-full rounded-full overflow-hidden bg-[#edf0f3] flex">
                     <div
-                      className="h-full bg-[#355044]"
+                      className="h-full bg-[#0F6938]"
                       style={{
                         width: `${(periodSummary.advanceYears / periodSummary.totalIntervals) * 100}%`,
                       }}
                       title={`${periodSummary.advanceYears} cortes con avance`}
                     />
                     <div
-                      className="h-full bg-[#B9C8B2]"
+                      className="h-full bg-[#E6F2E4]"
                       style={{
                         width: `${(periodSummary.flatYears / periodSummary.totalIntervals) * 100}%`,
                       }}
@@ -883,10 +883,10 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
 
               {/* Verdict 3: Peak Deterioration & Peak Advance Years */}
               <div className="space-y-1.5 lg:pl-6">
-                <span className="text-xs font-medium text-[#6B8B78] block">Extremos interanuales</span>
+                <span className="text-xs font-medium text-[#475569] block">Extremos interanuales</span>
                 <div className="space-y-1 text-xs">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[#6B8B78]">Mayor deterioro:</span>
+                    <span className="text-[#475569]">Mayor deterioro:</span>
                     {periodSummary.worstDeterioration ? (
                       <button
                         type="button"
@@ -896,21 +896,21 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                         {periodSummary.worstDeterioration.year} ({formatSignedHa(periodSummary.worstDeterioration.deltaHa, 1)})
                       </button>
                     ) : (
-                      <span className="text-[#6B8B78]">Sin caídas</span>
+                      <span className="text-[#475569]">Sin caídas</span>
                     )}
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[#6B8B78]">Mayor avance:</span>
+                    <span className="text-[#475569]">Mayor avance:</span>
                     {periodSummary.bestAdvance ? (
                       <button
                         type="button"
                         onClick={() => onSelectYear(periodSummary.bestAdvance!.year)}
-                        className="font-semibold text-[#355044] hover:underline tabular-nums"
+                        className="font-semibold text-[#0F6938] hover:underline tabular-nums"
                       >
                         {periodSummary.bestAdvance.year} ({formatSignedHa(periodSummary.bestAdvance.deltaHa, 1)})
                       </button>
                     ) : (
-                      <span className="text-[#6B8B78]">Sin avances</span>
+                      <span className="text-[#475569]">Sin avances</span>
                     )}
                   </div>
                 </div>
@@ -918,20 +918,20 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
 
               {/* Verdict 4: End Year Surface & Data Quality */}
               <div className="space-y-1 lg:pl-6">
-                <span className="text-xs font-medium text-[#6B8B78] block">
+                <span className="text-xs font-medium text-[#475569] block">
                   Superficie en {safeTo} (MapBiomas)
                 </span>
                 <div className="flex items-baseline gap-2 flex-wrap">
-                  <span className="font-['Outfit',sans-serif] text-2xl sm:text-3xl font-light text-[#1B2A24] tabular-nums">
+                  <span className="font-sans text-2xl sm:text-3xl font-light text-[#111827] tabular-nums">
                     {periodSummary.endVal !== null ? formatHa(periodSummary.endVal, 1) : 'Sin dato'}
                   </span>
                   {periodSummary.endForestPct !== null && (
-                    <span className="text-xs font-semibold text-[#355044] bg-[#D9D1B8] px-2 py-0.5 rounded-full tabular-nums">
+                    <span className="text-xs font-semibold text-[#0F6938] bg-[#edf0f3] px-2 py-0.5 rounded-full tabular-nums">
                       {periodSummary.endForestPct.toFixed(1)}%
                     </span>
                   )}
                 </div>
-                <span className="text-[11px] text-[#6B8B78] block tabular-nums">
+                <span className="text-[11px] text-[#475569] block tabular-nums">
                   Inicio ({safeFrom}): {periodSummary.startVal !== null ? formatHa(periodSummary.startVal, 1) : '—'}
                   {' · '}Sin obs. (27): {formatHa(periodSummary.endNodataHa, 1)}
                 </span>
@@ -946,22 +946,22 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
               <div className="space-y-1">
                 <div className="h-1 w-8 rounded-full bg-[#E0643A]" />
-                <h2 className="font-['Outfit',sans-serif] text-lg sm:text-xl font-medium text-[#1B2A24]">
+                <h2 className="font-sans text-lg sm:text-xl font-medium text-[#111827]">
                   Histograma de variación anual neta: avance frente a deterioro ({safeFrom}–{safeTo})
                 </h2>
-                <p className="text-xs text-[#6B8B78]">
+                <p className="text-xs text-[#475569]">
                   Cada barra muestra cuántas hectáreas ganó o perdió {regionName} respecto al año inmediato anterior (MapBiomas Col. 1.0). Haz clic en una columna para inspeccionarla o abrir ese año en el mapa.
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                <label className="flex items-center gap-1.5 text-xs text-[#6B8B78]">
-                  <Layers className="w-3.5 h-3.5 text-[#355044]" />
+                <label className="flex items-center gap-1.5 text-xs text-[#475569]">
+                  <Layers className="w-3.5 h-3.5 text-[#0F6938]" />
                   <select
                     aria-label="Serie para histograma de variación anual"
                     value={selectedMetric}
                     onChange={(e) => setSelectedMetric(e.target.value as MetricSeriesKey)}
-                    className="rounded-full bg-[#EAE4D3] border border-[#6B8B78]/25 px-3 py-1.5 text-xs font-semibold text-[#1B2A24] focus:outline-none focus:ring-2 focus:ring-[#355044]/40"
+                    className="rounded-full bg-[#FCFCFE] border border-[#D3D9E1] px-3 py-1.5 text-xs font-semibold text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#0F6938]/40"
                   >
                     <option value="approved">Cobertura Forestal Aprobada (probosque-v1.0)</option>
                     <option value="native">Bosque Nativo Exclusivo (88, 89, 3)</option>
@@ -976,24 +976,24 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
               </div>
             </div>
 
-            <div className="rounded-3xl bg-[#EAE4D3]/75 border border-[#6B8B78]/20 p-4 sm:p-5 space-y-4">
+            <div className="rounded-[12px] bg-[#FCFCFE]/75 border border-[#D3D9E1] p-4 sm:p-5 space-y-4">
               {/* Inline Legend */}
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex flex-wrap items-center gap-4">
-                  <span className="inline-flex items-center gap-1.5 text-[#1B2A24] font-medium">
-                    <span className="w-3 h-3 rounded-sm bg-[#355044]" />
+                  <span className="inline-flex items-center gap-1.5 text-[#111827] font-medium">
+                    <span className="w-3 h-3 rounded-sm bg-[#0F6938]" />
                     <span>Avance neto (+ha)</span>
                   </span>
-                  <span className="inline-flex items-center gap-1.5 text-[#1B2A24] font-medium">
+                  <span className="inline-flex items-center gap-1.5 text-[#111827] font-medium">
                     <span className="w-3 h-3 rounded-sm bg-[#E0643A]" />
                     <span>Deterioro neto (-ha)</span>
                   </span>
-                  <span className="inline-flex items-center gap-1.5 text-[#6B8B78]">
-                    <span className="w-4 h-0.5 bg-[#1B2A24]/50" />
+                  <span className="inline-flex items-center gap-1.5 text-[#475569]">
+                    <span className="w-4 h-0.5 bg-[#111827]/50" />
                     <span>Eje neutral (0 ha)</span>
                   </span>
                 </div>
-                <span className="text-[11px] font-semibold text-[#355044] bg-[#D9D1B8] px-2.5 py-0.5 rounded-full">
+                <span className="text-[11px] font-semibold text-[#0F6938] bg-[#edf0f3] px-2.5 py-0.5 rounded-full">
                   MapBiomas México Col. 1.0 · CC BY 4.0
                 </span>
               </div>
@@ -1018,7 +1018,7 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                           y1={yPos}
                           x2={deltaSvg.width - deltaSvg.padRight}
                           y2={yPos}
-                          stroke={isZero ? '#1B2A24' : '#6B8B78'}
+                          stroke={isZero ? '#111827' : '#475569'}
                           strokeOpacity={isZero ? 0.48 : 0.2}
                           strokeWidth={isZero ? 1.4 : 1}
                           strokeDasharray={isZero ? undefined : '3 3'}
@@ -1028,7 +1028,7 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                           y={yPos + 4}
                           textAnchor="end"
                           className={`text-[11px] tabular-nums ${
-                            isZero ? 'fill-[#1B2A24] font-semibold' : 'fill-[#6B8B78]'
+                            isZero ? 'fill-[#111827] font-semibold' : 'fill-[#475569]'
                           }`}
                         >
                           {isZero ? '0 ha' : formatAxisHa(yVal, true)}
@@ -1062,11 +1062,11 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                       : deltaSvg.zeroY;
                     const barColor =
                       val === null || isFlatZero
-                        ? '#6B8B78'
+                        ? '#475569'
                         : isPos
                         ? isSelected || isHovered
-                          ? '#1B2A24'
-                          : '#355044'
+                          ? '#111827'
+                          : '#0F6938'
                         : isSelected || isHovered
                         ? '#B8431D'
                         : '#E0643A';
@@ -1099,7 +1099,7 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                           width={Math.max(8, deltaSvg.slotW - 4)}
                           height={deltaSvg.plotH}
                           rx={6}
-                          fill={isSelected ? '#D9D1B8' : isHovered ? '#D9D1B8' : 'transparent'}
+                          fill={isSelected ? '#edf0f3' : isHovered ? '#edf0f3' : 'transparent'}
                           fillOpacity={isSelected ? 0.55 : isHovered ? 0.35 : 0}
                         />
 
@@ -1122,9 +1122,9 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                                 textAnchor="middle"
                                 className={`text-[10.5px] font-semibold tabular-nums ${
                                   isFlatZero
-                                    ? 'fill-[#6B8B78]'
+                                    ? 'fill-[#475569]'
                                     : isPos
-                                    ? 'fill-[#355044]'
+                                    ? 'fill-[#0F6938]'
                                     : 'fill-[#B8431D]'
                                 }`}
                               >
@@ -1138,7 +1138,7 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                             y1={deltaSvg.zeroY}
                             x2={barX + deltaSvg.barW}
                             y2={deltaSvg.zeroY}
-                            stroke="#6B8B78"
+                            stroke="#475569"
                             strokeWidth={2}
                             strokeDasharray="2 2"
                           />
@@ -1150,10 +1150,10 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                           textAnchor="middle"
                           className={`text-[11px] tabular-nums ${
                             isSelected
-                              ? 'fill-[#1B2A24] font-bold'
+                              ? 'fill-[#111827] font-bold'
                               : isHovered
-                              ? 'fill-[#355044] font-semibold'
-                              : 'fill-[#6B8B78]'
+                              ? 'fill-[#0F6938] font-semibold'
+                              : 'fill-[#475569]'
                           }`}
                         >
                           {bar.year}
@@ -1166,27 +1166,27 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
 
               {/* Synchronized Inspector Footer */}
               {activeDeltaBar && (
-                <div className="pt-3 border-t border-[#6B8B78]/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                <div className="pt-3 border-t border-[#D3D9E1] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums">
-                    <span className="font-semibold text-[#1B2A24]">
+                    <span className="font-semibold text-[#111827]">
                       Intervalo {activeDeltaBar.fromYear} → {activeDeltaBar.year}
                     </span>
-                    <span className="text-[#6B8B78]">
+                    <span className="text-[#475569]">
                       De{' '}
-                      <strong className="text-[#1B2A24]">
+                      <strong className="text-[#111827]">
                         {activeDeltaBar.prevVal !== null ? formatHa(activeDeltaBar.prevVal, 1) : 'Sin dato'}
                       </strong>{' '}
                       a{' '}
-                      <strong className="text-[#1B2A24]">
+                      <strong className="text-[#111827]">
                         {activeDeltaBar.currVal !== null ? formatHa(activeDeltaBar.currVal, 1) : 'Sin dato'}
                       </strong>
                     </span>
                     <span
                       className={`font-semibold ${
                         activeDeltaBar.deltaHa === null
-                          ? 'text-[#6B8B78]'
+                          ? 'text-[#475569]'
                           : activeDeltaBar.deltaHa >= 0
-                          ? 'text-[#355044]'
+                          ? 'text-[#0F6938]'
                           : 'text-[#E0643A]'
                       }`}
                     >
@@ -1203,7 +1203,7 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onOpenYearOnMap(activeDeltaBar.year, 'land_cover')}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#355044] hover:text-[#E0643A] transition-colors shrink-0 self-start sm:self-auto"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F6938] hover:text-[#E0643A] transition-colors shrink-0 self-start sm:self-auto"
                   >
                     <span>Ver corte {activeDeltaBar.year} en el mapa</span>
                     <ArrowUpRight className="w-3.5 h-3.5" />
@@ -1221,15 +1221,15 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
             <div className="lg:col-span-8 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5">
                 <div className="space-y-0.5">
-                  <h2 className="font-['Outfit',sans-serif] text-base sm:text-lg font-medium text-[#1B2A24]">
+                  <h2 className="font-sans text-base sm:text-lg font-medium text-[#111827]">
                     Histograma de superficie anual ({safeFrom}–{safeTo})
                   </h2>
-                  <p className="text-xs text-[#6B8B78]">
+                  <p className="text-xs text-[#475569]">
                     Escala desde cero para comparar magnitudes reales año a año (MapBiomas Col. 1.0).
                   </p>
                 </div>
 
-                <div className="inline-flex items-center gap-1 bg-[#D9D1B8] p-1 rounded-full text-[11px] font-semibold self-start">
+                <div className="inline-flex items-center gap-1 bg-[#edf0f3] p-1 rounded-full text-[11px] font-semibold self-start">
                   {(
                     [
                       { id: 'forest_split', label: 'Nativo + plantación' },
@@ -1244,8 +1244,8 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                       onClick={() => setCompositionMode(mode.id)}
                       className={`px-2.5 py-1 rounded-full transition-colors ${
                         compositionMode === mode.id
-                          ? 'bg-[#355044] text-[#F4F1EA]'
-                          : 'text-[#1B2A24] hover:bg-[#B9C8B2]/60'
+                          ? 'bg-[#0F6938] text-[#F4F8F9]'
+                          : 'text-[#111827] hover:bg-[#E6F2E4]/60'
                       }`}
                     >
                       {mode.label}
@@ -1254,12 +1254,12 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                 </div>
               </div>
 
-              <div className="rounded-3xl bg-[#EAE4D3]/75 border border-[#6B8B78]/20 p-4 space-y-3">
+              <div className="rounded-[12px] bg-[#FCFCFE]/75 border border-[#D3D9E1] p-4 space-y-3">
                 {/* Legend for composition mode */}
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                   <div className="flex flex-wrap items-center gap-3.5">
                     {compositionMode === 'selected_metric' ? (
-                      <span className="inline-flex items-center gap-1.5 font-medium text-[#1B2A24]">
+                      <span className="inline-flex items-center gap-1.5 font-medium text-[#111827]">
                         <span
                           className="w-2.5 h-2.5 rounded-sm"
                           style={{ backgroundColor: metricMeta.color }}
@@ -1268,17 +1268,17 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                       </span>
                     ) : (
                       <>
-                        <span className="inline-flex items-center gap-1.5 font-medium text-[#1B2A24]">
-                          <span className="w-2.5 h-2.5 rounded-sm bg-[#355044]" />
+                        <span className="inline-flex items-center gap-1.5 font-medium text-[#111827]">
+                          <span className="w-2.5 h-2.5 rounded-sm bg-[#0F6938]" />
                           <span>Bosque nativo (88, 89, 3)</span>
                         </span>
-                        <span className="inline-flex items-center gap-1.5 font-medium text-[#1B2A24]">
-                          <span className="w-2.5 h-2.5 rounded-sm bg-[#A3C962]" />
+                        <span className="inline-flex items-center gap-1.5 font-medium text-[#111827]">
+                          <span className="w-2.5 h-2.5 rounded-sm bg-[#0F6938]" />
                           <span>Plantación forestal (9)</span>
                         </span>
                         {compositionMode === 'territorial_share' && (
-                          <span className="inline-flex items-center gap-1.5 text-[#6B8B78]">
-                            <span className="w-2.5 h-2.5 rounded-sm bg-[#D9D1B8] border border-[#6B8B78]/40" />
+                          <span className="inline-flex items-center gap-1.5 text-[#475569]">
+                            <span className="w-2.5 h-2.5 rounded-sm bg-[#edf0f3] border border-[#475569]/40" />
                             <span>Otros usos válidos</span>
                           </span>
                         )}
@@ -1286,8 +1286,8 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                     )}
                   </div>
                   {stockSvg.avgHa !== null && (
-                    <span className="text-[#6B8B78] tabular-nums">
-                      Media: <strong className="text-[#1B2A24]">{formatHa(stockSvg.avgHa, 0)}</strong>
+                    <span className="text-[#475569] tabular-nums">
+                      Media: <strong className="text-[#111827]">{formatHa(stockSvg.avgHa, 0)}</strong>
                     </span>
                   )}
                 </div>
@@ -1309,7 +1309,7 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                           y1={yPos}
                           x2={stockSvg.width - stockSvg.padRight}
                           y2={yPos}
-                          stroke="#6B8B78"
+                          stroke="#475569"
                           strokeOpacity={ratio === 0 ? 0.45 : 0.2}
                           strokeDasharray={ratio === 0 ? undefined : '3 3'}
                         />
@@ -1317,7 +1317,7 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                           x={stockSvg.padLeft - 7}
                           y={yPos + 3.5}
                           textAnchor="end"
-                          className="fill-[#6B8B78] text-[10px] tabular-nums"
+                          className="fill-[#475569] text-[10px] tabular-nums"
                         >
                           {formatAxisHa(yVal)}
                         </text>
@@ -1383,7 +1383,7 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                           width={Math.max(6, stockSvg.slotW - 2)}
                           height={stockSvg.plotH}
                           rx={5}
-                          fill={isSelected ? '#D9D1B8' : isHovered ? '#D9D1B8' : 'transparent'}
+                          fill={isSelected ? '#edf0f3' : isHovered ? '#edf0f3' : 'transparent'}
                           fillOpacity={isSelected ? 0.55 : isHovered ? 0.3 : 0}
                         />
 
@@ -1395,7 +1395,7 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                               width={stockSvg.barW}
                               height={Math.max(2, selectedH)}
                               rx={3}
-                              fill={isSelected ? '#1B2A24' : metricMeta.color}
+                              fill={isSelected ? '#111827' : metricMeta.color}
                             />
                           )
                         ) : (
@@ -1408,8 +1408,8 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                                   width={stockSvg.barW}
                                   height={otherH}
                                   rx={3}
-                                  fill="#D9D1B8"
-                                  stroke="#6B8B78"
+                                  fill="#edf0f3"
+                                  stroke="#475569"
                                   strokeOpacity={0.35}
                                   strokeWidth={0.7}
                                 />
@@ -1431,7 +1431,7 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                                   width={stockSvg.barW}
                                   height={Math.max(2, nativeH)}
                                   rx={plantH <= 0 && compositionMode === 'forest_split' ? 3 : 0}
-                                  fill={isSelected ? '#1B2A24' : '#355044'}
+                                  fill={isSelected ? '#111827' : '#0F6938'}
                                 />
                               )}
                             </>
@@ -1444,7 +1444,7 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                             y={stockSvg.height - 9}
                             textAnchor="middle"
                             className={`text-[10px] tabular-nums ${
-                              isSelected ? 'fill-[#E0643A] font-bold' : 'fill-[#6B8B78]'
+                              isSelected ? 'fill-[#E0643A] font-bold' : 'fill-[#475569]'
                             }`}
                           >
                             {pt.year}
@@ -1457,32 +1457,32 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                 </div>
 
                 {activeStockPoint && (
-                  <div className="pt-2.5 border-t border-[#6B8B78]/20 flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
-                    <span className="font-semibold text-[#1B2A24]">Corte {activeStockPoint.year}</span>
+                  <div className="pt-2.5 border-t border-[#D3D9E1] flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+                    <span className="font-semibold text-[#111827]">Corte {activeStockPoint.year}</span>
                     {compositionMode === 'selected_metric' ? (
-                      <span className="text-[11px] text-[#6B8B78]">
+                      <span className="text-[11px] text-[#475569]">
                         {metricMeta.shortLabel}:{' '}
-                        <strong className="text-[#1B2A24]">
+                        <strong className="text-[#111827]">
                           {activeStockPoint.valueHa !== null ? formatHa(activeStockPoint.valueHa, 1) : '—'}
                         </strong>
                       </span>
                     ) : (
                       <div className="flex flex-wrap items-center gap-3 text-[11px]">
-                        <span className="text-[#355044] font-semibold">
+                        <span className="text-[#0F6938] font-semibold">
                           Nativo:{' '}
                           {activeStockPoint.nativeForestHa !== null ? formatHa(activeStockPoint.nativeForestHa, 1) : '—'}
                         </span>
-                        <span className="text-[#6B8B78]">
+                        <span className="text-[#475569]">
                           Plantación:{' '}
-                          <strong className="text-[#1B2A24]">
+                          <strong className="text-[#111827]">
                             {activeStockPoint.plantationForestHa !== null
                               ? formatHa(activeStockPoint.plantationForestHa, 1)
                               : '—'}
                           </strong>
                         </span>
-                        <span className="text-[#6B8B78]">
+                        <span className="text-[#475569]">
                           Total aprobado:{' '}
-                          <strong className="text-[#1B2A24]">
+                          <strong className="text-[#111827]">
                             {activeStockPoint.forestApprovedHa !== null
                               ? formatHa(activeStockPoint.forestApprovedHa, 1)
                               : '—'}
@@ -1499,27 +1499,27 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
             <div className="lg:col-span-4 space-y-3">
               <div className="flex items-end justify-between gap-2">
                 <div>
-                  <h2 className="font-['Outfit',sans-serif] text-base sm:text-lg font-medium text-[#1B2A24]">
+                  <h2 className="font-sans text-base sm:text-lg font-medium text-[#111827]">
                     Serie anual detallada
                   </h2>
-                  <p className="text-xs text-[#6B8B78]">{metricMeta.shortLabel}</p>
+                  <p className="text-xs text-[#475569]">{metricMeta.shortLabel}</p>
                 </div>
-                <span className="text-[11px] font-semibold bg-[#D9D1B8] text-[#355044] px-2.5 py-0.5 rounded-full tabular-nums">
+                <span className="text-[11px] font-semibold bg-[#edf0f3] text-[#0F6938] px-2.5 py-0.5 rounded-full tabular-nums">
                   {annualPoints.length} años
                 </span>
               </div>
 
-              <div className="rounded-2xl border border-[#6B8B78]/20 bg-[#EAE4D3]/80 overflow-hidden">
+              <div className="rounded-[12px] border border-[#D3D9E1] bg-[#FCFCFE]/80 overflow-hidden">
                 <div className="max-h-[332px] overflow-y-auto">
                   <table className="w-full text-left text-xs border-collapse">
-                    <thead className="sticky top-0 bg-[#D9D1B8] text-[#1B2A24] text-[11px] z-10">
+                    <thead className="sticky top-0 bg-[#edf0f3] text-[#111827] text-[11px] z-10">
                       <tr>
                         <th className="py-2 px-3 font-semibold">Año</th>
                         <th className="py-2 px-3 font-semibold text-right">Superficie (ha)</th>
                         <th className="py-2 px-3 font-semibold text-right">Avance / det.</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#6B8B78]/15">
+                    <tbody className="divide-y divide-[#475569]/15">
                       {annualPoints.map((pt, idx) => {
                         const prev = idx > 0 ? annualPoints[idx - 1].valueHa : null;
                         const delta =
@@ -1532,8 +1532,8 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                             onClick={() => onSelectYear(pt.year)}
                             className={`cursor-pointer transition-colors ${
                               isActive
-                                ? 'bg-[#355044] text-[#F4F1EA] font-semibold'
-                                : 'hover:bg-[#D9D1B8]/65 text-[#1B2A24]'
+                                ? 'bg-[#0F6938] text-[#F4F8F9] font-semibold'
+                                : 'hover:bg-[#edf0f3]/65 text-[#111827]'
                             }`}
                           >
                             <td className="py-2 px-3 tabular-nums">{pt.year}</td>
@@ -1546,15 +1546,15 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                               className={`py-2 px-3 text-right tabular-nums text-[11px] font-medium ${
                                 isActive
                                   ? delta !== null && delta < 0
-                                    ? 'text-[#F9DFD5]'
-                                    : 'text-[#A3C962]'
+                                    ? 'text-[#FDE8E8]'
+                                    : 'text-[#80c28a]'
                                   : delta === null
-                                  ? 'text-[#6B8B78]'
+                                  ? 'text-[#475569]'
                                   : delta > 0
-                                  ? 'text-[#355044]'
+                                  ? 'text-[#0F6938]'
                                   : delta < 0
                                   ? 'text-[#E0643A]'
-                                  : 'text-[#6B8B78]'
+                                  : 'text-[#475569]'
                               }`}
                             >
                               {delta === null
@@ -1575,23 +1575,23 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
         )}
 
         {/* 4. Independent Hansen GFC v1.13 Gross Tree Cover Loss Histogram (Strict RN-05 / RN-06 Separation) */}
-        <section className="pt-8 border-t border-[#6B8B78]/25 space-y-4">
+        <section className="pt-8 border-t border-[#D3D9E1] space-y-4">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2 text-xs text-[#E0643A] font-semibold">
                 <span>Indicador satelital independiente · Umbral de copa ≥ {lossStats?.canopy_threshold_pct || 30}%</span>
               </div>
-              <h2 className="font-['Outfit',sans-serif] text-lg sm:text-xl font-medium text-[#1B2A24]">
+              <h2 className="font-sans text-lg sm:text-xl font-medium text-[#111827]">
                 Histograma de pérdida bruta anual de cobertura arbórea ({safeFrom}–{safeTo})
               </h2>
-              <p className="text-xs text-[#6B8B78]">
+              <p className="text-xs text-[#475569]">
                 Serie anual de eventos de perturbación de dosel (Hansen / UMD / GLAD v1.13, píxel 30 m). Se presenta en escala separada respecto a MapBiomas.
               </p>
             </div>
             <button
               type="button"
               onClick={() => onOpenYearOnMap(selectedYear, 'tree_cover_loss')}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#F9DFD5] hover:bg-[#E0643A] text-[#B8431D] hover:text-white px-3.5 py-1.5 text-xs font-semibold transition-colors self-start md:self-auto shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#FDE8E8] hover:bg-[#E0643A] text-[#B8431D] hover:text-white px-3.5 py-1.5 text-xs font-semibold transition-colors self-start md:self-auto shrink-0"
             >
               <span>Ver capa Hansen en el mapa</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
@@ -1599,7 +1599,7 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
           </div>
 
           {/* Mandatory Scientific Disclaimer Banner (RN-05, RN-06) */}
-          <div className="rounded-2xl bg-[#F9DFD5]/75 border border-[#E0643A]/30 px-4 py-3 text-xs text-[#1B2A24] flex items-start gap-2.5">
+          <div className="rounded-[12px] bg-[#FDE8E8]/75 border border-[#DC2626]/30 px-4 py-3 text-xs text-[#111827] flex items-start gap-2.5">
             <ShieldAlert className="w-4 h-4 text-[#E0643A] shrink-0 mt-0.5" />
             <p className="leading-relaxed">
               <strong className="text-[#B8431D]">Aviso científico obligatorio (Hansen GFC v1.13):</strong>{' '}
@@ -1610,7 +1610,7 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
           </div>
 
           {isLossUnavailable ? (
-            <div className="rounded-2xl bg-[#F9DFD5]/70 border border-[#E0643A]/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <div className="rounded-[12px] bg-[#FDE8E8]/70 border border-[#DC2626]/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
               <div className="flex items-center gap-2.5">
                 <AlertTriangle className="w-4 h-4 text-[#E0643A] shrink-0" />
                 <span>Servicio de pérdida arbórea (Hansen GFC) no disponible temporalmente.</span>
@@ -1625,35 +1625,35 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
               </button>
             </div>
           ) : !isLossReady ? (
-            <div className="rounded-2xl bg-[#EAE4D3] border border-[#6B8B78]/20 p-4 flex items-center gap-3 text-xs text-[#6B8B78]">
+            <div className="rounded-[12px] bg-[#FCFCFE] border border-[#D3D9E1] p-4 flex items-center gap-3 text-xs text-[#475569]">
               <Clock className="w-4 h-4 text-[#E0643A] shrink-0" />
               <span>
                 La serie anual de pérdida bruta (Hansen GFC v1.13) para {regionName} se encuentra pendiente de ingesta.
               </span>
             </div>
           ) : (
-            <div className="rounded-3xl bg-[#EAE4D3]/75 border border-[#6B8B78]/20 p-4 sm:p-5 space-y-4">
+            <div className="rounded-[12px] bg-[#FCFCFE]/75 border border-[#D3D9E1] p-4 sm:p-5 space-y-4">
               {/* Open-air 3-column Hansen Metrics */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pb-4 border-b border-[#6B8B78]/20 sm:divide-x sm:divide-[#6B8B78]/20">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pb-4 border-b border-[#D3D9E1] sm:divide-x sm:divide-[#475569]/20">
                 <div>
-                  <span className="text-[11px] text-[#6B8B78] block">
+                  <span className="text-[11px] text-[#475569] block">
                     Acumulado bruto ({safeFrom}–{safeTo})
                   </span>
-                  <strong className="font-['Outfit',sans-serif] text-2xl sm:text-3xl font-light text-[#E0643A] tabular-nums">
+                  <strong className="font-sans text-2xl sm:text-3xl font-light text-[#E0643A] tabular-nums">
                     {formatHa(lossSummary.totalHa, 1)}
                   </strong>
                 </div>
                 <div className="sm:pl-4">
-                  <span className="text-[11px] text-[#6B8B78] block">Año de mayor perturbación</span>
-                  <strong className="font-['Outfit',sans-serif] text-xl sm:text-2xl font-light text-[#1B2A24] tabular-nums">
+                  <span className="text-[11px] text-[#475569] block">Año de mayor perturbación</span>
+                  <strong className="font-sans text-xl sm:text-2xl font-light text-[#111827] tabular-nums">
                     {lossSummary.peak
                       ? `${lossSummary.peak.year} · ${formatHa(lossSummary.peak.lossHa, 1)}`
                       : 'Sin eventos'}
                   </strong>
                 </div>
                 <div className="sm:pl-4">
-                  <span className="text-[11px] text-[#6B8B78] block">Promedio anual del periodo</span>
-                  <strong className="font-['Outfit',sans-serif] text-xl sm:text-2xl font-light text-[#355044] tabular-nums">
+                  <span className="text-[11px] text-[#475569] block">Promedio anual del periodo</span>
+                  <strong className="font-sans text-xl sm:text-2xl font-light text-[#0F6938] tabular-nums">
                     {lossSummary.avgHa !== null ? `${formatHa(lossSummary.avgHa, 1)} / año` : '—'}
                   </strong>
                 </div>
@@ -1667,13 +1667,13 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                     { label: 'Pérdida intermedia (2015–2019)', color: '#ea580c' },
                     { label: 'Pérdida reciente (2020–2025)', color: '#dc2626' },
                   ].map((ep) => (
-                    <span key={ep.label} className="inline-flex items-center gap-1.5 text-[#1B2A24]">
+                    <span key={ep.label} className="inline-flex items-center gap-1.5 text-[#111827]">
                       <span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: ep.color }} />
                       <span>{ep.label}</span>
                     </span>
                   ))}
                 </div>
-                <span className="text-[#6B8B78] font-medium">UMD / GLAD v1.13 · CC BY 4.0</span>
+                <span className="text-[#475569] font-medium">UMD / GLAD v1.13 · CC BY 4.0</span>
               </div>
 
               {/* Hansen Annual Histogram SVG */}
@@ -1694,7 +1694,7 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                           y1={yPos}
                           x2={764}
                           y2={yPos}
-                          stroke="#6B8B78"
+                          stroke="#475569"
                           strokeOpacity={ratio === 0 ? 0.45 : 0.2}
                           strokeDasharray={ratio === 0 ? undefined : '3 3'}
                         />
@@ -1702,7 +1702,7 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                           x={52}
                           y={yPos + 4}
                           textAnchor="end"
-                          className="fill-[#6B8B78] text-[11px] tabular-nums"
+                          className="fill-[#475569] text-[11px] tabular-nums"
                         >
                           {formatAxisHa(yVal)}
                         </text>
@@ -1716,7 +1716,7 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                       y1={18 + 164 - (lossSummary.avgHa / lossSummary.maxHa) * 164}
                       x2={764}
                       y2={18 + 164 - (lossSummary.avgHa / lossSummary.maxHa) * 164}
-                      stroke="#355044"
+                      stroke="#0F6938"
                       strokeOpacity={0.65}
                       strokeWidth={1.25}
                       strokeDasharray="4 4"
@@ -1764,7 +1764,7 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                           width={Math.max(8, slotW - 4)}
                           height={164}
                           rx={6}
-                          fill={isSelected ? '#D9D1B8' : isHovered ? '#D9D1B8' : 'transparent'}
+                          fill={isSelected ? '#edf0f3' : isHovered ? '#edf0f3' : 'transparent'}
                           fillOpacity={isSelected ? 0.55 : isHovered ? 0.3 : 0}
                         />
                         {val !== null && (
@@ -1775,14 +1775,14 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                               width={barW}
                               height={barH}
                               rx={isZeroLoss ? 1 : 4}
-                              fill={isZeroLoss ? '#B9C8B2' : isSelected ? '#1B2A24' : getHansenEpochColor(pt.year)}
+                              fill={isZeroLoss ? '#E6F2E4' : isSelected ? '#111827' : getHansenEpochColor(pt.year)}
                             />
                             {(isPeak || isSelected || isHovered) && (
                               <text
                                 x={slotX + slotW / 2}
                                 y={barY - 5}
                                 textAnchor="middle"
-                                className="fill-[#1B2A24] text-[10.5px] font-semibold tabular-nums"
+                                className="fill-[#111827] text-[10.5px] font-semibold tabular-nums"
                               >
                                 {isZeroLoss ? '0' : formatAxisHa(val)}
                               </text>
@@ -1794,7 +1794,7 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                           y={205}
                           textAnchor="middle"
                           className={`text-[11px] tabular-nums ${
-                            isSelected ? 'fill-[#1B2A24] font-bold' : 'fill-[#6B8B78]'
+                            isSelected ? 'fill-[#111827] font-bold' : 'fill-[#475569]'
                           }`}
                         >
                           {pt.year}
@@ -1806,9 +1806,9 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
               </div>
 
               {activeLossPoint && (
-                <div className="pt-2.5 border-t border-[#6B8B78]/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs tabular-nums">
+                <div className="pt-2.5 border-t border-[#D3D9E1] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs tabular-nums">
                   <div className="flex flex-wrap items-center gap-3">
-                    <span className="font-semibold text-[#1B2A24]">Año {activeLossPoint.year}</span>
+                    <span className="font-semibold text-[#111827]">Año {activeLossPoint.year}</span>
                     <span className="text-[#E0643A] font-semibold">
                       {activeLossPoint.lossHa !== null
                         ? `${formatHa(activeLossPoint.lossHa, 2)} de pérdida bruta de dosel`
@@ -1830,25 +1830,25 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
         </section>
 
         {/* 5. Statewide Frequency Histogram: Distribution of Deterioration & Advance Across 125 Municipalities */}
-        <section className="pt-8 border-t border-[#6B8B78]/25 space-y-4">
+        <section className="pt-8 border-t border-[#D3D9E1] space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
             <div className="space-y-1">
-              <h2 className="font-['Outfit',sans-serif] text-lg sm:text-xl font-medium text-[#1B2A24]">
+              <h2 className="font-sans text-lg sm:text-xl font-medium text-[#111827]">
                 Distribución del cambio forestal en los 125 municipios ({safeFrom}→{safeTo})
               </h2>
-              <p className="text-xs text-[#6B8B78]">
+              <p className="text-xs text-[#475569]">
                 Histograma de frecuencias según la variación neta de Cobertura Forestal Aprobada (MapBiomas Col. 1.0). Haz clic en una barra para listar los municipios de ese rango.
               </p>
             </div>
             {isMunicipalReady && (
               <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
-                <span className="px-2.5 py-1 rounded-full bg-[#F9DFD5] text-[#B8431D] font-semibold">
+                <span className="px-2.5 py-1 rounded-full bg-[#FDE8E8] text-[#B8431D] font-semibold">
                   {municipalDistribution.lossCount} con deterioro
                 </span>
-                <span className="px-2.5 py-1 rounded-full bg-[#D9D1B8] text-[#1B2A24] font-semibold">
+                <span className="px-2.5 py-1 rounded-full bg-[#edf0f3] text-[#111827] font-semibold">
                   {municipalDistribution.stableCount} estables
                 </span>
-                <span className="px-2.5 py-1 rounded-full bg-[#B9C8B2]/80 text-[#1B2A24] font-semibold">
+                <span className="px-2.5 py-1 rounded-full bg-[#E6F2E4]/80 text-[#111827] font-semibold">
                   {municipalDistribution.gainCount} con avance
                 </span>
               </div>
@@ -1856,7 +1856,7 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
           </div>
 
           {isMunicipalUnavailable ? (
-            <div className="rounded-2xl bg-[#F9DFD5]/70 border border-[#E0643A]/30 p-4 flex items-center justify-between gap-3 text-xs">
+            <div className="rounded-[12px] bg-[#FDE8E8]/70 border border-[#DC2626]/30 p-4 flex items-center justify-between gap-3 text-xs">
               <span>Distribución municipal no disponible temporalmente.</span>
               <button
                 type="button"
@@ -1867,16 +1867,16 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
               </button>
             </div>
           ) : !isMunicipalReady ? (
-            <div className="rounded-2xl bg-[#EAE4D3] border border-[#6B8B78]/20 p-4 text-xs text-[#6B8B78]">
+            <div className="rounded-[12px] bg-[#FCFCFE] border border-[#D3D9E1] p-4 text-xs text-[#475569]">
               Cargando distribución estatal de cambios municipales para {safeFrom}→{safeTo}...
             </div>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               {/* Left 7 Columns: 7-Bin Frequency Histogram */}
-              <div className="lg:col-span-7 rounded-3xl bg-[#EAE4D3]/75 border border-[#6B8B78]/20 p-4 sm:p-5 space-y-3">
+              <div className="lg:col-span-7 rounded-[12px] bg-[#FCFCFE]/75 border border-[#D3D9E1] p-4 sm:p-5 space-y-3">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-[#6B8B78]">
-                    Eje vertical: <strong className="text-[#1B2A24]">número de municipios</strong> · Eje horizontal: cambio neto (ha)
+                  <span className="text-[#475569]">
+                    Eje vertical: <strong className="text-[#111827]">número de municipios</strong> · Eje horizontal: cambio neto (ha)
                   </span>
                   {selectedBinId && (
                     <button
@@ -1909,7 +1909,7 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                           y1={yPos}
                           x2={586}
                           y2={yPos}
-                          stroke="#6B8B78"
+                          stroke="#475569"
                           strokeOpacity={ratio === 0 ? 0.45 : 0.2}
                           strokeDasharray={ratio === 0 ? undefined : '3 3'}
                         />
@@ -1917,7 +1917,7 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                           x={30}
                           y={yPos + 3.5}
                           textAnchor="end"
-                          className="fill-[#6B8B78] text-[10.5px] tabular-nums"
+                          className="fill-[#475569] text-[10.5px] tabular-nums"
                         >
                           {yVal}
                         </text>
@@ -1958,9 +1958,9 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                           width={barW}
                           height={barH}
                           rx={count > 0 ? 6 : 1}
-                          fill={count > 0 ? bin.color : '#D9D1B8'}
+                          fill={count > 0 ? bin.color : '#edf0f3'}
                           fillOpacity={count > 0 ? 1 : 0.65}
-                          stroke={isSelectedBin ? '#1B2A24' : containsSelectedMuni ? '#1B2A24' : 'none'}
+                          stroke={isSelectedBin ? '#111827' : containsSelectedMuni ? '#111827' : 'none'}
                           strokeWidth={isSelectedBin ? 2.2 : containsSelectedMuni ? 1.5 : 0}
                           strokeDasharray={containsSelectedMuni && !isSelectedBin ? '3 2' : undefined}
                         />
@@ -1968,7 +1968,7 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                           x={slotX + slotW / 2}
                           y={barY - 6}
                           textAnchor="middle"
-                          className="fill-[#1B2A24] text-[11px] font-semibold tabular-nums"
+                          className="fill-[#111827] text-[11px] font-semibold tabular-nums"
                         >
                           {count}
                         </text>
@@ -1977,7 +1977,7 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                           y={196}
                           textAnchor="middle"
                           className={`text-[10px] tabular-nums ${
-                            isSelectedBin ? 'fill-[#1B2A24] font-bold' : 'fill-[#6B8B78]'
+                            isSelectedBin ? 'fill-[#111827] font-bold' : 'fill-[#475569]'
                           }`}
                         >
                           {bin.shortLabel}
@@ -1987,7 +1987,7 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                             x={slotX + slotW / 2}
                             y={212}
                             textAnchor="middle"
-                            className="fill-[#355044] text-[9.5px] font-semibold"
+                            className="fill-[#0F6938] text-[9.5px] font-semibold"
                           >
                             Selección
                           </text>
@@ -1998,23 +1998,23 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                   </svg>
                 </div>
 
-                <p className="text-[11px] text-[#6B8B78] pt-1 border-t border-[#6B8B78]/15">
+                <p className="text-[11px] text-[#475569] pt-1 border-t border-[#D3D9E1]">
                   Criterio de estabilidad: variación neta entre -5 ha y +5 ha ({municipalDistribution.validCount} municipios clasificados
                   {municipalDistribution.nodataCount > 0 ? `, ${municipalDistribution.nodataCount} sin observación suficiente` : ''}).
                 </p>
               </div>
 
               {/* Right 5 Columns: Municipal Deterioration / Advance Priority List */}
-              <div className="lg:col-span-5 rounded-3xl bg-[#EAE4D3]/75 border border-[#6B8B78]/20 p-4 sm:p-5 space-y-3">
+              <div className="lg:col-span-5 rounded-[12px] bg-[#FCFCFE]/75 border border-[#D3D9E1] p-4 sm:p-5 space-y-3">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div className="inline-flex items-center gap-1 bg-[#D9D1B8] p-1 rounded-full text-[11px] font-semibold">
+                  <div className="inline-flex items-center gap-1 bg-[#edf0f3] p-1 rounded-full text-[11px] font-semibold">
                     <button
                       type="button"
                       onClick={() => setRankingTab('deterioration')}
                       className={`px-2.5 py-1 rounded-full transition-colors ${
                         rankingTab === 'deterioration'
                           ? 'bg-[#E0643A] text-white'
-                          : 'text-[#1B2A24] hover:bg-[#B9C8B2]/60'
+                          : 'text-[#111827] hover:bg-[#E6F2E4]/60'
                       }`}
                     >
                       Mayor deterioro
@@ -2024,8 +2024,8 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                       onClick={() => setRankingTab('advance')}
                       className={`px-2.5 py-1 rounded-full transition-colors ${
                         rankingTab === 'advance'
-                          ? 'bg-[#355044] text-[#F4F1EA]'
-                          : 'text-[#1B2A24] hover:bg-[#B9C8B2]/60'
+                          ? 'bg-[#0F6938] text-[#F4F8F9]'
+                          : 'text-[#111827] hover:bg-[#E6F2E4]/60'
                       }`}
                     >
                       Mayor avance
@@ -2036,8 +2036,8 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                         onClick={() => setRankingTab('bin')}
                         className={`px-2.5 py-1 rounded-full transition-colors inline-flex items-center gap-1 ${
                           rankingTab === 'bin'
-                            ? 'bg-[#1B2A24] text-[#F4F1EA]'
-                            : 'text-[#1B2A24] hover:bg-[#B9C8B2]/60'
+                            ? 'bg-[#111827] text-[#F4F8F9]'
+                            : 'text-[#111827] hover:bg-[#E6F2E4]/60'
                         }`}
                       >
                         <Filter className="w-3 h-3" />
@@ -2048,17 +2048,17 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                 </div>
 
                 {rankingTab === 'bin' && activeBin && (
-                  <p className="text-[11px] text-[#6B8B78]">
-                    Mostrando municipios en <strong className="text-[#1B2A24]">{activeBin.label}</strong> ({activeBin.items.length} total).
+                  <p className="text-[11px] text-[#475569]">
+                    Mostrando municipios en <strong className="text-[#111827]">{activeBin.label}</strong> ({activeBin.items.length} total).
                   </p>
                 )}
 
                 {rankingItems.length === 0 ? (
-                  <p className="text-xs text-[#6B8B78] py-4">
+                  <p className="text-xs text-[#475569] py-4">
                     No hay municipios en esta categoría para el periodo {safeFrom}→{safeTo}.
                   </p>
                 ) : (
-                  <div className="divide-y divide-[#6B8B78]/15">
+                  <div className="divide-y divide-[#475569]/15">
                     {rankingItems.map((item) => {
                       const delta = item.delta_forest_ha ?? 0;
                       const isCurrent = item.region_id === regionCode;
@@ -2071,28 +2071,28 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                           type="button"
                           onClick={() => onSelectMunicipality(item.region_id)}
                           className={`w-full py-2.5 px-2 -mx-2 rounded-xl text-left transition-colors space-y-1.5 ${
-                            isCurrent ? 'bg-[#D9D1B8]/80' : 'hover:bg-[#D9D1B8]/50'
+                            isCurrent ? 'bg-[#edf0f3]/80' : 'hover:bg-[#edf0f3]/50'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2 text-xs">
-                            <span className="truncate font-semibold text-[#1B2A24]">
+                            <span className="truncate font-semibold text-[#111827]">
                               {item.name}{' '}
-                              <span className="font-normal text-[#6B8B78] tabular-nums">({item.region_id})</span>
+                              <span className="font-normal text-[#475569] tabular-nums">({item.region_id})</span>
                             </span>
                             <span
                               className={`font-semibold tabular-nums shrink-0 ${
-                                isNeg ? 'text-[#E0643A]' : 'text-[#355044]'
+                                isNeg ? 'text-[#E0643A]' : 'text-[#0F6938]'
                               }`}
                             >
                               {formatSignedHa(delta, 1)}
                             </span>
                           </div>
-                          <div className="h-1.5 w-full rounded-full bg-[#D9D1B8] overflow-hidden">
+                          <div className="h-1.5 w-full rounded-full bg-[#edf0f3] overflow-hidden">
                             <div
                               className="h-full rounded-full"
                               style={{
                                 width: `${barPct}%`,
-                                backgroundColor: isNeg ? '#E0643A' : '#355044',
+                                backgroundColor: isNeg ? '#E0643A' : '#0F6938',
                               }}
                             />
                           </div>
@@ -2102,7 +2102,7 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
                   </div>
                 )}
 
-                <p className="text-[11px] text-[#6B8B78] pt-1">
+                <p className="text-[11px] text-[#475569] pt-1">
                   Haz clic en cualquier municipio para actualizar todos los histogramas con su serie histórica.
                 </p>
               </div>
@@ -2111,14 +2111,14 @@ export const ForestHistogramsView: React.FC<ForestHistogramsViewProps> = ({
         </section>
 
         {/* Footer Attribution & Methodology Action */}
-        <footer className="pt-4 pb-6 border-t border-[#6B8B78]/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#6B8B78]">
+        <footer className="pt-4 pb-6 border-t border-[#D3D9E1] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#475569]">
           <span>
             Fuentes oficiales: MapBiomas México Col. 1.0 (CC BY 4.0) · Hansen / UMD / GLAD v1.13 (CC BY 4.0) · INEGI Marco Geoestadístico dic-2023.
           </span>
           <button
             type="button"
             onClick={onOpenMetadataModal}
-            className="inline-flex items-center gap-1.5 font-semibold text-[#355044] hover:text-[#E0643A] transition-colors shrink-0 self-start sm:self-auto"
+            className="inline-flex items-center gap-1.5 font-semibold text-[#0F6938] hover:text-[#E0643A] transition-colors shrink-0 self-start sm:self-auto"
           >
             <BookOpen className="w-3.5 h-3.5" />
             <span>Consultar metodología y citas completas</span>
