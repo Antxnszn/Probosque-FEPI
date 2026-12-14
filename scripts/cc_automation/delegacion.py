@@ -1,0 +1,284 @@
+"""Automatización visual de recepción y visita técnica, sin persistencia automática."""
+import argparse
+import json
+import logging
+import os
+import re
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from urllib.parse import urlparse
+from urllib.request import Request, urlopen
+from playwright.sync_api import Page, sync_playwright
+from cc_automation.credenciales import CredencialesLocales
+from cc_automation.geometria import generar
+from cc_automation.flujo import pdf_ficticio
+from cc_automation.modelos import BASE, ROOT
+from cc_automation.registro_solicitante import api_get
+
+LOG = logging.getLogger(__name__)
+
+class DelegacionAutomation:
+    """Prepara en pantalla un expediente CC ficticio para revisión humana."""
+    def __init__(self) -> None:
+        self.resultado: dict = {'resultados': [], 'errores_http': [], 'capturas': [], 'estado_final': 'NOT_VERIFIED'}
+        self.carpeta: Path = ROOT / 'evidencias' / 'CC' / 'delegaciones' / datetime.now().strftime('%Y%m%d_%H%M%S_%f')
+        self.control = {'solicitud_id': None, 'permitir': None, 'terminar': False}
+
+    def registrar(self, etapa: str, estado: str, detalle: str) -> None:
+        self.resultado['resultados'].append({'etapa': etapa, 'estado': estado, 'detalle': detalle})
+        print(f'[{estado}] {etapa}: {detalle}', flush=True)
+
+    def seguridad(self, page: Page) -> None:
+        def route(r):
+            req = r.request
+            url = urlparse(req.url)
+            if url.scheme not in ('http', 'https') or url.hostname not in ('localhost', '127.0.0.1', '::1'):
+                return r.abort()
+            if req.method not in ('GET', 'HEAD', 'OPTIONS'):
+                sesion = req.method == 'POST' and url.path.endswith('/sesion')
+                consulta = url.path.endswith('/validacion-superficie/calcular')
+                permiso = self.control['permitir']
+                ruta_aprobada = (permiso and req.method in ('POST', 'PUT') and
+                                 url.path == f"/api/tramite/v1/solicitudes/{self.control['solicitud_id']}/{permiso}")
+                if ruta_aprobada:
+                    self.control['permitir'] = None
+                if not (sesion or consulta or ruta_aprobada):
+                    return r.fulfill(status=403, content_type='application/json', body=json.dumps({'detail': 'Acción bloqueada: confirma la operación en la pantalla de recepción.'}))
+            return r.continue_()
+        page.route('**/*', route)
+        page.on('response', lambda r: self.resultado['errores_http'].append({'estado': r.status, 'url': r.url.split('?')[0]}) if r.status >= 400 else None)
+
+    def captura(self, page: Page, nombre: str) -> None:
+        path = self.carpeta / f'{nombre}.png'
+        page.screenshot(path=str(path), full_page=True)
+        self.resultado['capturas'].append(str(path))
+
+    def login(self, page: Page, correo: str) -> dict:
+        page.goto(BASE + '/tramite')
+        page.get_by_role('heading', name='Soy personal', exact=True).click()
+        page.locator('input[name="correo"]').fill(correo)
+        page.locator('input[name="password"]').fill(CredencialesLocales.password())
+        with page.expect_response(lambda r: r.request.method == 'POST' and urlparse(r.url).path.endswith('/sesion')) as pendiente:
+            page.get_by_role('button', name='Entrar', exact=True).click()
+        respuesta = pendiente.value
+        if not respuesta.ok:
+            raise RuntimeError(f'Inicio de sesión fallido: HTTP {respuesta.status}')
+        cuenta = respuesta.json()
+        if cuenta.get('puesto') != 'delegacion':
+            raise RuntimeError('La cuenta no corresponde a Delegación Regional.')
+        page.wait_for_function("Boolean(localStorage.getItem('fepi_tramite_token'))")
+        return cuenta
+
+    def seleccionar(self, page: Page, cuenta: dict, identificador: int | None) -> dict:
+        filas = api_get(page, '/solicitudes')
+        claves = ('ficticio', 'ficticia', 'cc-test', 'demo-predio', 'predio de prueba')
+        filas = [f for f in filas if f.get('programa') == 'CC' and f.get('delegacion') == cuenta.get('delegacion') and any(k in str(f.get('nombre_predio','')).casefold() for k in claves) and f.get('estado') in ('enviada','recibida')]
+        if identificador is not None:
+            filas = [f for f in filas if f.get('id') == identificador]
+        if not filas:
+            raise RuntimeError('No existe un expediente CC ficticio enviado o recibido en esta delegación.')
+        filas.sort(key=lambda f: (f['estado'] != 'enviada', f['id']))
+        return filas[0]
+
+    def recepcion(self, page: Page, fila: dict, revision: str) -> None:
+        detalle = api_get(page, f"/solicitudes/{fila['id']}")
+        if detalle.get('revision_delegacion'):
+            self.registrar('Revisión previa', 'BLOCKED', 'El expediente tiene marcas de Delegación existentes; no se sobrescriben automáticamente.')
+            return
+        predio = page.get_by_role('button', name='Predio correcto', exact=True)
+        if predio.count() != 1:
+            raise RuntimeError('No se encontró la marca de revisión del predio.')
+        predio.click()
+        revisados = []
+        for row in page.locator('li.doc-fila').all():
+            boton = row.get_by_role('button', name='No aprobado' if revision == 'correccion' else 'Aprobado', exact=True)
+            if boton.count():
+                boton.click()
+                if revision == 'correccion':
+                    row.locator('textarea').fill('PRUEBA DE SOFTWARE: archivo ficticio sin validez oficial; verificar el requisito.')
+                revisados.append(row.inner_text())
+        if not revisados:
+            raise RuntimeError('No se encontraron documentos revisables en la recepción.')
+        formulario = page.locator('form.bloque').filter(has=page.get_by_role('heading', name='Comprobante', exact=True))
+        operacion = date.fromisoformat(api_get(page, '/fecha-operacion')['valor'])
+        fecha = (operacion + timedelta(days=7)).isoformat()
+        formulario.locator('input[type=date]').fill(fecha)
+        formulario.locator('textarea').fill('PRUEBA DE SOFTWARE: revisión simulada con archivos ficticios; sin visita realizada ni validación oficial.')
+        correccion = page.locator('form.bloque').filter(has=page.get_by_role('heading', name='Pedir corrección', exact=True))
+        if correccion.count(): correccion.locator('textarea').fill('PRUEBA DE SOFTWARE: documentación ficticia sin validez oficial; subsanación simulada.')
+        self.resultado.update({'revision_simulada': revision, 'fecha_visita_capturada': fecha, 'documentos_revisados': revisados})
+        self.captura(page, 'recepcion')
+        self.registrar('Recepción documental', 'PASS', f'Predio, {len(revisados)} documentos, fecha y observaciones capturados para prueba; la validez no se verifica.')
+
+    def revisar_recepcion(self, page: Page, fila: dict) -> None:
+        token = page.evaluate("localStorage.getItem('fepi_tramite_token')")
+        if not token:
+            raise RuntimeError('No se puede verificar la recepción sin sesión.')
+
+        def autorizar(source, accion):
+            rutas = {'comprobante': 'comprobante', 'correccion': 'correccion', 'borrador': 'revision-documental/borrador'}
+            if accion in rutas:
+                self.control['permitir'] = rutas[accion]
+            elif accion == 'terminar':
+                self.control['terminar'] = True
+            return True
+
+        page.expose_binding('cc_delegacion_accion', autorizar)
+        page.evaluate(r'''() => {
+          let reentrada = false;
+          function confirmar(titulo, continuar) {
+            const fondo = document.createElement('div');
+            fondo.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:2147483647;display:grid;place-items:center';
+            const caja = document.createElement('div');
+            caja.style.cssText = 'background:white;color:#173b2c;padding:24px;border-radius:8px;max-width:460px;font:16px sans-serif';
+            const encabezado = document.createElement('h2'); encabezado.textContent = titulo;
+            const mensaje = document.createElement('p'); mensaje.textContent = '¿Autorizas esta acción sobre el expediente ficticio de prueba?';
+            const cancelar = document.createElement('button'); cancelar.type = 'button'; cancelar.textContent = 'Cancelar';
+            const aceptar = document.createElement('button'); aceptar.type = 'button'; aceptar.textContent = 'Confirmar';
+            cancelar.style.cssText = aceptar.style.cssText = 'margin:10px;padding:10px';
+            cancelar.onclick = () => fondo.remove();
+            aceptar.onclick = async () => { fondo.remove(); await continuar(); };
+            caja.append(encabezado,mensaje,cancelar,aceptar); fondo.append(caja); document.body.append(fondo);
+          }
+          document.addEventListener('click', e => {
+            const boton = e.target.closest('button');
+            if (!boton || reentrada) return;
+            const acciones = {'Guardar comprobante':'comprobante', 'Pedir corrección':'correccion', 'Guardar borrador de revisión':'borrador'};
+            const accion = acciones[boton.textContent.trim()];
+            if (!accion) return;
+            e.preventDefault(); e.stopImmediatePropagation();
+            confirmar(boton.textContent.trim(), async () => {
+              await window.cc_delegacion_accion(accion);
+              reentrada = true; boton.click(); reentrada = false;
+            });
+          }, true);
+          const terminar = document.createElement('button');
+          terminar.type = 'button'; terminar.textContent = 'Terminar revisión';
+          terminar.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483646;padding:12px;background:#214f3d;color:white;border:0;border-radius:6px;cursor:pointer';
+          terminar.onclick = () => window.cc_delegacion_accion('terminar');
+          document.body.append(terminar);
+        }''')
+        print('Revisa la recepción en Chromium. La aprobación es simulada y no acredita documentos oficiales.', flush=True)
+        print('Puedes confirmar la acción elegida en pantalla o terminar sin guardar.', flush=True)
+        while not self.control['terminar'] and not page.is_closed():
+            try: page.wait_for_timeout(250)
+            except Exception:
+                if not page.is_closed(): raise
+        self.control['permitir'] = None
+        try:
+            req = Request(f"{BASE}/api/tramite/v1/solicitudes/{fila['id']}", headers={'Authorization': f'Bearer {token}', 'Accept': 'application/json'})
+            with urlopen(req, timeout=15) as response:
+                actual = json.load(response)
+            self.resultado.update({'estado_final': actual.get('estado'), 'folio': actual.get('folio')})
+            if actual.get('estado') == 'recibida' and actual.get('folio'):
+                self.resultado['persistencia_verificada'] = True
+                self.registrar('Comprobante', 'PASS', f"Recepción verificada; folio {actual['folio']}.")
+            else:
+                self.registrar('Comprobante', 'NOT_VERIFIED', f"Estado observado: {actual.get('estado')}; sin recepción confirmada.")
+        except Exception as exc:
+            self.registrar('Verificación de recepción', 'NOT_VERIFIED', str(exc))
+
+    def visita(self, page: Page, fila: dict) -> None:
+        form = page.locator('form.validacion-forma')
+        form.wait_for(timeout=10000)
+        for seccion in form.locator('section.tramo').all():
+            for nombre in ('Templada', 'Semiárida', 'Bosque tropical caducifolio'):
+                seccion.get_by_label(nombre, exact=True).check()
+            for zona in seccion.locator('.tramo-zona').all():
+                for etiqueta, valor in [('Densidad (%)', '70'), ('Edad (años)', '5'), ('Cobertura de bosque natural (%)', '10')]:
+                    control = zona.get_by_label(etiqueta, exact=True)
+                    control.fill(valor)
+                    if control.input_value() != valor:
+                        raise RuntimeError(f'No se conservó {etiqueta} en una zona de prueba.')
+        for etiqueta in ('Incendio esta temporada o la anterior', 'Otro pago por captura de carbono'):
+            form.locator('label').filter(has_text=re.compile('^' + re.escape(etiqueta))).locator('select').select_option('no')
+        superficie = str(fila.get('superficie_ha') or (fila.get('datos_tecnicos') or {}).get('superficie_total') or '2')
+        form.get_by_label('Superficie comprobada (ha)', exact=True).fill(superficie)
+        form.get_by_label('Observaciones técnicas', exact=True).fill('PRUEBA DE SOFTWARE: mediciones sintéticas; no se realizó una visita de campo.')
+        try:
+            geometria = generar(fila['municipio'], float(superficie), self.carpeta)
+            form.locator('input[type=file][multiple]').set_input_files([str(p) for p in geometria[:3]])
+            self.registrar('Polígono', 'PASS', 'Shapefile ficticio seleccionado; no representa un predio real.')
+        except (ValueError, KeyError) as exc:
+            self.registrar('Polígono', 'BLOCKED', str(exc))
+        pdf = self.carpeta / 'diagnostico_ficticio.pdf'
+        pdf_ficticio(pdf)
+        form.locator('input[name=archivo]').set_input_files(str(pdf))
+        self.captura(page, 'visita_tecnica')
+        self.resultado['campos'] = form.locator('input, select, textarea').evaluate_all('es => es.map(e => ({etiqueta:e.closest("label")?.innerText || e.name || e.type, valor:e.type === "file" ? Array.from(e.files).map(f => f.name) : e.value, marcado:e.type === "checkbox" ? e.checked : null}))')
+        self.registrar('Visita técnica', 'PASS', 'Mediciones y archivos de prueba seleccionados en pantalla; sin persistir.')
+        self.informe(page, fila, geometria if 'geometria' in locals() else [], pdf)
+
+    def informe(self, page: Page, fila: dict, geometria: list[Path], pdf: Path) -> None:
+        informe = page.context.new_page()
+        informe.set_default_timeout(5000)
+        self.seguridad(informe)
+        informe.goto(f"{BASE}/tramite/solicitudes/{fila['id']}/informe-visita")
+        informe.get_by_role('heading', name='Informe de visita técnica').wait_for()
+        informe.get_by_label('Fecha efectiva de visita').fill(fila.get('fecha_visita') or date.today().isoformat())
+        informe.get_by_label('Técnico que realizó la inspección').fill('Técnico ficticio de prueba')
+        informe.get_by_label('Observaciones', exact=True).fill('PRUEBA DE SOFTWARE: datos simulados; no se realizó visita.')
+        for etiqueta, valor in [('Zona forestal','Templada, semiárida y bosque tropical caducifolio'),('Densidad de arbolado (%)','70'),('Edad de establecimiento (años)','5'),('Cobertura de bosque natural','10 %')]:
+            informe.get_by_label(etiqueta, exact=True).fill(valor)
+        informe.get_by_label('Otro mecanismo de compensación de carbono').select_option('no')
+        for extension, ruta in zip(('shp','shx','dbf'), geometria):
+            informe.locator(f'input[name={extension}]').set_input_files(str(ruta))
+        informe.locator('input[name=archivo]').set_input_files(str(pdf))
+        for control in informe.locator('input:not([type=hidden]):not([type=checkbox]), select, textarea').all():
+            if control.is_enabled() and (not control.input_value() if control.get_attribute('type') != 'file' else not control.evaluate('(e) => e.files.length')):
+                raise RuntimeError(f'Campo del informe sin completar: {control.get_attribute("name") or control.evaluate("e => e.closest(\"label\")?.innerText")}')
+        self.captura(informe, 'informe_visita')
+        self.resultado['campos_informe'] = informe.locator('input, select, textarea').evaluate_all('es => es.map(e => ({etiqueta:e.closest("label")?.innerText || e.name || e.type, valor:e.type === "file" ? Array.from(e.files).map(f => f.name) : e.value}))')
+        self.registrar('Informe de visita', 'NOT_VERIFIED', 'Campos capturados; adjuntar archivos y asociarlos requiere guardado, no autorizado.')
+
+    def run(self) -> None:
+        logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
+        parser = argparse.ArgumentParser(description=__doc__)
+        parser.add_argument('--correo', default='delegacion01@example.test')
+        parser.add_argument('--id', type=int, help='ID del expediente ficticio CC')
+        parser.add_argument('--revision', choices=('simulada', 'correccion'), default='simulada', help='Marcas para la recepción de prueba')
+        args = parser.parse_args()
+        if not args.correo.lower().endswith('@example.test'):
+            raise SystemExit('Solo se permiten cuentas de prueba @example.test.')
+        self.carpeta.mkdir(parents=True)
+        try:
+            with sync_playwright() as p:
+                browser = p.chromium.launch(headless=False)
+                try:
+                    context = browser.new_context(viewport={'width': 1440, 'height': 1100})
+                    page = context.new_page()
+                    page.set_default_timeout(5000)
+                    self.seguridad(page)
+                    cuenta = self.login(page, args.correo)
+                    fila = self.seleccionar(page, cuenta, args.id)
+                    self.resultado.update({'solicitud_id': fila['id'], 'estado_inicial': fila['estado'], 'delegacion': fila['delegacion']})
+                    self.control['solicitud_id'] = fila['id']
+                    page.goto(f"{BASE}/tramite/solicitudes/{fila['id']}")
+                    page.locator('.review-grid').first.wait_for(timeout=15000)
+                    if fila['estado'] == 'enviada':
+                        self.recepcion(page, fila, args.revision)
+                        if not any(x['estado'] == 'BLOCKED' for x in self.resultado['resultados']):
+                            self.revisar_recepcion(page, fila)
+                    else:
+                        self.visita(page, fila)
+                        print('Revisa la pantalla; las acciones de guardado están bloqueadas.')
+                        input('Presiona Enter en esta terminal cuando termines: ')
+                except Exception:
+                    try:
+                        self.captura(page, 'error')
+                        (self.carpeta / 'pantalla.txt').write_text(page.locator('body').inner_text(), encoding='utf-8')
+                    except Exception:
+                        pass
+                    raise
+                finally: browser.close()
+        except Exception as exc:
+            LOG.error('Ejecución bloqueada: %s', exc)
+            self.registrar('Ejecución', 'BLOCKED', str(exc))
+        finally:
+            (self.carpeta / 'resultado.json').write_text(json.dumps(self.resultado, ensure_ascii=False, indent=2), encoding='utf-8')
+            destino_flujo = os.environ.get('CC_FLUJO_DELEGACION_RESULTADO')
+            if destino_flujo:
+                Path(destino_flujo).write_text(json.dumps(self.resultado, ensure_ascii=False, indent=2), encoding='utf-8')
+            print(f'Evidencia: {self.carpeta}')
+        if any(r['estado'] in ('FAIL', 'BLOCKED') for r in self.resultado['resultados']):
+            raise SystemExit(1)
