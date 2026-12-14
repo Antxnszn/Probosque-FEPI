@@ -160,3 +160,129 @@ class LayerSpec(BaseModel):
     tile_url_template: Optional[str] = None
     status: str
     legend: List[Dict[str, Any]]
+
+
+class FireLossYearStat(BaseModel):
+    year: int
+    fire_loss_ha: Optional[float] = None
+    non_fire_loss_ha: Optional[float] = None
+    total_gross_loss_ha: Optional[float] = None
+    fire_share_pct: Optional[float] = None
+
+
+class FireLossStatsResponse(BaseModel):
+    region_id: str
+    region_name: str
+    indicator: str = "tree_cover_loss_from_fires"
+    unit: str = "ha"
+    source: Dict[str, Any]
+    canopy_threshold_pct: int = 30
+    total_period_fire_loss_ha: Optional[float] = None
+    total_period_gross_loss_ha: Optional[float] = None
+    period_fire_share_pct: Optional[float] = None
+    peak_fire_year: Optional[int] = None
+    peak_fire_loss_ha: Optional[float] = None
+    scientific_disclaimer: str = (
+        "La pérdida de cobertura arbórea por incendios (UMD/GLAD v1.13, Tyukavina et al., 2022) "
+        "cuantifica perturbaciones del dosel (>= 30%) cuyo agente directo fue el fuego. No incluye "
+        "incendios superficiales de pastizal o sotobosque que no abrieron el dosel arbóreo ni equivale "
+        "automáticamente a cambio permanente de uso del suelo."
+    )
+    series: List[FireLossYearStat]
+    data_status: str  # "ready" | "pending_ingest" | "unavailable"
+
+
+class MunicipalFireSummaryItem(BaseModel):
+    region_id: str
+    name: str
+    area_ha: float
+    fire_loss_ha: Optional[float] = None
+    total_gross_loss_ha: Optional[float] = None
+    fire_share_pct: Optional[float] = None
+    peak_year: Optional[int] = None
+    peak_year_ha: Optional[float] = None
+    recent_year_ha: Optional[float] = None
+    pressure_category: str  # "very_high" | "high" | "moderate" | "low" | "none" | "nodata"
+
+
+class MunicipalFireSummaryResponse(BaseModel):
+    year_from: int
+    year_to: int
+    source: Dict[str, Any]
+    total_state_fire_loss_ha: Optional[float] = None
+    municipalities_with_fire_loss: int = 0
+    items: List[MunicipalFireSummaryItem]
+    data_status: str
+
+
+class ThermalHotspot(BaseModel):
+    id: str
+    latitude: float
+    longitude: float
+    region_id: str
+    municipality_name: str
+    acq_date: str
+    acq_time_utc: str
+    daynight: str  # "D" | "N"
+    satellite: str
+    sensor: str
+    confidence: str  # "high" | "nominal" | "low"
+    frp_mw: float
+    brightness_k: float
+
+
+class DailyHotspotCount(BaseModel):
+    date: str
+    count: int
+    total_frp_mw: float
+
+
+class MunicipalHotspotCount(BaseModel):
+    region_id: str
+    municipality_name: str
+    count: int
+    max_frp_mw: float
+
+
+class ActiveFiresResponse(BaseModel):
+    window: str  # "24h" | "48h" | "7d"
+    region_id: str
+    region_name: str
+    fetched_at: Optional[str] = None
+    source: Dict[str, Any]
+    scientific_disclaimer: str = (
+        "Una anomalía térmica satelital (punto de calor NASA FIRMS VIIRS 375 m / MODIS 1 km) detecta "
+        "radiación infrarroja activa en superficie al paso del satélite y puede corresponder a incendio "
+        "forestal, quema agropecuaria o fuente térmica industrial; requiere verificación en campo."
+    )
+    state_total_hotspots: int = 0
+    region_hotspots_count: int = 0
+    high_confidence_count: int = 0
+    affected_municipalities_count: int = 0
+    max_frp_mw: float = 0.0
+    total_frp_mw: float = 0.0
+    by_sensor: Dict[str, int] = Field(default_factory=dict)
+    by_date: List[DailyHotspotCount] = Field(default_factory=list)
+    by_municipality: List[MunicipalHotspotCount] = Field(default_factory=list)
+    hotspots: List[ThermalHotspot] = Field(default_factory=list)
+    data_status: str  # "ready" | "unavailable"
+
+
+class FireWeatherResponse(BaseModel):
+    region_id: str
+    region_name: str
+    latitude: float
+    longitude: float
+    elevation_m: Optional[float] = None
+    observed_at: Optional[str] = None
+    temperature_c: Optional[float] = None
+    relative_humidity_pct: Optional[float] = None
+    wind_speed_kmh: Optional[float] = None
+    vapour_pressure_deficit_kpa: Optional[float] = None
+    precipitation_mm: Optional[float] = None
+    precip_last_7d_mm: Optional[float] = None
+    propensity_level: Optional[str] = None  # "extreme" | "high" | "moderate" | "low"
+    propensity_score: Optional[int] = None
+    propensity_note: str = ""
+    source: Dict[str, Any]
+    data_status: str  # "ready" | "unavailable"

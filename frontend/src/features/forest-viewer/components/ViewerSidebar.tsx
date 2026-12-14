@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Search,
   MapPin,
@@ -18,10 +18,11 @@ interface ViewerSidebarProps {
   municipalities: RegionSummary[];
   selectedCode: string | null;
   onSelectMunicipality: (code: string) => void;
-  activeIndicator: 'land_cover' | 'tree_cover_loss';
-  onChangeIndicator: (ind: 'land_cover' | 'tree_cover_loss') => void;
+  activeIndicator: 'land_cover' | 'tree_cover_loss' | 'fire_loss';
+  onChangeIndicator: (ind: 'land_cover' | 'tree_cover_loss' | 'fire_loss') => void;
   isHansenReady?: boolean;
   isHansenUnavailable?: boolean;
+  isFireLossReady?: boolean;
   selectedYear: number;
   onChangeYear: (year: number) => void;
   isCompareMode: boolean;
@@ -55,6 +56,7 @@ export const ViewerSidebar: React.FC<ViewerSidebarProps> = ({
   onChangeIndicator,
   isHansenReady = false,
   isHansenUnavailable = false,
+  isFireLossReady = false,
   selectedYear,
   onChangeYear,
   isCompareMode,
@@ -137,39 +139,52 @@ export const ViewerSidebar: React.FC<ViewerSidebarProps> = ({
     return deltas.slice(0, 4);
   }, [isCompareMode, activeIndicator, annualStats, compareYearA, compareYearB]);
 
+  // Allow closing the floating drawer with Escape key
+  useEffect(() => {
+    if (!isOpenMobile) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCloseMobile();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpenMobile, onCloseMobile]);
+
   return (
     <aside
+      aria-label="Panel de filtros geoespaciales"
       className={`
-        fixed inset-y-0 left-0 z-30 w-84 sm:w-96 bg-[#EAE4D3] border-r border-[#6B8B78]/20 flex flex-col transition-transform duration-300 shadow-[4px_0_24px_rgba(27,42,36,0.06)] font-['Plus_Jakarta_Sans',sans-serif]
-        ${isOpenMobile ? 'translate-x-0' : '-translate-x-full lg:translate-x-0 lg:static lg:z-auto'}
+        fixed inset-y-0 left-0 sm:top-14 sm:bottom-14 sm:left-3 z-30 w-80 sm:w-[336px] bg-[#EAE4D3]/95 backdrop-blur-md border border-[#6B8B78]/25 sm:rounded-2xl flex flex-col transition-all duration-300 shadow-[0_14px_38px_rgba(27,42,36,0.22)] font-['Plus_Jakarta_Sans',sans-serif]
+        ${isOpenMobile ? 'translate-x-0 opacity-100 pointer-events-auto' : '-translate-x-[115%] opacity-0 pointer-events-none'}
       `}
     >
       {/* Sidebar Header */}
-      <div className="p-5 border-b border-[#6B8B78]/15 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-2xl bg-[#355044] text-[#F4F1EA] flex items-center justify-center shadow-sm">
+      <div className="px-4 py-3 border-b border-[#6B8B78]/15 flex items-center justify-between shrink-0">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-xl bg-[#355044] text-[#F4F1EA] flex items-center justify-center shadow-xs">
             <TreePine className="w-4 h-4" />
           </div>
           <div>
             <h2 className="font-['Outfit',sans-serif] text-sm font-semibold text-[#1B2A24] tracking-tight">
               Filtros Geoespaciales
             </h2>
-            <p className="text-xs text-[#6B8B78]">Series multitemporales 2010–2025</p>
+            <p className="text-[11px] text-[#6B8B78]">Series multitemporales 2010–2025</p>
           </div>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1">
           <button
+            type="button"
             onClick={onOpenMetadataModal}
-            className="p-2 rounded-xl text-[#355044] hover:bg-[#D9D1B8] transition-colors"
+            className="p-1.5 rounded-xl text-[#355044] hover:bg-[#D9D1B8] transition-colors"
             title="Ver fuentes y metodología"
             aria-label="Ver fuentes y metodología"
           >
             <Info className="w-4 h-4" />
           </button>
           <button
+            type="button"
             onClick={onCloseMobile}
-            className="p-2 rounded-xl text-[#355044] hover:bg-[#D9D1B8] transition-colors lg:hidden"
-            title="Cerrar panel"
+            className="p-1.5 rounded-xl text-[#355044] hover:bg-[#D9D1B8] transition-colors"
+            title="Cerrar panel de filtros (Esc)"
             aria-label="Cerrar panel"
           >
             <X className="w-4 h-4" />
@@ -177,7 +192,7 @@ export const ViewerSidebar: React.FC<ViewerSidebarProps> = ({
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-5 space-y-6">
+      <div className="flex-1 overflow-y-auto p-4 space-y-4">
         {/* 1. Área de Análisis */}
         <section className="space-y-3">
           <div className="flex items-center justify-between">
@@ -324,6 +339,40 @@ export const ViewerSidebar: React.FC<ViewerSidebarProps> = ({
               </div>
               <p className={`text-xs leading-relaxed ${activeIndicator === 'tree_cover_loss' ? 'text-white/90' : 'text-[#6B8B78]'}`}>
                 Eventos anuales de pérdida bruta de dosel arbóreo (umbral mayor o igual al 30%, Hansen GFC v1.13).
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onChangeIndicator('fire_loss')}
+              className={`p-3.5 rounded-2xl text-left transition-all ${
+                activeIndicator === 'fire_loss'
+                  ? 'bg-[#9E2F12] text-white shadow-[6px_10px_20px_rgba(158,47,18,0.28),inset_2px_2px_5px_rgba(255,215,195,0.4)]'
+                  : 'bg-[#D9D1B8]/60 text-[#1B2A24] hover:bg-[#D9D1B8] shadow-sm'
+              }`}
+              title="Zonas incendiadas con pérdida de dosel arbóreo (UMD/GLAD v1.13, umbral ≥ 30%)"
+            >
+              <div className="flex items-center justify-between mb-1.5 gap-1">
+                <span className="font-semibold text-xs flex items-center gap-2">
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      activeIndicator === 'fire_loss' ? 'bg-[#FEF08A]' : 'bg-[#9E2F12]'
+                    }`}
+                  />
+                  Zonas Incendiadas (Fuego)
+                </span>
+                <span
+                  className={`text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
+                    activeIndicator === 'fire_loss'
+                      ? 'bg-white/20 text-white'
+                      : 'bg-[#F7D7CA] text-[#85230B]'
+                  }`}
+                >
+                  {isFireLossReady ? 'UMD Fires v1.13' : 'UMD Fires · Pendiente'}
+                </span>
+              </div>
+              <p className={`text-xs leading-relaxed ${activeIndicator === 'fire_loss' ? 'text-white/90' : 'text-[#6B8B78]'}`}>
+                Píxeles exactos a 30 m donde la pérdida de cobertura arbórea (&ge; 30%) fue causada por incendios forestales.
               </p>
             </button>
           </div>

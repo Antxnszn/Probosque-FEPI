@@ -10,12 +10,14 @@ import {
   RefreshCw,
   TrendingUp,
   ArrowLeftRight,
+  BarChart3,
 } from 'lucide-react';
 import type {
   RegionSummary,
   LegendClass,
   AnnualStatsResponse,
   LossStatsResponse,
+  FireLossStatsResponse,
   TransitionStatsResponse,
 } from '../types/forest';
 import { ForestEvolutionChart } from './ForestEvolutionChart';
@@ -25,9 +27,10 @@ import { ForestLossChart } from './ForestLossChart';
 interface ForestStatsPanelProps {
   selectedMunicipality: RegionSummary | null;
   selectedYear: number;
-  activeIndicator: 'land_cover' | 'tree_cover_loss';
+  activeIndicator: 'land_cover' | 'tree_cover_loss' | 'fire_loss';
   annualStats: AnnualStatsResponse | null;
   lossStats: LossStatsResponse | null;
+  fireLossStats?: FireLossStatsResponse | null;
   transitionStats?: TransitionStatsResponse | null;
   legendClasses: LegendClass[];
   isLoadingStats?: boolean;
@@ -42,6 +45,8 @@ interface ForestStatsPanelProps {
   onChangeYear?: (year: number) => void;
   onSelectMunicipality?: (code: string) => void;
   onSwitchToLandCover?: () => void;
+  onOpenHistograms?: () => void;
+  onOpenFires?: () => void;
 }
 
 export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
@@ -50,6 +55,7 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
   activeIndicator,
   annualStats,
   lossStats,
+  fireLossStats = null,
   transitionStats = null,
   legendClasses,
   isLoadingStats = false,
@@ -64,6 +70,8 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
   onChangeYear,
   onSelectMunicipality,
   onSwitchToLandCover,
+  onOpenHistograms,
+  onOpenFires,
 }) => {
   const [internalExpanded, setInternalExpanded] = useState(false);
   const [expandedTab, setExpandedTab] = useState<'breakdown' | 'history' | 'transitions'>('breakdown');
@@ -103,8 +111,21 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
       ? compareSeriesB.total_forest_approved_ha - compareSeriesA.total_forest_approved_ha
       : null;
 
-  // Separate Hansen Tree Cover Loss state strictly from MapBiomas stock (RN-05, RN-06)
+  // Separate Hansen Tree Cover Loss and UMD Fire Loss strictly from MapBiomas stock (RN-05, RN-06)
+  const isFireLossMode = activeIndicator === 'fire_loss';
   const isLossMode = activeIndicator === 'tree_cover_loss';
+  const isFireReady = fireLossStats?.data_status === 'ready';
+  const isFireUnavailable = fireLossStats?.data_status === 'unavailable';
+  const currentFireItem = fireLossStats?.series?.find((s) => s.year === effectiveYear);
+  const hasFireYearData =
+    isFireReady &&
+    currentFireItem !== undefined &&
+    currentFireItem.fire_loss_ha !== null &&
+    currentFireItem.fire_loss_ha !== undefined;
+  const totalPeriodFireLossHa =
+    fireLossStats?.total_period_fire_loss_ha ??
+    (fireLossStats?.series || []).reduce((acc, s) => acc + (s.fire_loss_ha || 0), 0);
+
   const isLossReady = lossStats?.data_status === 'ready';
   const isLossUnavailable = lossStats?.data_status === 'unavailable';
   const currentLossItem = lossStats?.series?.find((s) => s.year === effectiveYear);
@@ -117,7 +138,11 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
     lossStats?.total_period_loss_ha ??
     (lossStats?.series || []).reduce((acc, s) => acc + (s.gross_tree_cover_loss_ha || 0), 0);
 
-  const headerIndicatorReady = isLossMode ? hasLossYearData : hasYearData;
+  const headerIndicatorReady = isFireLossMode
+    ? hasFireYearData
+    : isLossMode
+    ? hasLossYearData
+    : hasYearData;
 
   // Active classes with area > 0 sorted descending
   const activeClasses = (currentSeries?.classes || [])
@@ -158,39 +183,173 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
   return (
     <div
       className={`
-        bg-[#EAE4D3] border-t border-[#6B8B78]/20 transition-all duration-300 shadow-[0_-4px_24px_rgba(27,42,36,0.06)] flex flex-col shrink-0 z-20 font-['Plus_Jakarta_Sans',sans-serif] text-[#1B2A24]
-        ${isExpanded ? 'h-[440px] max-h-[60vh]' : 'min-h-[9rem] max-h-[42vh] sm:h-34'}
+        bg-[#EAE4D3] border-t border-[#6B8B78]/20 transition-all duration-300 shadow-[0_-4px_20px_rgba(27,42,36,0.06)] flex flex-col shrink-0 z-20 font-['Plus_Jakarta_Sans',sans-serif] text-[#1B2A24]
+        ${isExpanded ? 'h-[430px] max-h-[58vh]' : 'h-12'}
       `}
     >
-      {/* Header Bar */}
-      <div className="px-5 py-2.5 border-b border-[#6B8B78]/15 flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2">
+      {/* Slim Executive Telemetry Strip / Header Bar */}
+      <div className="h-12 px-3 sm:px-4 border-b border-[#6B8B78]/15 flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
             <span
-              className={`w-2.5 h-2.5 rounded-full ${headerIndicatorReady ? 'bg-[#A3C962]' : 'bg-[#E0643A]'}`}
+              className={`w-2 h-2 rounded-full shrink-0 ${headerIndicatorReady ? 'bg-[#A3C962]' : 'bg-[#E0643A]'}`}
             />
-            <h3 className="font-['Outfit',sans-serif] text-sm sm:text-base font-semibold text-[#1B2A24] tracking-tight flex items-center gap-2">
-              <span>{regionName}</span>
-              <span className="text-xs text-[#6B8B78] bg-[#D9D1B8] px-2 py-0.5 rounded-full font-normal">
-                Clave {inegiCode}
+            <h3 className="font-['Outfit',sans-serif] text-xs sm:text-sm font-semibold text-[#1B2A24] tracking-tight flex items-center gap-1.5 min-w-0">
+              <span className="truncate">{regionName}</span>
+              <span className="text-[11px] text-[#6B8B78] bg-[#D9D1B8] px-1.5 py-0.5 rounded-full font-normal shrink-0 tabular-nums">
+                {inegiCode}
               </span>
             </h3>
           </div>
-          <span className="text-xs text-[#6B8B78] hidden md:inline">
-            Superficie oficial:{' '}
-            <strong className="text-[#355044] font-semibold">{totalAreaHa.toLocaleString('es-MX')} ha</strong>
-          </span>
+
+          {/* Inline Headline KPI or Unavailable Notice when Collapsed */}
+          {!isExpanded && (
+            <div className="flex items-center gap-2 text-xs min-w-0">
+              {!isLossMode && !isFireLossMode && isDataUnavailable ? (
+                <div className="flex items-center gap-2 text-[#B45309] min-w-0">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-[#E0643A]" />
+                  <span className="truncate font-medium">
+                    Servicio estadístico no disponible temporalmente
+                  </span>
+                  {onRetryStats && (
+                    <button
+                      type="button"
+                      onClick={onRetryStats}
+                      className="px-2.5 py-0.5 rounded-full bg-[#E0643A] hover:bg-[#c9532b] text-white text-[11px] font-semibold shrink-0"
+                    >
+                      Reintentar consulta
+                    </button>
+                  )}
+                </div>
+              ) : isLossMode && isLossUnavailable ? (
+                <div className="flex items-center gap-2 text-[#B45309] min-w-0">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-[#E0643A]" />
+                  <span className="truncate font-medium">
+                    Servicio de pérdida arbórea (Hansen GFC) no disponible temporalmente
+                  </span>
+                  {onRetryStats && (
+                    <button
+                      type="button"
+                      onClick={onRetryStats}
+                      className="px-2.5 py-0.5 rounded-full bg-[#E0643A] hover:bg-[#c9532b] text-white text-[11px] font-semibold shrink-0"
+                    >
+                      Reintentar consulta
+                    </button>
+                  )}
+                </div>
+              ) : isFireLossMode && isFireUnavailable ? (
+                <div className="flex items-center gap-2 text-[#B45309] min-w-0">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-[#E0643A]" />
+                  <span className="truncate font-medium">
+                    Servicio de incendios (UMD/GLAD) no disponible temporalmente
+                  </span>
+                  {onRetryStats && (
+                    <button
+                      type="button"
+                      onClick={onRetryStats}
+                      className="px-2.5 py-0.5 rounded-full bg-[#E0643A] hover:bg-[#c9532b] text-white text-[11px] font-semibold shrink-0"
+                    >
+                      Reintentar consulta
+                    </button>
+                  )}
+                </div>
+              ) : isFireLossMode && hasFireYearData ? (
+                <div className="hidden md:flex items-center gap-2.5 text-xs tabular-nums">
+                  <span className="text-[#6B8B78]">|</span>
+                  <span className="text-[#6B8B78]">
+                    Incendios ({effectiveYear}):{' '}
+                    <strong className="text-[#9E2F12] font-semibold">
+                      {(currentFireItem?.fire_loss_ha || 0).toLocaleString('es-MX', {
+                        maximumFractionDigits: 1,
+                      })}{' '}
+                      ha
+                    </strong>
+                  </span>
+                  <span className="text-[#6B8B78] hidden lg:inline">
+                    Acumulado 2010–2025:{' '}
+                    <strong className="text-[#1B2A24] font-semibold">
+                      {totalPeriodFireLossHa.toLocaleString('es-MX', { maximumFractionDigits: 1 })} ha
+                    </strong>
+                    {fireLossStats?.period_fire_share_pct != null && (
+                      <span className="ml-1 text-[#9E2F12]">
+                        ({fireLossStats.period_fire_share_pct.toFixed(1)}%)
+                      </span>
+                    )}
+                  </span>
+                </div>
+              ) : isLossMode && hasLossYearData ? (
+                <div className="hidden md:flex items-center gap-2.5 text-xs tabular-nums">
+                  <span className="text-[#6B8B78]">|</span>
+                  <span className="text-[#6B8B78]">
+                    Pérdida ({effectiveYear}):{' '}
+                    <strong className="text-[#E0643A] font-semibold">
+                      {(currentLossItem?.gross_tree_cover_loss_ha || 0).toLocaleString('es-MX', {
+                        maximumFractionDigits: 1,
+                      })}{' '}
+                      ha
+                    </strong>
+                  </span>
+                  <span className="text-[#6B8B78] hidden lg:inline">
+                    Acumulado 2010–2025:{' '}
+                    <strong className="text-[#1B2A24] font-semibold">
+                      {totalPeriodLossHa.toLocaleString('es-MX', { maximumFractionDigits: 1 })} ha
+                    </strong>
+                  </span>
+                </div>
+              ) : !isLossMode && !isFireLossMode && hasYearData ? (
+                <div className="hidden md:flex items-center gap-2.5 text-xs tabular-nums">
+                  <span className="text-[#6B8B78]">|</span>
+                  <span className="text-[#6B8B78]">
+                    Bosque aprobado ({effectiveYear}):{' '}
+                    <strong className="text-[#355044] font-semibold">
+                      {Math.round(forestApprovedHa).toLocaleString('es-MX')} ha
+                    </strong>{' '}
+                    <span className="bg-[#B9C8B2]/70 text-[#1B2A24] px-1.5 py-0.5 rounded-full text-[10px] font-semibold">
+                      {forestCoverPct.toFixed(1)}%
+                    </span>
+                  </span>
+                  {isCompareMode && compareForestDeltaHa !== null && (
+                    <span
+                      className={`hidden xl:inline font-semibold ${
+                        compareForestDeltaHa >= 0 ? 'text-[#047857]' : 'text-[#B45309]'
+                      }`}
+                    >
+                      Δ {compareYearA}→{compareYearB}: {compareForestDeltaHa >= 0 ? '+' : ''}
+                      {Math.round(compareForestDeltaHa).toLocaleString('es-MX')} ha
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <span className="text-xs text-[#6B8B78] hidden md:inline">
+                  Superficie oficial:{' '}
+                  <strong className="text-[#355044] font-semibold tabular-nums">
+                    {totalAreaHa.toLocaleString('es-MX')} ha
+                  </strong>
+                </span>
+              )}
+            </div>
+          )}
+
+          {isExpanded && (
+            <span className="text-xs text-[#6B8B78] hidden md:inline">
+              Superficie oficial:{' '}
+              <strong className="text-[#355044] font-semibold tabular-nums">
+                {totalAreaHa.toLocaleString('es-MX')} ha
+              </strong>
+            </span>
+          )}
         </div>
 
         {/* Quick Year Toggler & Expand Toggle */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2 shrink-0">
           {onChangeYear && (
-            <div className="flex items-center gap-1 bg-[#D9D1B8] p-1 rounded-full shadow-inner">
+            <div className="hidden sm:flex items-center gap-0.5 bg-[#D9D1B8] p-0.5 rounded-full">
               <button
+                type="button"
                 onClick={() => onChangeYear(2010)}
-                className={`px-3 py-1 rounded-full text-xs font-semibold transition-all ${
+                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all ${
                   selectedYear === 2010
-                    ? 'bg-[#355044] text-white shadow-sm'
+                    ? 'bg-[#355044] text-white shadow-xs'
                     : 'text-[#355044] hover:text-[#1B2A24]'
                 }`}
                 title="Línea Base 2010"
@@ -198,10 +357,11 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
                 2010
               </button>
               <button
+                type="button"
                 onClick={() => onChangeYear(2025)}
-                className={`px-3 py-1 rounded-full text-xs font-semibold transition-all ${
+                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all ${
                   selectedYear === 2025
-                    ? 'bg-[#355044] text-white shadow-sm'
+                    ? 'bg-[#355044] text-white shadow-xs'
                     : 'text-[#355044] hover:text-[#1B2A24]'
                 }`}
                 title="Corte Reciente 2025"
@@ -211,11 +371,23 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
             </div>
           )}
 
-          {!isLossMode && hasYearData && (
+          {onOpenHistograms && (
+            <button
+              type="button"
+              onClick={onOpenHistograms}
+              className="text-xs text-[#B8431D] hover:bg-[#E0643A] hover:text-white hidden md:flex items-center gap-1 transition-colors px-2.5 py-1 rounded-full bg-[#F9DFD5] font-semibold"
+              title="Abrir vista completa de histogramas de avance y deterioro"
+            >
+              <BarChart3 className="w-3.5 h-3.5" />
+              <span>Histogramas</span>
+            </button>
+          )}
+
+          {!isLossMode && !isFireLossMode && hasYearData && (
             <button
               type="button"
               onClick={openHistoryView}
-              className="text-xs text-[#355044] hover:text-[#E0643A] hidden md:flex items-center gap-1 transition-colors px-2.5 py-1.5 rounded-full bg-[#D9D1B8]/60 font-medium"
+              className="text-xs text-[#355044] hover:text-[#E0643A] hidden lg:flex items-center gap-1 transition-colors px-2.5 py-1 rounded-full bg-[#D9D1B8]/60 font-medium"
               title="Ver gráfica de evolución histórica 2010–2025"
             >
               <TrendingUp className="w-3.5 h-3.5" />
@@ -224,27 +396,30 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
           )}
 
           <button
+            type="button"
             onClick={onOpenMetadataModal}
-            className="text-xs text-[#355044] hover:text-[#E0643A] hidden sm:flex items-center gap-1 transition-colors px-2.5 py-1.5 rounded-full bg-[#D9D1B8]/60"
+            className="text-xs text-[#355044] hover:text-[#E0643A] hidden md:flex items-center gap-1 transition-colors px-2.5 py-1 rounded-full bg-[#D9D1B8]/60"
           >
             <Info className="w-3.5 h-3.5" />
             <span>Fuentes</span>
           </button>
 
           <button
+            type="button"
             onClick={handleToggleExpand}
             aria-label={isExpanded ? 'Contraer estadísticas' : 'Expandir estadísticas'}
-            className="px-3 py-1.5 rounded-full bg-[#D9D1B8] hover:bg-[#B9C8B2] text-[#1B2A24] transition-colors flex items-center gap-1.5 text-xs font-semibold shadow-sm"
+            className="px-3 py-1 rounded-full bg-[#355044] hover:bg-[#1B2A24] text-[#F4F1EA] transition-colors flex items-center gap-1 text-xs font-semibold shadow-xs"
           >
-            <span className="hidden sm:inline">{isExpanded ? 'Contraer' : 'Expandir estadísticas'}</span>
-            {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
+            <span className="hidden sm:inline">{isExpanded ? 'Contraer' : 'Estadísticas'}</span>
+            {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
           </button>
         </div>
       </div>
 
-      {/* Main Stats Content */}
+      {/* Main Stats Content (rendered only when expanded so map claims maximum vertical area) */}
+      {isExpanded && (
       <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
-        {isLoadingStats && !hasYearData && !hasLossYearData ? (
+        {isLoadingStats && !hasYearData && !hasLossYearData && !hasFireYearData ? (
           <div className="rounded-2xl bg-[#F4F1EA] p-4 flex items-center gap-3 text-xs shadow-inner animate-pulse">
             <div className="w-9 h-9 rounded-xl bg-[#D9D1B8] shrink-0" />
             <div className="space-y-1.5 flex-1">
@@ -252,6 +427,97 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
               <div className="h-3 w-72 rounded bg-[#D9D1B8]/70" />
             </div>
           </div>
+        ) : isFireLossMode ? (
+          hasFireYearData && fireLossStats ? (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 divide-y sm:divide-y-0 sm:divide-x divide-[#6B8B78]/20">
+                <div className="space-y-1">
+                  <span className="text-xs text-[#6B8B78] font-medium block">
+                    Pérdida por Incendios ({effectiveYear})
+                  </span>
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="font-['Outfit',sans-serif] text-2xl sm:text-3xl font-light text-[#9E2F12] tabular-nums">
+                      {(currentFireItem?.fire_loss_ha || 0).toLocaleString('es-MX', {
+                        maximumFractionDigits: 1,
+                      })}
+                    </span>
+                    <span className="text-xs text-[#6B8B78]">ha</span>
+                  </div>
+                  <span className="text-[11px] text-[#6B8B78] block tabular-nums">
+                    {currentFireItem?.fire_share_pct != null
+                      ? `${currentFireItem.fire_share_pct.toFixed(1)}% de la pérdida de dosel de ${effectiveYear}`
+                      : 'Píxeles 30 m atribuidos directamente a fuego'}
+                  </span>
+                </div>
+
+                <div className="space-y-1 pt-2 sm:pt-0 sm:pl-4">
+                  <span className="text-xs text-[#6B8B78] font-medium block">
+                    Acumulado por Fuego (2010–2025)
+                  </span>
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="font-['Outfit',sans-serif] text-2xl sm:text-3xl font-light text-[#1B2A24] tabular-nums">
+                      {totalPeriodFireLossHa.toLocaleString('es-MX', { maximumFractionDigits: 1 })}
+                    </span>
+                    <span className="text-xs text-[#6B8B78]">ha</span>
+                  </div>
+                  <span className="text-[11px] text-[#6B8B78] block tabular-nums">
+                    {fireLossStats.peak_fire_year
+                      ? `Año pico: ${fireLossStats.peak_fire_year} (${(fireLossStats.peak_fire_loss_ha || 0).toLocaleString('es-MX', { maximumFractionDigits: 1 })} ha)`
+                      : 'Suma 2010–2025 sobre dosel >= 30%'}
+                  </span>
+                </div>
+
+                <div className="space-y-1 pt-2 sm:pt-0 sm:pl-4">
+                  <span className="text-xs text-[#6B8B78] font-medium block">Proporción por Fuego</span>
+                  <div className="font-['Outfit',sans-serif] text-2xl sm:text-3xl font-light text-[#355044] tabular-nums">
+                    {fireLossStats.period_fire_share_pct != null
+                      ? `${fireLossStats.period_fire_share_pct.toFixed(1)}%`
+                      : '—'}
+                  </div>
+                  <span className="text-[11px] text-[#6B8B78] block">
+                    Respecto al total bruto Hansen GFC v1.13
+                  </span>
+                </div>
+
+                <div className="space-y-1.5 pt-2 sm:pt-0 sm:pl-4">
+                  <span className="text-xs text-[#6B8B78] font-medium block">Fuente Científica</span>
+                  <div className="font-['Outfit',sans-serif] text-lg font-medium text-[#9E2F12]">
+                    UMD/GLAD Fires v1.13
+                  </div>
+                  {onOpenFires && (
+                    <button
+                      type="button"
+                      onClick={onOpenFires}
+                      className="px-3 py-1 rounded-full bg-[#9E2F12] hover:bg-[#7f240d] text-white text-[11px] font-semibold transition-colors"
+                    >
+                      Abrir tablero de incendios
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <p className="text-[11px] text-[#6B8B78] leading-relaxed border-t border-[#6B8B78]/15 pt-3">
+                {fireLossStats.scientific_disclaimer}
+              </p>
+            </div>
+          ) : (
+            <div className="rounded-2xl bg-[#F4F1EA] p-4 flex items-center justify-between gap-3 text-xs shadow-inner">
+              <span className="text-[#6B8B78]">
+                {isFireUnavailable
+                  ? 'El servicio de pérdida arbórea por incendios no está disponible temporalmente.'
+                  : `Sin registros UMD/GLAD v1.13 cargados para ${regionName} (${inegiCode}).`}
+              </span>
+              {onRetryStats && isFireUnavailable && (
+                <button
+                  type="button"
+                  onClick={onRetryStats}
+                  className="px-3 py-1.5 rounded-full bg-[#E0643A] text-white font-semibold shrink-0"
+                >
+                  Reintentar
+                </button>
+              )}
+            </div>
+          )
         ) : isLossMode ? (
           hasLossYearData && lossStats ? (
             <>
@@ -704,6 +970,7 @@ export const ForestStatsPanel: React.FC<ForestStatsPanelProps> = ({
           </div>
         )}
       </div>
+      )}
     </div>
   );
 };

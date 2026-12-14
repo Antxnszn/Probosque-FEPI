@@ -37,6 +37,7 @@ class GeoRegion(Base):
     year_stats = relationship("RegionYearStat", back_populates="region")
     transition_stats = relationship("RegionTransitionStat", back_populates="region")
     loss_stats = relationship("RegionLossStat", back_populates="region")
+    fire_loss_stats = relationship("RegionFireLossStat", back_populates="region")
 
 
 class DataSource(Base):
@@ -62,6 +63,7 @@ class DataSource(Base):
     year_stats = relationship("RegionYearStat", back_populates="source", cascade="all, delete-orphan")
     transition_stats = relationship("RegionTransitionStat", back_populates="source", cascade="all, delete-orphan")
     loss_stats = relationship("RegionLossStat", back_populates="source", cascade="all, delete-orphan")
+    fire_loss_stats = relationship("RegionFireLossStat", back_populates="source", cascade="all, delete-orphan")
 
 
 class LandCoverClass(Base):
@@ -209,6 +211,37 @@ class RegionLossStat(Base):
             name="uq_region_loss_year_threshold_version",
         ),
         Index("idx_loss_region_year", "region_id", "year"),
+    )
+
+
+class RegionFireLossStat(Base):
+    __tablename__ = "region_fire_loss_stats"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    region_id = Column(String(10), ForeignKey("geo_regions.inegi_code"), nullable=False, index=True)
+    source_id = Column(UUID(as_uuid=True), ForeignKey("data_sources.id"), nullable=False, index=True)
+    year = Column(Integer, nullable=False, index=True)
+    canopy_threshold_pct = Column(Integer, nullable=False, default=30)
+    fire_loss_ha = Column(Numeric(14, 4), nullable=False)
+    non_fire_loss_ha = Column(Numeric(14, 4), nullable=False, default=0.0)
+    total_gross_loss_ha = Column(Numeric(14, 4), nullable=False, default=0.0)
+    collection_version = Column(String(50), nullable=False, default="v1.13")
+    processing_version = Column(String(50), nullable=False, default="v1.0")
+    created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+    region = relationship("GeoRegion", back_populates="fire_loss_stats")
+    source = relationship("DataSource", back_populates="fire_loss_stats")
+
+    __table_args__ = (
+        UniqueConstraint(
+            "region_id",
+            "source_id",
+            "year",
+            "canopy_threshold_pct",
+            "processing_version",
+            name="uq_region_fire_loss_year_threshold_version",
+        ),
+        Index("idx_fire_loss_region_year", "region_id", "year"),
     )
 
 

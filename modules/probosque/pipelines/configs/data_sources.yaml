@@ -64,3 +64,33 @@ sources:
     license: "Esri Master License Agreement / ODbL"
     citation: "Esri, Maxar, Earthstar Geographics, HERE, Garmin, © OpenStreetMap contributors"
     methodology_url: "https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9"
+
+  umd_fire_loss:
+    key: "umd_fire_loss"
+    provider: "UMD / GLAD / Global Forest Watch"
+    product: "Tree Cover Loss Due to Fires v1.13 (2001-2025)"
+    collection_version: "v1.13"
+    asset_id: "umd_tree_cover_loss_from_fires/v1.13/tcd_30"
+    first_year: 2001
+    last_year: 2025
+    mvp_first_year: 2010
+    mvp_last_year: 2025
+    resolution_m: 30
+    license: "CC BY 4.0"
+    citation: "Tyukavina, A., Potapov, P., Hansen, M. C., et al. (2022). Global Trends of Forest Loss Due to Fire From 2001 to 2019. Frontiers in Remote Sensing 3: 825190 (actualizado v1.13 2025)."
+    methodology_url: "https://www.frontiersin.org/articles/10.3389/frsen.2022.825190/full"
+
+  nasa_firms:
+    key: "nasa_firms"
+    provider: "NASA / LANCE / EOSDIS FIRMS"
+    product: "Active Fire / Thermal Anomalies (VIIRS 375 m NOAA-20/21/S-NPP & MODIS C6.1 1 km)"
+    collection_version: "C2 / C6.1 NRT"
+    asset_id: "FIRMS/VIIRS_C2_MODIS_C6_1_Central_America"
+    first_year: 2012
+    last_year: 2025
+    mvp_first_year: 2010
+    mvp_last_year: 2025
+    resolution_m: 375
+    license: "NASA Earthdata Open Data Policy (Dominio Público)"
+    citation: "NASA FIRMS (Fire Information for Resource Management System), VIIRS 375 m & MODIS Active Fire Products, https://firms.modaps.eosdis.nasa.gov"
+    methodology_url: "https://www.earthdata.nasa.gov/data/tools/firms"
