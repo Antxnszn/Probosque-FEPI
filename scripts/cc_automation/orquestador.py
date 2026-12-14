@@ -411,12 +411,36 @@ class FlujoIntegral:
 
     def run(self) -> None:
         parser = argparse.ArgumentParser(description=__doc__)
-        parser.add_argument('--programa', type=str.upper, choices=PROGRAMAS, default='CC')
+        parser.add_argument('--programa', type=str.upper, choices=PROGRAMAS)
         parser.add_argument('--etapas', help='Cola inicial, números separados por comas; se revisa cada etapa.')
         parser.add_argument('--solicitud-id', type=int)
         parser.add_argument('--convocatoria-id', type=int)
+        parser.add_argument('--automatico', action='store_true', help='Ejecutar la comprobación multiprograma sin menú interactivo.')
+        parser.add_argument('--excluir', nargs='+', type=str.upper, choices=PROGRAMAS, default=[], help='Programas excluidos del modo automático.')
+        parser.add_argument('--solo-validacion', action='store_true', help='Realizar solo comprobaciones sin escrituras.')
+        parser.add_argument('--timeout', type=float, default=30, help='Tiempo máximo por proceso, en segundos.')
         args = parser.parse_args()
-        self.programa = args.programa
+        if not args.automatico and (args.excluir or args.solo_validacion or args.timeout != 30):
+            parser.error('--excluir, --solo-validacion y --timeout requieren --automatico.')
+        if args.automatico:
+            if args.etapas or args.solicitud_id is not None or args.convocatoria_id is not None:
+                parser.error('El modo automático aún no admite seleccionar etapas ni expedientes desde el CLI.')
+            from cc_automation.automatico.ejecutor import AutomaticRunner, select_programs
+            try:
+                programas = select_programs(args.programa, args.excluir)
+                runner = AutomaticRunner(programas, args.solo_validacion, args.timeout)
+            except ValueError as exc:
+                parser.error(str(exc))
+            autorizado = False
+            if not args.solo_validacion:
+                print('Programas: ' + ', '.join(programas))
+                print('Solo se ejecutarán adaptadores automáticos verificados. Los demás quedarán sin probar.')
+                try:
+                    autorizado = input('¿Autorizas operaciones de prueba persistentes en expedientes ficticios locales? [s/N]: ').strip().lower() == 's'
+                except (EOFError, KeyboardInterrupt):
+                    print('\nAutorización no concedida.')
+            raise SystemExit(runner.run(authorized=autorizado))
+        self.programa = args.programa or 'CC'
         self.guardar()
         try:
             if args.convocatoria_id:

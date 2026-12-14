@@ -1,8 +1,9 @@
-"""Visual entry of technical assessments for fictional CC and PSA applications."""
+"""Visual entry of technical assessments for fictional applications for all five programs."""
 import argparse
 import json
 import logging
 import os
+import re
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -27,7 +28,7 @@ class TecnicaAutomation:
         def ruta(route):
             request = route.request
             url = urlparse(request.url)
-            if url.scheme not in ('http', 'https') or url.hostname not in ('localhost', '127.0.0.1', '::1'):
+            if url.hostname not in ('localhost', '127.0.0.1', '::1') or (url.scheme,url.netloc) != (urlparse(BASE).scheme,urlparse(BASE).netloc):
                 return route.abort()
             if request.method not in ('GET', 'HEAD', 'OPTIONS'):
                 sesion = request.method == 'POST' and url.path == '/api/tramite/v1/sesion'
@@ -113,9 +114,11 @@ class TecnicaAutomation:
 
     def ejecutar(self, page, identificador: int | None) -> None:
         filas = api_get(page, '/solicitudes')
-        claves = ('ficticio', 'ficticia', f'{self.programa.lower()}-test', 'demo-predio', 'predio de prueba')
-        filas = [f for f in filas if f.get('programa') == self.programa and any(k in str(f.get('nombre_predio', '')).casefold() for k in claves)]
-        if identificador is not None: filas = [f for f in filas if f.get('id') == identificador]
+        from cc_automation.comun.area_final import seleccionar_expediente, identidad
+        from cc_automation.orquestador import FlujoIntegral
+        contexto = FlujoIntegral(); contexto.programa = self.programa
+        bd = seleccionar_expediente(contexto.filas(), self.programa, identificador, self.convocatoria)
+        filas = [seleccionar_expediente(filas, self.programa, identificador, bd["convocatoria_id"])]
         elegibles = [f for f in filas if f.get('estado') == 'dictaminada_juridico' and f.get('dictamen_juridico') == 'procedente' and not f.get('dictamen_tecnico')]
         if not elegibles:
             estados = [{'id': f.get('id'), 'estado': f.get('estado'), 'juridico': f.get('dictamen_juridico')} for f in filas]
@@ -123,6 +126,7 @@ class TecnicaAutomation:
             raise RuntimeError(f'No hay expediente {self.programa} ficticio con dictamen jurídico procedente y sin dictamen técnico. Estados: {estados}')
         seleccionado = sorted(elegibles, key=lambda f: f['id'])[0]
         fila = api_get(page, f"/solicitudes/{seleccionado['id']}")
+        identidad(fila, self.programa, seleccionado['id'], seleccionado.get('convocatoria_id'))
         if (fila.get('id') != seleccionado['id'] or fila.get('programa') != self.programa
                 or fila.get('estado') != 'dictaminada_juridico' or fila.get('dictamen_juridico') != 'procedente'
                 or fila.get('dictamen_tecnico')):
@@ -141,11 +145,15 @@ class TecnicaAutomation:
         superficie = min(superficies)
         campo = formulario.get_by_label('Superficie técnicamente factible (ha)', exact=True)
         campo.fill(str(superficie))
+        if self.programa == 'MFS':
+            print('MFS: completa manualmente superficie arbolada, ANP federal, aprovechamiento permitido y sobreposición. No se inventan resultados de gabinete.', flush=True)
+            for etiqueta in ('Superficie arbolada factible (ha)', 'ANP federal', 'El aprovechamiento está permitido', 'Sobreposición con otro predio o programa'):
+                formulario.get_by_label(etiqueta, exact=True).wait_for()
         formulario.get_by_role('radio', name='Factible', exact=True).check()
         if Decimal(campo.input_value()) != superficie: raise RuntimeError('La superficie mostrada difiere de la capturada.')
         self.evidencia.resultado.update({'superficie_capturada': str(superficie), 'origen_superficie': 'mínimo de superficies disponibles', 'marca': 'factible'})
         self.evidencia.captura(page, 'dictamen_tecnico')
-        self.evidencia.registrar('Captura de Área Técnica', 'PASS', 'Superficie y marca de prueba seleccionadas en pantalla.')
+        self.evidencia.registrar('Captura de Área Técnica', 'NOT_VERIFIED', 'Superficie y marca de prueba seleccionadas en pantalla.')
         self.evidencia.registrar('Factibilidad', 'NOT_VERIFIED', 'Selección sintética para probar la interfaz; no constituye dictamen ni evaluación real.')
         if not validacion.get('comprobada'):
             self.evidencia.registrar('Visita de campo', 'NOT_VERIFIED', 'La superficie capturada procede de la declaración, no de una medición comprobada.')
@@ -161,22 +169,25 @@ class TecnicaAutomation:
                 self.evidencia.resultado['persistencia_verificada'] = True
                 self.evidencia.registrar('Dictamen registrado', 'PASS', f"Estado: {actual.get('estado')}; resultado: {actual.get('dictamen_tecnico')}.")
             else:
-                self.evidencia.registrar('Dictamen registrado', 'NOT_VERIFIED', 'No se registró un dictamen técnico durante la revisión.')
+                self.evidencia.registrar('Dictamen registrado', 'BLOCKED', 'No se registró un dictamen técnico durante la revisión.')
         except Exception as exc:
-            self.evidencia.registrar('Verificación final', 'NOT_VERIFIED', str(exc))
+            self.evidencia.registrar('Verificación final', 'BLOCKED', str(exc))
 
     def run(self) -> None:
         logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
         parser = argparse.ArgumentParser(description=__doc__)
         parser.add_argument('--correo', default='area_tecnica@example.test')
         parser.add_argument('--id', type=int, help='ID del expediente ficticio')
-        parser.add_argument('--programa', type=str.upper, choices=('CC', 'PSA'), default='CC')
+        parser.add_argument('--convocatoria-id', type=int)
+        parser.add_argument('--programa', type=str.upper, choices=('CC', 'PSA', 'RHF', 'PS', 'MFS'), default='CC')
         args = parser.parse_args()
         if args.id is not None and args.id <= 0:
             parser.error('--id debe ser positivo')
-        if args.programa == 'PSA' and args.id is None:
-            parser.error('PSA requiere --id explícito')
+        if args.id is None:
+            parser.error('Se requiere --id explícito')
         self.programa = args.programa
+        self.convocatoria = args.convocatoria_id
+        if self.convocatoria is not None and self.convocatoria <= 0: parser.error('Convocatoria positiva requerida.')
         self.evidencia.carpeta = ROOT / 'evidencias' / self.programa / 'area_tecnica' / datetime.now().strftime('%Y%m%d_%H%M%S_%f')
         self.evidencia.resultado['programa'] = self.programa
         if not args.correo.lower().endswith('@example.test'): raise SystemExit('Solo se permiten cuentas ficticias @example.test.')

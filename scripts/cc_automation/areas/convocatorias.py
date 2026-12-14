@@ -61,6 +61,29 @@ PROGRAMAS = {
     },
 }
 
+# Las páginas son las impresas en la Gaceta (también posición PDF, 1-based).
+# La convocatoria original es conjunta; las reglas son específicas por programa.
+for clave, nombre, archivo, paginas in (
+    ('RHF', 'Restauración Hidrológico-Forestal', 'RORestauracionHidrologicoForestal2026.pdf', (44, 62)),
+    ('PS', 'Plantaciones Sustentables', 'ROPlantacionesSustentables2026.pdf', (82, 101)),
+    ('MFS', 'Manejo Forestal Sustentable', 'ROManejoForestalSustentable2026.pdf', (102, 129)),
+):
+    carpeta = DOCUMENTS / clave
+    PROGRAMAS[clave] = {
+        'nombre': nombre,
+        'titulo': f'{nombre} 2026 — Prueba funcional',
+        'texto': (
+            f'Convocatoria de prueba local del programa {nombre}, ejercicio 2026. '
+            'Los requisitos y criterios se consultan en la convocatoria y '
+            'las reglas de operación originales adjuntas. Las fechas de recepción '
+            'corresponden exclusivamente al entorno de pruebas.'
+        ),
+        'convocatoria': carpeta / 'Convocatoria2026.pdf',
+        'reglas': carpeta / archivo,
+    }
+    PDF_RANGES[PROGRAMAS[clave]['convocatoria']] = (11, 22)
+    PDF_RANGES[PROGRAMAS[clave]['reglas']] = paginas
+
 PDF_RANGES.update({
     PROGRAMAS['PSA']['convocatoria']: (11, 22),
     PROGRAMAS['PSA']['reglas']: (23, 43),
@@ -291,25 +314,28 @@ def main():
                     raise SystemExit(1)
                 return
 
-            convocatoria, reglas = prepare_documents(
+            # Validar rutas antes de extraer documentos para no generar archivos
+            # de otros programas por una selección accidental.
+            rutas = [Path(p).expanduser().resolve() for p in (
                 args.convocatoria or config['convocatoria'],
                 args.reglas or config['reglas'],
-                args.gaceta,
-            )
-            anexos = [pdf_path(p) for p in args.anexo]
-
-            if len(set([convocatoria, reglas, *anexos])) != 2 + len(anexos):
-                bloquear('No se permite repetir el mismo archivo como documento o anexo.')
-
-            # Impide el uso accidental de los PDF predeterminados de otro programa.
+                *args.anexo,
+            )]
             otros = {
                 Path(config_otro[tipo]).resolve()
                 for clave, config_otro in PROGRAMAS.items()
                 if clave != programa
                 for tipo in ('convocatoria', 'reglas')
             }
-            if convocatoria in otros or reglas in otros:
+            if any(ruta in otros for ruta in rutas):
                 bloquear('Las rutas corresponden al directorio de otro programa.')
+            if len(set(rutas)) != len(rutas):
+                bloquear('No se permite repetir el mismo archivo como documento o anexo.')
+            try:
+                convocatoria, reglas = prepare_documents(rutas[0], rutas[1], args.gaceta)
+                anexos = [pdf_path(p) for p in rutas[2:]]
+            except SystemExit as exc:
+                bloquear(str(exc))
 
             requisitos = args.requisitos.read_text(encoding='utf-8').strip() if args.requisitos else ''
 
@@ -333,6 +359,9 @@ def main():
             if not start <= operation_date <= end:
                 bloquear('La recepción no estará abierta en la fecha de operación.')
 
+            rows = api_get(page, '/convocatorias')
+            if any(is_programa(row, programa) or row.get('titulo') == config['titulo'] for row in rows):
+                bloquear('Apareció una convocatoria existente durante la revisión. Repite para reutilizarla; no se creará otra.')
             ids_anteriores = {row['id'] for row in rows}
 
             page.goto(BASE + '/tramite/convocatorias/nueva')
@@ -371,8 +400,14 @@ def main():
                 name = form.get_by_placeholder('Nombre del anexo').last
                 name.fill(path.stem)
                 group = name.locator('..')
-                group.locator('select').nth(0).select_option('material')
-                group.locator('select').nth(1).select_option(programa)
+                selects = group.locator('select')
+                if selects.count() == 2:  # interfaz anterior: tipo y programa
+                    selects.nth(0).select_option('material')
+                    selects.nth(1).select_option(programa)
+                elif selects.count() == 1:  # interfaz actual: tipo material implícito
+                    selects.first.select_option(programa)
+                else:
+                    bloquear('Estructura de selección de anexo desconocida.')
                 group.locator('input[type="file"]').set_input_files(str(path))
 
             print(f'Formulario {programa} lleno. Revisa y publica MANUALMENTE en el navegador.')

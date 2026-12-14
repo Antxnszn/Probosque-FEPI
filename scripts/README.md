@@ -141,3 +141,27 @@ uv run -m areas.gestion_documental --programa PSA --id <fictional-closed-applica
 ```
 
 The last two commands open visible Chromium and only read data. The application ID must refer to a fictional record in the local test instance. Existing user accounts and records must not be deleted or modified directly in PostgreSQL.
+
+## Automatic multiprogram checks
+
+The interactive runner is still the default. To run bounded checks without its menu:
+
+```bash
+uv run flujo_integral.py --automatico --excluir CC
+uv run flujo_integral.py --automatico --programa PSA
+uv run flujo_integral.py --automatico --excluir CC --solo-validacion
+```
+
+`--excluir` accepts one or more program codes separated by spaces. `--programa` selects one program. `--timeout` sets the maximum seconds for each subprocess (default: 30). A timeout, missing dependency, unsupported program, or unavailable service is recorded without stopping the remaining programs. The command exits with status 1 if any stage is `FAIL`, `BLOCKED`, or `NOT_TESTED`.
+
+Validation mode performs read-only checks: Python syntax, required imports, module `--help` and declared program support, local frontend availability, account counts, configured PDF headers, and fictional scenario and duplicate counts where the local database can be queried. For an unambiguous scenario, it also checks existing intake, visit, legal, technical, and committee preconditions. It does not validate official document contents, all stage-specific eligibility, or the full health of every backend service. A successful account query verifies active accounts; it does not execute an application workflow.
+
+Functional mode requests one initial authorization. The only headless functional adapter currently implemented is the **read-only UIPPE indicator comparison**. It checks the visible table against the authenticated API response and captures a screenshot. This is a partial UIPPE check, not verification of closure documents or independent verification of indicator calculations. Other stages are reported `NOT_TESTED` or `BLOCKED`: they still use interactive Chromium, lack a verified adapter, or are not implemented. In particular, this version does **not** automatically create, send, approve, publish, formalize, or close applications. It does not treat an exit code of zero as proof of a functional operation.
+
+Results are written to `evidencias/automatico/<timestamp>/`: `resultado.json`, `resumen.md`, `resultados.csv`, and one folder per selected program. Screenshots and HTTP status/path information are captured by the headless indicator adapter. Credentials and session tokens are not written to the reports. `PASS` describes only the specific check performed; the percentage includes `BLOCKED` and `NOT_TESTED` entries in its denominator and is not an end-to-end pass rate. `NO_APLICA` is reserved for confirmed normative non-applicability; an implementation restriction alone is reported as `NOT_TESTED`.
+
+Run the automated runner's own tests with:
+
+```bash
+uv run python -m unittest discover -s tests -v
+```
