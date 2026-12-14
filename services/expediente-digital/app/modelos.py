@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -60,12 +60,15 @@ class Solicitud(Base):
     superficie_ha: Mapped[float] = mapped_column(Float, default=0)
     folio: Mapped[str] = mapped_column(String(40), default="")
     prefolio: Mapped[str] = mapped_column(String(40), default="")
+    firma_codigo: Mapped[str] = mapped_column(String(32), default="")
     entregado_en: Mapped[datetime | None] = mapped_column(DateTime)
     quien_recibio: Mapped[str] = mapped_column(String(200), default="")
     fecha_recepcion: Mapped[date | None] = mapped_column(Date)
     observaciones: Mapped[str] = mapped_column(Text, default="")
     lugar_visita: Mapped[str] = mapped_column(String(200), default="")
     fecha_visita: Mapped[date | None] = mapped_column(Date)
+    cita_visita: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    informe_visita: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     correccion: Mapped[str] = mapped_column(Text, default="")
     fecha_limite_subsanacion: Mapped[date | None] = mapped_column(Date)
     wkt: Mapped[str] = mapped_column(Text, default="")
@@ -81,12 +84,15 @@ class Solicitud(Base):
     tiene_certificado: Mapped[bool] = mapped_column(Boolean, default=False)
     tipo_certificado: Mapped[str] = mapped_column(String(120), default="")
     datos_tecnicos: Mapped[dict] = mapped_column(JSON, default=dict)
+    validacion_superficie: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    datos_bancarios: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     dictamen_juridico: Mapped[str] = mapped_column(String(20), default="")
     dictamen_tecnico: Mapped[str] = mapped_column(String(20), default="")
     revision_delegacion: Mapped[list] = mapped_column(JSON, default=list)
     revision_juridica: Mapped[list] = mapped_column(JSON, default=list)
     informe_marca: Mapped[str] = mapped_column(String(20), default="")
     informe_correccion: Mapped[str] = mapped_column(Text, default="")
+    aviso_termino: Mapped[date | None] = mapped_column(Date, nullable=True)
     cierre_tipo: Mapped[str] = mapped_column(String(20), default="")
     creado_en: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     modificado_en: Mapped[datetime | None] = mapped_column(DateTime)
@@ -94,10 +100,25 @@ class Solicitud(Base):
     documentos: Mapped[list["DocumentoSolicitud"]] = relationship(back_populates="solicitud")
     personas: Mapped[list["PersonaSolicitud"]] = relationship(back_populates="solicitud")
     refrendos: Mapped[list["Refrendo"]] = relationship(back_populates="solicitud")
-    resolucion: Mapped["ResolucionComite | None"] = relationship(back_populates="solicitud", uselist=False)
+    resolucion: Mapped["ResolucionComite | None"] = relationship(
+        back_populates="solicitud",
+        uselist=False,
+        primaryjoin="and_(Solicitud.id==ResolucionComite.solicitud_id, ResolucionComite.vigente==True)",
+    )
     contrato: Mapped["ContratoExpediente | None"] = relationship(back_populates="solicitud", uselist=False)
     entregas: Mapped[list["EntregaAviso"]] = relationship(back_populates="solicitud")
+    pedidos: Mapped[list["PedidoPago"]] = relationship(back_populates="solicitud")
+    visitas: Mapped[list["VisitaSeguimiento"]] = relationship(back_populates="solicitud")
+    reintegro: Mapped["ReintegroCaso | None"] = relationship(back_populates="solicitud", uselist=False)
     quejas: Mapped[list["Queja"]] = relationship(back_populates="solicitud")
+
+
+class FirmaSolicitante(Base):
+    __tablename__ = "firma_solicitante"
+
+    cuenta_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    codigo: Mapped[str] = mapped_column(String(32), unique=True, nullable=False)
+    creado_en: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
 
 
 class DocumentoSolicitud(Base):
@@ -119,8 +140,9 @@ class ResolucionComite(Base):
     __tablename__ = "resolucion_comite"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    solicitud_id: Mapped[int] = mapped_column(ForeignKey("solicitud.id"), nullable=False, unique=True)
+    solicitud_id: Mapped[int] = mapped_column(ForeignKey("solicitud.id"), nullable=False)
     documento_id: Mapped[int] = mapped_column(ForeignKey("documento_solicitud.id"), nullable=False, unique=True)
+    vigente: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     resultado: Mapped[str] = mapped_column(String(24), nullable=False)
     sesion: Mapped[str] = mapped_column(String(120), nullable=False)
     acuerdo: Mapped[str] = mapped_column(String(120), nullable=False)
@@ -174,6 +196,65 @@ class EntregaAviso(Base):
     solicitud: Mapped[Solicitud] = relationship(back_populates="entregas")
 
 
+class PedidoPago(Base):
+    __tablename__ = "pedido_pago"
+    __table_args__ = (UniqueConstraint("solicitud_id", "orden", name="uq_pedido_solicitud_orden"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    solicitud_id: Mapped[int] = mapped_column(ForeignKey("solicitud.id"), nullable=False)
+    orden: Mapped[int] = mapped_column(Integer, nullable=False)
+    porcentaje: Mapped[int] = mapped_column(Integer, nullable=False)
+    monto: Mapped[str] = mapped_column(String(80), nullable=False)
+    medio: Mapped[str] = mapped_column(String(32), nullable=False)
+    estado: Mapped[str] = mapped_column(String(24), nullable=False)
+    oficio_id: Mapped[int] = mapped_column(ForeignKey("documento_solicitud.id"), nullable=False)
+    comprobante_id: Mapped[int | None] = mapped_column(ForeignKey("documento_solicitud.id"))
+    fecha_aviso: Mapped[date | None] = mapped_column(Date)
+    usuario_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    turno_usuario_id: Mapped[int | None] = mapped_column(Integer)
+    aviso_usuario_id: Mapped[int | None] = mapped_column(Integer)
+    creado_en: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+    solicitud: Mapped[Solicitud] = relationship(back_populates="pedidos")
+
+
+class VisitaSeguimiento(Base):
+    __tablename__ = "visita_seguimiento"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    solicitud_id: Mapped[int] = mapped_column(ForeignKey("solicitud.id"), nullable=False)
+    fecha: Mapped[date] = mapped_column(Date, nullable=False)
+    documento_id: Mapped[int] = mapped_column(ForeignKey("documento_solicitud.id"), nullable=False, unique=True)
+    cierre: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    resultado: Mapped[str] = mapped_column(String(24), default="", nullable=False)
+    superficie_acreditada: Mapped[float | None] = mapped_column(Float)
+    usuario_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    creado_en: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+    solicitud: Mapped[Solicitud] = relationship(back_populates="visitas")
+
+
+class ReintegroCaso(Base):
+    __tablename__ = "reintegro_caso"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    solicitud_id: Mapped[int] = mapped_column(ForeignKey("solicitud.id"), nullable=False, unique=True)
+    visita_id: Mapped[int] = mapped_column(ForeignKey("visita_seguimiento.id"), nullable=False)
+    causa: Mapped[str] = mapped_column(String(32), nullable=False)
+    superficie_acreditada: Mapped[float | None] = mapped_column(Float)
+    monto: Mapped[str] = mapped_column(String(80), nullable=False)
+    acuerdo: Mapped[str] = mapped_column(String(120), default="", nullable=False)
+    fecha_acuerdo: Mapped[date | None] = mapped_column(Date)
+    acuerdo_usuario_id: Mapped[int | None] = mapped_column(Integer)
+    banco: Mapped[str] = mapped_column(String(80), default="", nullable=False)
+    clabe: Mapped[str] = mapped_column(String(18), default="", nullable=False)
+    aviso_en: Mapped[date | None] = mapped_column(Date)
+    aviso_usuario_id: Mapped[int | None] = mapped_column(Integer)
+    deposito_en: Mapped[date | None] = mapped_column(Date)
+    deposito_usuario_id: Mapped[int | None] = mapped_column(Integer)
+    usuario_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    creado_en: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+    solicitud: Mapped[Solicitud] = relationship(back_populates="reintegro")
+
+
 class PersonaSolicitud(Base):
     __tablename__ = "persona_solicitud"
 
@@ -201,6 +282,7 @@ class PersonaSolicitud(Base):
     numero_exterior: Mapped[str] = mapped_column(String(20), default="")
     numero_interior: Mapped[str] = mapped_column(String(20), default="")
     entre_calles: Mapped[str] = mapped_column(String(160), default="")
+    y_calle: Mapped[str] = mapped_column(String(160), default="")
     referencia_domicilio: Mapped[str] = mapped_column(String(160), default="")
     colonia: Mapped[str] = mapped_column(String(120), default="")
     localidad_domicilio: Mapped[str] = mapped_column(String(120), default="")
@@ -233,6 +315,23 @@ class Queja(Base):
     creado_en: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
     respondido_en: Mapped[datetime | None] = mapped_column(DateTime)
     solicitud: Mapped[Solicitud] = relationship(back_populates="quejas")
+
+
+class MovimientoPresupuesto(Base):
+    __tablename__ = "movimiento_presupuesto"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    programa: Mapped[str] = mapped_column(String(8), nullable=False)
+    tipo: Mapped[str] = mapped_column(String(32), nullable=False)
+    monto: Mapped[int] = mapped_column(Integer, nullable=False)
+    fecha: Mapped[date] = mapped_column(Date, nullable=False)
+    motivo: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    acuerdo: Mapped[str] = mapped_column(String(120), default="", nullable=False)
+    origen: Mapped[str] = mapped_column(String(40), default="", nullable=False)
+    sesion: Mapped[str] = mapped_column(String(120), default="", nullable=False)
+    detalle: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    usuario_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    creado_en: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
 
 
 class ArchivoGuardado(Base):

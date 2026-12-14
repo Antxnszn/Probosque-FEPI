@@ -39,10 +39,17 @@ import { GuardaSesion } from './features/tramite/Cascaron';
 import { BandejaDelegacion, EntradaRecepcion, PuertaCuentas } from './features/tramite/PuertaCuentas';
 import { DetalleConvocatoria, FormularioConvocatoria, PaginaConvocatorias } from './features/tramite/Convocatorias';
 import { FormularioSolicitud } from './features/tramite/Solicitudes';
+import { VisitaTecnica } from './features/tramite/VisitaTecnica';
+import { InformeVisita } from './features/tramite/InformeVisita';
 import { AvisosSolicitante, ExpedienteSolicitante, NuevaCuenta, QuejaSolicitante, ResultadosConvocatoria } from './features/tramite/Pantallas';
 import { BandejaComite, ExpedienteComite, ResultadosComite } from './features/tramite/Comite';
-import { BandejaFinanzas, BandejaSeguimiento, ContratoFinanzas, ExpedienteSeguimiento } from './features/tramite/Formalizacion';
-import { BandejaEntregasFiduciaria, BandejaEntregasFinanzas, EntregaFiduciaria, EntregaFinanzas } from './features/tramite/Entregas';
+import { ListasTecnica, SesionComite } from './features/tramite/ListasVista';
+import { BandejaAdhesion, SubirAdhesion } from './features/tramite/Adhesion';
+import { DatosPagoFinanzas } from './features/tramite/Formalizacion';
+import { BandejaPeriodo, BandejaSeguimiento, ExpedientePeriodo, ExpedienteSeguimiento } from './features/tramite/Seguimiento';
+import { BandejaReintegros, ExpedienteReintegro } from './features/tramite/Reintegro';
+import { PresupuestoFinanzas } from './features/tramite/Presupuesto';
+import { BandejaPedidosFiduciaria, BandejaPedidosFinanzas, PaginaPedido, PaginaPedidos, PedidoFiduciaria, PedidoFinanzas } from './features/tramite/Pedidos';
 import { BandejaArchivo, BandejaQuejas, Indicadores } from './features/tramite/Cierre';
 
 export function App() {
@@ -60,17 +67,37 @@ export function App() {
           <Route path="/visor" element={<ForestViewerPage />} />
           <Route path="/gestion" element={<GestionEstructuraPage />} />
           <Route path="/tramite" element={<PuertaCuentas />} />
+          <Route path="/tramite/comite/reintegros" element={<BandejaReintegros puesto="comite" base="/tramite/comite/reintegros" />} />
+          <Route path="/tramite/comite/reintegros/:id" element={<ExpedienteReintegro puesto="comite" base="/tramite/comite/reintegros" />} />
           <Route path="/tramite/comite" element={<BandejaComite />} />
+          <Route path="/tramite/comite/sesion" element={<SesionComite />} />
           <Route path="/tramite/comite/resultados" element={<ResultadosComite />} />
+          <Route path="/tramite/listas" element={<ListasTecnica />} />
+          <Route path="/tramite/adhesion" element={<BandejaAdhesion />} />
+          <Route path="/tramite/adhesion/:id" element={<SubirAdhesion />} />
+          <Route path="/tramite/pedidos" element={<PaginaPedidos />} />
+          <Route path="/tramite/pedidos/:id" element={<PaginaPedido />} />
           <Route path="/tramite/comite/:id" element={<ExpedienteComite />} />
-          <Route path="/tramite/finanzas" element={<BandejaFinanzas />} />
-          <Route path="/tramite/finanzas/entregas" element={<BandejaEntregasFinanzas />} />
-          <Route path="/tramite/finanzas/entregas/:id" element={<EntregaFinanzas />} />
-          <Route path="/tramite/finanzas/:id" element={<ContratoFinanzas />} />
-          <Route path="/tramite/fiduciaria" element={<BandejaEntregasFiduciaria />} />
-          <Route path="/tramite/fiduciaria/:id" element={<EntregaFiduciaria />} />
+          <Route path="/tramite/finanzas" element={<Navigate to="/tramite/finanzas/pagos" replace />} />
+          <Route path="/tramite/finanzas/reintegros" element={<BandejaReintegros puesto="finanzas" base="/tramite/finanzas/reintegros" />} />
+          <Route path="/tramite/finanzas/reintegros/:id" element={<ExpedienteReintegro puesto="finanzas" base="/tramite/finanzas/reintegros" />} />
+          <Route path="/tramite/finanzas/pagos" element={<DatosPagoFinanzas />} />
+          <Route path="/tramite/finanzas/presupuesto" element={<PresupuestoFinanzas />} />
+          <Route path="/tramite/finanzas/entregas" element={<Navigate to="/tramite/finanzas/pedidos" replace />} />
+          <Route path="/tramite/finanzas/entregas/:id" element={<Navigate to="/tramite/finanzas/pedidos" replace />} />
+          <Route path="/tramite/finanzas/pedidos" element={<BandejaPedidosFinanzas />} />
+          <Route path="/tramite/finanzas/pedidos/:id" element={<PedidoFinanzas />} />
+          <Route path="/tramite/finanzas/:id" element={<Navigate to="/tramite/finanzas/pagos" replace />} />
+          <Route path="/tramite/fiduciaria/reintegros" element={<BandejaReintegros puesto="fiduciaria" base="/tramite/fiduciaria/reintegros" />} />
+          <Route path="/tramite/fiduciaria/reintegros/:id" element={<ExpedienteReintegro puesto="fiduciaria" base="/tramite/fiduciaria/reintegros" />} />
+          <Route path="/tramite/fiduciaria" element={<BandejaPedidosFiduciaria />} />
+          <Route path="/tramite/fiduciaria/:id" element={<PedidoFiduciaria />} />
+          <Route path="/tramite/periodo" element={<BandejaPeriodo />} />
+          <Route path="/tramite/periodo/:id" element={<ExpedientePeriodo />} />
           <Route path="/tramite/seguimiento" element={<BandejaSeguimiento />} />
           <Route path="/tramite/seguimiento/:id" element={<ExpedienteSeguimiento />} />
+          <Route path="/tramite/juridica/reintegros" element={<BandejaReintegros puesto="unidad_juridica" base="/tramite/juridica/reintegros" />} />
+          <Route path="/tramite/juridica/reintegros/:id" element={<ExpedienteReintegro puesto="unidad_juridica" base="/tramite/juridica/reintegros" />} />
           <Route path="/tramite/bandeja" element={<BandejaDelegacion />} />
           <Route path="/tramite/recepcion" element={<EntradaRecepcion />} />
           <Route path="/tramite/solicitantes" element={<Navigate to="/tramite/bandeja" replace />} />
@@ -88,6 +115,8 @@ export function App() {
           <Route path="/tramite/convocatorias/:id" element={<DetalleConvocatoria />} />
           <Route path="/tramite/solicitudes/nueva" element={<FormularioSolicitud />} />
           <Route path="/tramite/solicitudes/:id" element={<FormularioSolicitud />} />
+          <Route path="/tramite/solicitudes/:id/visita" element={<VisitaTecnica />} />
+          <Route path="/tramite/solicitudes/:id/informe-visita" element={<InformeVisita />} />
 
           {/* Legacy Auth */}
           <Route path="/login" element={<LoginPage />} />

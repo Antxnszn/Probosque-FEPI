@@ -45,7 +45,26 @@ export function MapaPoligono({ vertices, onChange, className, lectura = false, m
       alCambiar.current?.([...actuales.current, { lat: evento.latlng.lat, lng: evento.latlng.lng }]);
     });
     mapa.current = creado;
+    const observador = new ResizeObserver(() => {
+      const elemento = nodo.current;
+      const vista = mapa.current;
+      if (!elemento || !vista) return;
+      const ancho = elemento.clientWidth;
+      const alto = elemento.clientHeight;
+      if (ancho < 40 || alto < 40) return;
+      const medido = vista.getSize();
+      if (Math.abs(medido.x - ancho) < 2 && Math.abs(medido.y - alto) < 2) return;
+      vista.invalidateSize();
+      const zona = limites(fondo.current);
+      const predio = limites(dibujo.current);
+      let encuadre = zona?.isValid() ? zona : null;
+      if (soloLectura.current && encuadre && predio?.isValid() && !encuadre.contains(predio)) encuadre = encuadre.extend(predio);
+      else if (!encuadre && predio?.isValid()) encuadre = predio;
+      if (encuadre?.isValid()) vista.fitBounds(encuadre, { padding: [16, 16] });
+    });
+    observador.observe(creado.getContainer());
     return () => {
+      observador.disconnect();
       creado.remove();
       mapa.current = null;
     };

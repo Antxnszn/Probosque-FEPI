@@ -5,7 +5,8 @@ import { abrirArchivo, apiTramite, leerCuenta, pesosDe, PROGRAMAS } from './clie
 import type { Solicitud } from './Solicitudes';
 
 type Entrega = { id: number; fecha: string; tipo: string; monto: string; documento_id: number; confirmada: boolean };
-type Expediente = Solicitud & { nombre_solicitante: string; entregas?: Entrega[] };
+type Pago = { documento_id: number | null; nombre: string; titulo: string; monto: string | null; porcentaje: number | null; monto_inicial: string | null; texto: string };
+type Expediente = Solicitud & { nombre_solicitante: string; entregas?: Entrega[]; pago?: Pago };
 const mensaje = (error: unknown) => error instanceof Error ? error.message : 'No se pudo completar la operación';
 
 function Permitido({ puesto, children }: { puesto: string; children: ReactNode }) {
@@ -20,14 +21,14 @@ function fechaDe(valor: string) {
 }
 
 export function BandejaEntregasFinanzas() {
-  return <Bandeja puesto="administracion_finanzas" ruta="/finanzas/entregas" destino="/tramite/finanzas/entregas" titulo="Entregas" texto="En esta pantalla están los contratos ya formalizados a los que se les deja el aviso de una entrega hecha." nota="Pago por Servicios Ambientales lo avisa la fiduciaria. Quien no tiene contrato formalizado no aparece." />;
+  return <Bandeja puesto="administracion_finanzas" ruta="/finanzas/entregas" destino="/tramite/finanzas/entregas" titulo="Entregas" texto="En esta pantalla están las personas cuyo contrato de adhesión ya está en el expediente. Cada renglón muestra el primer pago de la lista y el aviso de una entrega ya realizada." nota="Pago por Servicios Ambientales lo avisa la fiduciaria. Navidad no tiene entrega en dinero." vacio="No hay contratos de adhesión en esta sección." />;
 }
 
 export function BandejaEntregasFiduciaria() {
-  return <Bandeja puesto="fiduciaria" ruta="/fiduciaria/entregas" destino="/tramite/fiduciaria" titulo="Entregas de PSAHEM" texto="En esta pantalla están los contratos de Pago por Servicios Ambientales a los que se les deja el aviso del cheque." nota="El aviso no se enlaza al fideicomiso ni a un banco." />;
+  return <Bandeja puesto="fiduciaria" ruta="/fiduciaria/entregas" destino="/tramite/fiduciaria" titulo="Entregas de PSAHEM" texto="En esta pantalla están los contratos de Pago por Servicios Ambientales a los que se les deja el aviso del cheque." nota="El aviso no se enlaza al fideicomiso ni a un banco." vacio="No hay contratos de Pago por Servicios Ambientales en esta sección." />;
 }
 
-function Bandeja({ puesto, ruta, destino, titulo, texto, nota }: { puesto: string; ruta: string; destino: string; titulo: string; texto: string; nota: string }) {
+function Bandeja({ puesto, ruta, destino, titulo, texto, nota, vacio }: { puesto: string; ruta: string; destino: string; titulo: string; texto: string; nota: string; vacio: string }) {
   const [filas, setFilas] = useState<Expediente[]>([]);
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(true);
@@ -37,15 +38,15 @@ function Bandeja({ puesto, ruta, destino, titulo, texto, nota }: { puesto: strin
   return <Permitido puesto={puesto}>
     <h1>{titulo}</h1>
     <p className="subtitle">{texto}</p>
-    {error ? <p className="aviso">{error}</p> : cargando ? <p>Cargando entregas...</p> : <div className="tabla" style={{ overflowX: 'auto' }}><table><thead><tr><th>Folio</th><th>Solicitante y predio</th><th>Programa</th><th>Aviso</th><th></th></tr></thead><tbody>
-      {filas.map((fila) => <tr key={fila.id}><td>{fila.folio || 'Sin folio'}</td><td>{fila.nombre_solicitante}<br />{fila.nombre_predio || 'Sin predio'}</td><td>{PROGRAMAS[fila.programa] || fila.programa}</td><td>{fila.entregas?.length ? 'Con aviso' : 'Sin aviso'}</td><td><Link className="btn btn-outline" style={{ margin: '8px 0' }} to={`${destino}/${fila.id}`}>Abrir</Link></td></tr>)}
-    </tbody></table>{filas.length === 0 ? <p className="nota" style={{ padding: 16 }}>No hay contratos formalizados en esta sección.</p> : null}</div>}
+    {error ? <p className="aviso">{error}</p> : cargando ? <p>Cargando entregas...</p> : <div className="tabla" style={{ overflowX: 'auto' }}><table><thead><tr><th>Folio</th><th>Solicitante y predio</th><th>Programa</th><th>Primer pago</th><th>Aviso</th><th></th></tr></thead><tbody>
+      {filas.map((fila) => <tr key={fila.id}><td>{fila.folio || 'Sin folio'}</td><td>{fila.nombre_solicitante}<br />{fila.nombre_predio || 'Sin predio'}</td><td>{PROGRAMAS[fila.programa] || fila.programa}</td><td>{fila.pago?.monto_inicial ? pesosDe(fila.pago.monto_inicial) : 'Sin monto'}</td><td>{fila.entregas?.length ? 'Con aviso' : 'Sin aviso'}</td><td><Link className="btn btn-outline" style={{ margin: '8px 0' }} to={`${destino}/${fila.id}`}>Abrir</Link></td></tr>)}
+    </tbody></table>{filas.length === 0 ? <p className="nota" style={{ padding: 16 }}>{vacio}</p> : null}</div>}
     <p className="nota" style={{ marginTop: 12 }}>{nota}</p>
   </Permitido>;
 }
 
 export function EntregaFinanzas() {
-  return <Detalle puesto="administracion_finanzas" ruta="/finanzas/entregas" volver="/tramite/finanzas/entregas" texto="En esta pantalla se guardan la fecha, el concepto, el monto y el comprobante de una entrega ya realizada. La ministración que sigue al informe se registra con otro aviso." />;
+  return <Detalle puesto="administracion_finanzas" ruta="/finanzas/entregas" volver="/tramite/finanzas/entregas" texto="En esta pantalla están el contrato de adhesión, el monto de la lista publicada y el aviso de una entrega ya realizada. La ministración que sigue al informe se registra con otro aviso." />;
 }
 
 export function EntregaFiduciaria() {
@@ -97,6 +98,15 @@ function Detalle({ puesto, ruta, volver, texto, nota }: { puesto: string; ruta: 
     {error ? <p className="aviso">{error}</p> : null}
     {fila ? <>
       <p className="nota">{fila.nombre_predio || 'Sin predio'} · {PROGRAMAS[fila.programa] || fila.programa} · {fila.folio || 'Sin folio'}. La entrega ya se hizo fuera del sistema.</p>
+      {fila.pago ? <section className="bloque">
+        <h2>{fila.pago.titulo || 'Contrato de adhesión'}</h2>
+        {fila.pago.documento_id ? <button type="button" className="btn btn-outline" onClick={() => abrirArchivo(`/api/tramite/v1/solicitudes/${fila.id}/archivos/${fila.pago?.documento_id}`).catch((causa) => setError(mensaje(causa)))}>{fila.pago.nombre || 'Ver contrato'}</button> : <p className="nota">Sin archivo</p>}
+        {fila.pago.texto ? <p className="nota" style={{ marginTop: 12 }}>{fila.pago.texto}</p> : null}
+        <div className="aviso-datos" style={{ marginTop: 12 }}>
+          <p>{fila.pago.monto ? `Monto de la lista ${pesosDe(fila.pago.monto)}` : 'La lista no trae monto para esta solicitud.'}</p>
+          {fila.pago.monto_inicial ? <p>Primer pago {pesosDe(fila.pago.monto_inicial)}</p> : null}
+        </div>
+      </section> : null}
       {(fila.entregas || []).map((item, indice) => <section className="bloque" key={item.id}>
         <div className="consulta-cabecera">
           <h2>Aviso {indice + 1}</h2>

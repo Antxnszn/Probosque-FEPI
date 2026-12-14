@@ -77,7 +77,20 @@ function fuentesDe(cuenta: CuentaTramite): Fuente[] {
       { id: 'avisos', ruta: '/solicitudes', firma: firmaAvisos },
     ];
   }
-  if (cuenta.puesto === 'delegacion' || cuenta.puesto === 'unidad_juridica' || cuenta.puesto === 'area_tecnica') {
+  if (cuenta.puesto === 'delegacion') {
+    return [
+      { id: 'bandeja', ruta: '/solicitudes', firma: firmaLista },
+      { id: 'pedidos', ruta: '/delegacion/pedidos', firma: firmaLista },
+      { id: 'periodo', ruta: '/delegacion/seguimiento', firma: firmaLista },
+    ];
+  }
+  if (cuenta.puesto === 'area_tecnica') {
+    return [
+      { id: 'bandeja', ruta: '/solicitudes', firma: firmaLista },
+      { id: 'pedidos', ruta: '/tecnica/pedidos', firma: firmaLista },
+    ];
+  }
+  if (cuenta.puesto === 'unidad_juridica') {
     return [{ id: 'bandeja', ruta: '/solicitudes', firma: firmaLista }];
   }
   if (cuenta.puesto === 'comite') return [{ id: 'bandeja', ruta: '/comite/solicitudes', firma: firmaLista }];
@@ -85,10 +98,10 @@ function fuentesDe(cuenta: CuentaTramite): Fuente[] {
   if (cuenta.puesto === 'administracion_finanzas') {
     return [
       { id: 'contratos', ruta: '/finanzas/solicitudes', firma: firmaLista },
-      { id: 'entregas', ruta: '/finanzas/entregas', firma: firmaLista },
+      { id: 'pedidos', ruta: '/finanzas/pedidos', firma: firmaLista },
     ];
   }
-  if (cuenta.puesto === 'fiduciaria') return [{ id: 'entregas', ruta: '/fiduciaria/entregas', firma: firmaLista }];
+  if (cuenta.puesto === 'fiduciaria') return [{ id: 'pedidos', ruta: '/fiduciaria/pedidos', firma: firmaLista }];
   if (cuenta.puesto === 'gestion_documental') return [{ id: 'expedientes', ruta: '/archivo/solicitudes', firma: firmaCierres }];
   if (cuenta.puesto === 'uippe') {
     return [

@@ -129,3 +129,18 @@ export async function abrirArchivo(ruta: string) {
   const blob = await respuesta.blob();
   window.open(URL.createObjectURL(blob));
 }
+
+export async function descargarArchivo(ruta: string, nombre: string) {
+  const token = localStorage.getItem(CLAVE);
+  const respuesta = await fetch(ruta, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!respuesta.ok) {
+    if (token && respuesta.status === 401) irAConvocatoriasPublicas();
+    throw new Error('No se pudo descargar el archivo');
+  }
+  const url = URL.createObjectURL(await respuesta.blob());
+  const enlace = document.createElement('a');
+  enlace.href = url;
+  enlace.download = nombre;
+  enlace.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

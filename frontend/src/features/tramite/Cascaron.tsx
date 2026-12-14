@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
-import { RUTA_PUBLICA, irAConvocatoriasPublicas, leerCuenta, tokenVencido, type CuentaTramite } from './cliente';
+import { PROGRAMAS, RUTA_PUBLICA, irAConvocatoriasPublicas, leerCuenta, tokenVencido, type CuentaTramite } from './cliente';
 import { marcasMenu } from './notificaciones';
 import './tramite.css';
 
@@ -55,12 +55,15 @@ function menuDe(cuenta: CuentaTramite | null, ruta: string) {
   }
   if (cuenta.puesto === 'administracion_finanzas') return [
     { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
-    { id: 'contratos', nombre: 'Contratos', to: '/tramite/finanzas' },
-    { id: 'entregas', nombre: 'Entregas', to: '/tramite/finanzas/entregas' },
+    { id: 'presupuesto', nombre: 'Presupuesto', to: '/tramite/finanzas/presupuesto' },
+    { id: 'pagos', nombre: 'Datos de pago', to: '/tramite/finanzas/pagos' },
+    { id: 'pedidos', nombre: 'Pedidos de pago', to: '/tramite/finanzas/pedidos' },
+    { id: 'reintegros', nombre: 'Reintegros', to: '/tramite/finanzas/reintegros' },
   ];
   if (cuenta.puesto === 'fiduciaria') return [
     { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
-    { id: 'entregas', nombre: 'Entregas', to: '/tramite/fiduciaria' },
+    { id: 'pedidos', nombre: 'Pedidos de cheque', to: '/tramite/fiduciaria' },
+    { id: 'reintegros', nombre: 'Reintegros', to: '/tramite/fiduciaria/reintegros' },
   ];
   if (cuenta.puesto === 'seguimiento') return [
     { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
@@ -82,19 +85,34 @@ function menuDe(cuenta: CuentaTramite | null, ruta: string) {
   if (cuenta.puesto === 'comite') return [
     { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
     { id: 'bandeja', nombre: 'Bandeja', to: '/tramite/comite' },
-    { id: 'resultados', nombre: 'Resultados', to: '/tramite/comite/resultados' },
+    { id: 'sesion', nombre: 'Sesión', to: '/tramite/comite/sesion' },
+    { id: 'resultados', nombre: 'Publicación', to: '/tramite/comite/resultados' },
+    { id: 'reintegros', nombre: 'Reintegros', to: '/tramite/comite/reintegros' },
   ];
   if (cuenta.puesto === 'delegacion') {
     return [
       { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
       { id: 'bandeja', nombre: 'Bandeja', to: '/tramite/bandeja' },
       { id: 'recepcion', nombre: 'Recepción', to: ruta.startsWith('/tramite/solicitudes/') ? ruta : '/tramite/recepcion' },
+      { id: 'pedidos', nombre: 'Pedidos de pago', to: '/tramite/pedidos' },
+      { id: 'periodo', nombre: 'Seguimiento', to: '/tramite/periodo' },
     ];
   }
-  if (cuenta.puesto === 'unidad_juridica' || cuenta.puesto === 'area_tecnica') {
+  if (cuenta.puesto === 'area_tecnica') {
     return [
       { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
       { id: 'bandeja', nombre: 'Bandeja', to: '/tramite/bandeja' },
+      { id: 'listas', nombre: 'Listas', to: '/tramite/listas' },
+      { id: 'adhesion', nombre: 'Adhesión', to: '/tramite/adhesion' },
+      { id: 'pedidos', nombre: 'Pedidos de pago', to: '/tramite/pedidos' },
+      ...(ruta.startsWith('/tramite/solicitudes/') ? [{ id: 'dictamen', nombre: 'Dictamen', to: ruta }] : []),
+    ];
+  }
+  if (cuenta.puesto === 'unidad_juridica') {
+    return [
+      { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
+      { id: 'bandeja', nombre: 'Bandeja', to: '/tramite/bandeja' },
+      { id: 'reintegros', nombre: 'Reintegros', to: '/tramite/juridica/reintegros' },
       ...(ruta.startsWith('/tramite/solicitudes/') ? [{ id: 'dictamen', nombre: 'Dictamen', to: ruta }] : []),
     ];
   }
@@ -103,10 +121,16 @@ function menuDe(cuenta: CuentaTramite | null, ruta: string) {
 
 function activoDe(ruta: string, cuenta: CuentaTramite | null) {
   if (cuenta?.puesto === 'administracion_finanzas') {
-    if (ruta.startsWith('/tramite/finanzas/entregas')) return 'entregas';
-    return ruta.startsWith('/tramite/finanzas') ? 'contratos' : 'inicio';
+    if (ruta.startsWith('/tramite/finanzas/reintegros')) return 'reintegros';
+    if (ruta.startsWith('/tramite/finanzas/presupuesto')) return 'presupuesto';
+    if (ruta.startsWith('/tramite/finanzas/pedidos') || ruta.startsWith('/tramite/finanzas/entregas')) return 'pedidos';
+    if (ruta.startsWith('/tramite/finanzas/pagos') || ruta.startsWith('/tramite/finanzas')) return 'pagos';
+    return 'inicio';
   }
-  if (cuenta?.puesto === 'fiduciaria') return ruta.startsWith('/tramite/fiduciaria') ? 'entregas' : 'inicio';
+  if (cuenta?.puesto === 'fiduciaria') {
+    if (ruta.startsWith('/tramite/fiduciaria/reintegros')) return 'reintegros';
+    return ruta.startsWith('/tramite/fiduciaria') ? 'pedidos' : 'inicio';
+  }
   if (cuenta?.puesto === 'seguimiento') return ruta.startsWith('/tramite/seguimiento') ? 'expedientes' : 'inicio';
   if (cuenta?.puesto === 'gestion_documental') return ruta.startsWith('/tramite/archivo') ? 'expedientes' : 'inicio';
   if (cuenta?.puesto === 'uippe') {
@@ -114,13 +138,29 @@ function activoDe(ruta: string, cuenta: CuentaTramite | null) {
     return ruta.startsWith('/tramite/archivo') ? 'expedientes' : 'inicio';
   }
   if (cuenta?.puesto === 'organo_control') return ruta.startsWith('/tramite/quejas') ? 'quejas' : 'inicio';
-  if (cuenta?.puesto === 'comite') return ruta.startsWith('/tramite/comite/resultados') ? 'resultados' : ruta.startsWith('/tramite/comite') ? 'bandeja' : 'inicio';
-  if (cuenta?.puesto === 'unidad_juridica' || cuenta?.puesto === 'area_tecnica') {
+  if (cuenta?.puesto === 'comite') {
+    if (ruta.startsWith('/tramite/comite/reintegros')) return 'reintegros';
+    if (ruta.startsWith('/tramite/comite/resultados')) return 'resultados';
+    if (ruta.startsWith('/tramite/comite/sesion')) return 'sesion';
+    return ruta.startsWith('/tramite/comite') ? 'bandeja' : 'inicio';
+  }
+  if (cuenta?.puesto === 'area_tecnica') {
+    if (ruta.startsWith('/tramite/pedidos')) return 'pedidos';
+    if (ruta.startsWith('/tramite/adhesion')) return 'adhesion';
+    if (ruta.startsWith('/tramite/listas')) return 'listas';
+    if (ruta.startsWith('/tramite/solicitudes')) return 'dictamen';
+    if (ruta.startsWith('/tramite/bandeja')) return 'bandeja';
+    return 'inicio';
+  }
+  if (cuenta?.puesto === 'unidad_juridica') {
+    if (ruta.startsWith('/tramite/juridica/reintegros')) return 'reintegros';
     if (ruta.startsWith('/tramite/solicitudes')) return 'dictamen';
     if (ruta.startsWith('/tramite/bandeja')) return 'bandeja';
     return 'inicio';
   }
   if (cuenta?.puesto === 'delegacion') {
+    if (ruta.startsWith('/tramite/periodo')) return 'periodo';
+    if (ruta.startsWith('/tramite/pedidos')) return 'pedidos';
     if (ruta.startsWith('/tramite/bandeja') || ruta.startsWith('/tramite/solicitantes')) return 'bandeja';
     if (ruta.startsWith('/tramite/recepcion') || ruta.startsWith('/tramite/solicitudes')) return 'recepcion';
     return 'inicio';
@@ -145,7 +185,7 @@ function rolDe(cuenta: CuentaTramite) {
   if (cuenta.puesto === 'unidad_juridica') return 'Dictamina en lo jurídico';
   if (cuenta.puesto === 'area_tecnica') return 'Dictamina en lo técnico';
   if (cuenta.puesto === 'comite') return 'Comité de Admisión y Seguimiento';
-  if (cuenta.puesto === 'administracion_finanzas') return 'Formaliza el contrato';
+  if (cuenta.puesto === 'administracion_finanzas') return 'Consulta los datos de pago';
   if (cuenta.puesto === 'seguimiento') return 'Da seguimiento al apoyo';
   if (cuenta.puesto === 'gestion_documental') return 'Archiva los expedientes';
   if (cuenta.puesto === 'uippe') return 'Consulta los indicadores';
@@ -154,13 +194,14 @@ function rolDe(cuenta: CuentaTramite) {
   return 'Personal de PROBOSQUE';
 }
 
-function Chip({ cuenta }: { cuenta: CuentaTramite | null }) {
+function Chip({ cuenta, programa }: { cuenta: CuentaTramite | null; programa?: string }) {
   if (!cuenta) return <div className="document-chip">Trámite de apoyos 2026</div>;
   const rol = rolDe(cuenta);
   return (
-    <div className="document-chip" title={`${cuenta.nombre}. ${rol}`}>
+    <div className="document-chip" title={[cuenta.nombre, rol, programa].filter(Boolean).join('. ')}>
       <strong>{cuenta.nombre}</strong>
       <small>{rol}</small>
+      {programa ? <small>{programa}</small> : null}
     </div>
   );
 }
@@ -208,8 +249,9 @@ function usarPuntos(cuenta: CuentaTramite | null, ruta: string) {
   return puntos;
 }
 
-export function Cascaron({ children, publico = false }: { children: ReactNode; chip?: string; publico?: boolean }) {
+export function Cascaron({ children, publico = false, programa }: { children: ReactNode; chip?: string; publico?: boolean; programa?: string }) {
   const cuenta = leerCuenta();
+  const nombrePrograma = programa ? PROGRAMAS[programa] : undefined;
   const ruta = useLocation().pathname;
   const puntos = usarPuntos(publico ? null : cuenta, ruta);
 
@@ -218,7 +260,7 @@ export function Cascaron({ children, publico = false }: { children: ReactNode; c
       <div className="state-logo"><div className="crest" aria-hidden="true">✥</div><span>GOBIERNO DEL<br />ESTADO DE MÉXICO</span></div>
       <div className="topbar-divider" />
       <Link to={cuenta ? '/tramite' : RUTA_PUBLICA} className="probosque">PROB<span className="brand-o">◉</span>SQUE<small>Estado de México</small></Link>
-      <Chip cuenta={publico ? null : cuenta} />
+      <Chip cuenta={publico ? null : cuenta} programa={nombrePrograma} />
       <Bosque />
     </header>
   );
@@ -235,7 +277,7 @@ export function Cascaron({ children, publico = false }: { children: ReactNode; c
         <aside>
           <div className="sidebar-brand">
             <div className="sidebar-logo" aria-hidden="true">♣</div>
-            <div><strong>{cuenta.nombre}</strong><small>{rolDe(cuenta)}</small></div>
+            <div><strong>{cuenta.nombre}</strong><small>{rolDe(cuenta)}</small>{nombrePrograma ? <small className="sidebar-programa">{nombrePrograma}</small> : null}</div>
           </div>
           <nav>
             {menuDe(cuenta, ruta).map((item) => (

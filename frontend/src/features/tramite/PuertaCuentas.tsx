@@ -163,10 +163,10 @@ function Sesion({ cuenta }: { cuenta: CuentaTramite }) {
   if (cuenta.puesto === 'delegacion') return <InicioDelegacion />;
   if (cuenta.puesto === 'unidad_juridica') return <InicioJuridico />;
   if (cuenta.puesto === 'area_tecnica') return <InicioTecnico />;
-  if (cuenta.puesto === 'comite') return <><h1>Comité de Admisión y Seguimiento</h1><p className="subtitle">En esta pantalla se consultan los expedientes y se registran las resoluciones del comité.</p><div className="rejilla"><Link className="card" to="/tramite/comite"><h2>Bandeja</h2><p>Solicitudes con folio y su resolución.</p></Link><Link className="card" to="/tramite/comite/resultados"><h2>Resultados</h2><p>Las tres listas y el PDF de la convocatoria.</p></Link></div></>;
-  if (cuenta.puesto === 'administracion_finanzas') return <><h1>Formalización</h1><p className="subtitle">En esta pantalla se guarda el contrato ya firmado y el aviso de una entrega ya realizada.</p><div className="rejilla"><Link className="card" to="/tramite/finanzas"><h2>Contratos</h2><p>La versión firmada y los compromisos en renglones.</p></Link><Link className="card" to="/tramite/finanzas/entregas"><h2>Entregas</h2><p>Fecha, concepto, monto y comprobante. El sistema no paga.</p></Link></div></>;
-  if (cuenta.puesto === 'fiduciaria') return <><h1>FIPASAHEM</h1><p className="subtitle">En esta pantalla se guarda el aviso del cheque nominativo de una entrega ya realizada.</p><div className="rejilla"><Link className="card" to="/tramite/fiduciaria"><h2>Entregas</h2><p>Cheque nominativo. Sin enlace al fideicomiso ni a un banco.</p></Link></div></>;
-  if (cuenta.puesto === 'seguimiento') return <><h1>Seguimiento</h1><p className="subtitle">En esta pantalla están los contratos ya formalizados. Cada expediente muestra los compromisos, la verificación, el informe y el cierre del apoyo.</p><div className="rejilla"><Link className="card" to="/tramite/seguimiento"><h2>Expedientes</h2><p>Los compromisos, la verificación, el informe y el cierre.</p></Link></div></>;
+  if (cuenta.puesto === 'comite') return <><h1>Comité de Admisión y Seguimiento</h1><p className="subtitle">En esta pantalla se consultan los expedientes y se registran las resoluciones del comité.</p><div className="rejilla"><Link className="card" to="/tramite/comite"><h2>Bandeja</h2><p>Solicitudes con folio y su resolución.</p></Link><Link className="card" to="/tramite/comite/sesion"><h2>Sesión</h2><p>El cálculo de cada programa y sus criterios de priorización.</p></Link><Link className="card" to="/tramite/comite/resultados"><h2>Publicación</h2><p>Las tres listas de cada programa, después del acta.</p></Link><Link className="card" to="/tramite/comite/reintegros"><h2>Reintegros</h2><p>Hallazgos de la delegación y el acuerdo que pide el dinero de vuelta.</p></Link></div></>;
+  if (cuenta.puesto === 'administracion_finanzas') return <><h1>Administración y Finanzas</h1><p className="subtitle">En esta pantalla se consulta la bolsa de cada programa, los datos bancarios del expediente y las solicitudes de recurso que ya turnó el área técnica.</p><div className="rejilla"><Link className="card" to="/tramite/finanzas/presupuesto"><h2>Presupuesto</h2><p>La bolsa de cada programa y los movimientos del ejercicio.</p></Link><Link className="card" to="/tramite/finanzas/pagos"><h2>Datos de pago</h2><p>Banco, número de cuenta y CLABE guardados con el contrato de adhesión.</p></Link><Link className="card" to="/tramite/finanzas/pedidos"><h2>Pedidos de pago</h2><p>Aviso de la transferencia o del cheque que ya se emitió. El monto queda fijo.</p></Link><Link className="card" to="/tramite/finanzas/reintegros"><h2>Reintegros</h2><p>Cuenta de PROBOSQUE y el depósito que ya se hizo fuera del sistema.</p></Link></div></>;
+  if (cuenta.puesto === 'fiduciaria') return <><h1>FIPASAHEM</h1><p className="subtitle">En esta pantalla se guarda el aviso del cheque nominativo que ya se emitió.</p><div className="rejilla"><Link className="card" to="/tramite/fiduciaria"><h2>Pedidos de cheque</h2><p>Fecha y póliza. Sin enlace al fideicomiso ni a un banco.</p></Link><Link className="card" to="/tramite/fiduciaria/reintegros"><h2>Reintegros</h2><p>Cuenta del fideicomiso y el depósito de Pago por Servicios Ambientales.</p></Link></div></>;
+  if (cuenta.puesto === 'seguimiento') return <><h1>Seguimiento</h1><p className="subtitle">En esta pantalla están los expedientes cuyo contrato de adhesión ya está guardado. Cada paquete se consulta y se marca completo o pendiente.</p><div className="rejilla"><Link className="card" to="/tramite/seguimiento"><h2>Expedientes</h2><p>Visitas, cierre del programa y marca del paquete.</p></Link></div></>;
   if (cuenta.puesto === 'gestion_documental') return <><h1>Gestión documental</h1><p className="subtitle">En esta pantalla se consultan las solicitudes cerradas y sus tres expedientes.</p><div className="rejilla"><Link className="card" to="/tramite/archivo"><h2>Expedientes</h2><p>Pagos, predio y administrativo. Solo si la solicitud ya tiene cierre.</p></Link></div></>;
   if (cuenta.puesto === 'uippe') return <><h1>UIPPE</h1><p className="subtitle">En esta pantalla se consultan los expedientes del cierre y los conteos del ejercicio.</p><div className="rejilla"><Link className="card" to="/tramite/archivo"><h2>Expedientes</h2><p>Las tres descargas de cada solicitud cerrada.</p></Link><Link className="card" to="/tramite/indicadores"><h2>Indicadores</h2><p>Beneficiario, lista de espera y fuera del programa.</p></Link></div></>;
   if (cuenta.puesto === 'organo_control') return <><h1>Órgano Interno de Control</h1><p className="subtitle">En esta pantalla se leen las quejas del apoyo y se guarda la respuesta.</p><div className="rejilla"><Link className="card" to="/tramite/quejas"><h2>Quejas</h2><p>Nombre, programa, predio y texto. La respuesta queda en el aviso de quien la presentó.</p></Link></div></>;
@@ -174,8 +174,7 @@ function Sesion({ cuenta }: { cuenta: CuentaTramite }) {
     return (
       <div className="space-y-6">
         <h1>Solicitudes</h1>
-        <p className="subtitle">Ves lo enviado en todas las delegaciones. Desde aquí no se recibe ni se corrige.</p>
-        <TablaSolicitudes encabezado="Solicitudes enviadas" texto="Abre una para consultar lo que se llenó." />
+        <TablaSolicitudes encabezado="" texto="" />
       </div>
     );
   }
@@ -216,6 +215,7 @@ function InicioJuridico() {
       <p className="subtitle">En esta pantalla se entra a las solicitudes ya recibidas para registrar el dictamen jurídico.</p>
       <section className="rejilla">
         <Link className="card" to="/tramite/bandeja"><strong>Bandeja</strong><span>Solicitudes recibidas, con folio, listas para el dictamen.</span></Link>
+        <Link className="card" to="/tramite/juridica/reintegros"><strong>Reintegros</strong><span>Avisos de reintegro que todavía no tienen depósito.</span></Link>
       </section>
     </>
   );
@@ -227,7 +227,10 @@ function InicioTecnico() {
       <h1>Dictamen técnico</h1>
       <p className="subtitle">En esta pantalla se entra a las solicitudes con dictamen jurídico para registrar el dictamen técnico.</p>
       <section className="rejilla">
-        <Link className="card" to="/tramite/bandeja"><strong>Bandeja</strong><span>Solicitudes con dictamen jurídico. El técnico se guarda con un PDF y la marca factible o no factible.</span></Link>
+        <Link className="card" to="/tramite/bandeja"><strong>Bandeja</strong><span>Consulta las solicitudes recibidas y en dictaminación.</span></Link>
+        <Link className="card" to="/tramite/listas"><strong>Listas</strong><span>Factibles y no factibles de los cinco programas, con los criterios de priorización.</span></Link>
+        <Link className="card" to="/tramite/adhesion"><strong>Adhesión</strong><span>Contratos de adhesión de las personas beneficiarias.</span></Link>
+        <Link className="card" to="/tramite/pedidos"><strong>Pedidos de pago</strong><span>Oficios que ya mandaron las delegaciones, para turnarlos.</span></Link>
       </section>
     </>
   );
@@ -241,6 +244,8 @@ function InicioDelegacion() {
       <section className="rejilla">
         <Link className="card" to="/tramite/bandeja"><strong>Bandeja</strong><span>Solicitudes enviadas a esta delegación, con el nombre de quien las envió.</span></Link>
         <Link className="card" to="/tramite/recepcion"><strong>Recepción</strong><span>Lo que se llenó, el mapa del predio y el shapefile.</span></Link>
+        <Link className="card" to="/tramite/pedidos"><strong>Pedidos de pago</strong><span>Oficio de solicitud de pago de cada ministración.</span></Link>
+        <Link className="card" to="/tramite/periodo"><strong>Seguimiento</strong><span>Visitas del apoyo y el cierre de cada programa.</span></Link>
       </section>
     </>
   );
@@ -253,7 +258,7 @@ export function BandejaDelegacion() {
   return (
     <Cascaron>
       <h1>Bandeja</h1>
-      <p className="subtitle">{juridica ? 'En esta pantalla se consultan las solicitudes ya recibidas.' : tecnica ? 'En esta pantalla se consultan las solicitudes con dictamen jurídico.' : `Solicitudes enviadas a ${cuenta?.delegacion || 'tu delegación'}. Abre una para ver el predio, el mapa y el shapefile.`}</p>
+      <p className="subtitle">{tecnica ? 'En esta pantalla se consultan las solicitudes con dictamen jurídico para registrar el dictamen técnico.' : juridica ? 'En esta pantalla se consultan las solicitudes ya recibidas.' : `Solicitudes enviadas a ${cuenta?.delegacion || 'tu delegación'}. Abre una para ver el predio, el mapa y el shapefile.`}</p>
       <TablaSolicitudes encabezado="" texto="" />
     </Cascaron>
   );

@@ -2,9 +2,10 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { PROGRAMAS, PUESTOS, abrirArchivo, apiTramite, leerCuenta, pesosDe } from './cliente';
 import { Cascaron } from './Cascaron';
-
+import { PeriodoBeneficiario, type Periodo } from './Seguimiento';
 type Fila = {
   id: number;
+  fo_pb_501_preliminar?: { id: number; nombre: string } | null;
   programa: string;
   nombre_predio?: string;
   municipio: string;
@@ -21,7 +22,7 @@ type Fila = {
   fecha_visita?: string | null;
   correccion?: string;
   fecha_limite_subsanacion?: string | null;
-  revision_delegacion?: { archivo_id: number; correcto: boolean; nota: string; titulo?: string }[];
+  revision_delegacion?: { archivo_id: number; correcto?: boolean | null; nota?: string; titulo?: string }[];
   dictamen_juridico?: string;
   dictamen_tecnico?: string;
   revision_juridica?: { archivo_id: number; correcto: boolean; nota: string; titulo?: string }[];
@@ -30,8 +31,7 @@ type Fila = {
   anexos?: { clave: string; titulo: string; documento_id: number | null }[];
   contrato?: { formalizado: boolean; documento_id: number; clabe?: string; compromisos: { id: number; texto: string; marcado: boolean; documento_id: number | null }[] } | null;
   entregas?: { id: number; fecha: string; tipo: string; monto: string; documento_id: number; confirmada: boolean }[];
-  verificacion?: { clave: string; titulo: string; documento_id: number | null }[];
-  informe?: { marca: string; correccion?: string; archivos: { clave: string; titulo: string; documento_id: number | null }[] };
+  periodo?: Periodo;
   cierre?: { tipo: string; texto: string; archivos: { clave: string; titulo: string; documento_id: number | null }[] };
   quejas?: { id: number; texto: string; respuesta: string }[];
   archivos?: { id: number; clase: string; nombre: string }[];
@@ -43,7 +43,7 @@ function fechaDe(valor?: string | null) {
 }
 
 export function DetalleCorreccion({ correccion, revision, fecha }: { correccion?: string; revision?: Fila['revision_delegacion']; fecha?: string | null }) {
-  const documentos = (revision || []).filter((item) => !item.correcto);
+  const documentos = (revision || []).filter((item) => item.correcto === false);
   let general = (correccion || '').trim();
   for (const item of documentos) {
     general = general.split(`${item.titulo}: ${item.nota}`).join(' ');
@@ -183,19 +183,8 @@ export function ExpedienteSolicitante() {
           <AvisosEntrega fila={fila} onCambio={(actual) => setFilas((lista) => lista.map((item) => item.id === actual.id ? actual : item))} onError={setError} />
         </section>
       ))}
-      {filas.filter((fila) => (fila.verificacion || []).some((pieza) => pieza.documento_id)).map((fila) => (
-        <section className="bloque" key={`verificacion-${fila.id}`}>
-          <h2>Verificación{filas.length > 1 ? ` · ${fila.nombre_predio || 'Solicitud'}` : ''}</h2>
-          {(fila.verificacion || []).filter((pieza) => pieza.documento_id).map((pieza) => (
-            <div key={pieza.clave} className="compromiso" style={{ marginTop: 12 }}>
-              <p>{pieza.titulo}</p>
-              <button type="button" className="btn btn-outline" onClick={() => abrirArchivo(`/api/tramite/v1/solicitudes/${fila.id}/archivos/${pieza.documento_id}`)}>Ver archivo</button>
-            </div>
-          ))}
-        </section>
-      ))}
-      {filas.filter((fila) => fila.contrato?.formalizado).map((fila) => (
-        <InformeBeneficiario key={`informe-${fila.id}`} fila={fila} onCambio={(actual) => setFilas((lista) => lista.map((item) => item.id === actual.id ? actual : item))} onError={setError} />
+      {filas.filter((fila) => fila.periodo?.abierto).map((fila) => (
+        <PeriodoBeneficiario key={`periodo-${fila.id}`} fila={fila} onCambio={(actual) => setFilas((lista) => lista.map((item) => item.id === actual.id ? actual : item))} onError={setError} />
       ))}
       {filas.filter((fila) => fila.cierre?.tipo).map((fila) => (
         <section className="bloque" key={`cierre-${fila.id}`}>
@@ -218,68 +207,6 @@ function textoCierre(tipo?: string) {
   if (tipo === 'terminacion') return 'Terminación';
   if (tipo === 'reintegro') return 'Reintegro';
   return 'Cierre';
-}
-
-function textoInforme(marca: string, hayArchivo: boolean) {
-  if (marca === 'aprobado') return 'Aprobado';
-  if (marca === 'pendiente') return 'Pendiente';
-  return hayArchivo ? 'Sin aprobación' : '';
-}
-
-function InformeBeneficiario({ fila, onCambio, onError }: { fila: Fila; onCambio: (fila: Fila) => void; onError: (texto: string) => void }) {
-  const [ocupado, setOcupado] = useState(false);
-  const piezas = fila.informe?.archivos || [];
-  const hayArchivo = piezas.some((pieza) => pieza.documento_id);
-  const texto = textoInforme(fila.informe?.marca || '', hayArchivo);
-  async function guardar(evento: FormEvent<HTMLFormElement>) {
-    evento.preventDefault();
-    const formulario = evento.currentTarget;
-    const datos = new FormData(formulario);
-    const elegidas = piezas.filter((pieza) => {
-      const archivo = datos.get(pieza.clave);
-      return archivo instanceof File && archivo.name;
-    });
-    if (elegidas.length === 0) {
-      onError('Elige el PDF del informe');
-      return;
-    }
-    setOcupado(true);
-    try {
-      let actual = fila;
-      for (const pieza of elegidas) {
-        const cuerpo = new FormData();
-        cuerpo.set('clave', pieza.clave);
-        cuerpo.set('archivo', datos.get(pieza.clave) as File);
-        actual = await apiTramite<Fila>(`/solicitudes/${fila.id}/informe`, { method: 'POST', body: cuerpo });
-      }
-      onCambio(actual);
-      onError('');
-      formulario.reset();
-    } catch (causa) {
-      onError(causa instanceof Error ? causa.message : 'No se pudo guardar el informe');
-    } finally {
-      setOcupado(false);
-    }
-  }
-  if (piezas.length === 0) return null;
-  return <section className="bloque">
-    <h2>Informe final{fila.nombre_predio ? ` · ${fila.nombre_predio}` : ''}</h2>
-    <p className="nota">En este apartado se entrega el informe. Si queda pendiente, la corrección aparece junto al archivo.</p>
-    <form onSubmit={guardar}>
-      <div className="opciones">
-        {piezas.map((pieza) => <div key={pieza.clave} className="campo">
-          <label>{pieza.titulo}<input type="file" name={pieza.clave} accept="application/pdf,.pdf" /></label>
-          {pieza.documento_id ? <button type="button" className="btn btn-outline" onClick={() => abrirArchivo(`/api/tramite/v1/solicitudes/${fila.id}/archivos/${pieza.documento_id}`).catch((causa) => onError(causa instanceof Error ? causa.message : 'No se pudo abrir el archivo'))}>Ver archivo</button> : <span className="nota">Sin archivo</span>}
-        </div>)}
-      </div>
-      {texto ? <p style={{ marginTop: 12 }}><span className={fila.informe?.marca === 'aprobado' ? 'estado' : fila.informe?.marca === 'pendiente' ? 'estado espera' : 'estado vacio'}>{texto}</span></p> : null}
-      {fila.informe?.marca === 'pendiente' && (fila.informe.correccion || '').trim() ? <div className="correccion-detalle" style={{ marginTop: 12 }}>
-        <p className="correccion-etiqueta">Corrección</p>
-        <p>{fila.informe.correccion}</p>
-      </div> : null}
-      <button className="btn btn-primary" disabled={ocupado} style={{ marginTop: 16 }}>{ocupado ? 'Guardando...' : 'Guardar informe'}</button>
-    </form>
-  </section>;
 }
 
 function ListaAvisos({ titulo, vacio, children }: { titulo: string; vacio: boolean; children: ReactNode }) {
@@ -394,7 +321,7 @@ export function AvisosSolicitante() {
               <p key={item.archivo_id}>{item.titulo || 'Apartado'}: {item.nota}</p>
             )) : null}
             {(fila.archivos || []).filter((archivo) => archivo.clase === 'fo_pb_505').map((archivo) => (
-              <button key={archivo.id} type="button" className="btn btn-outline" style={{ marginTop: 12 }} onClick={() => abrirArchivo(`/api/tramite/v1/solicitudes/${fila.id}/archivos/${archivo.id}`)}>FO-PB-505</button>
+              <button key={archivo.id} type="button" className="btn btn-outline" style={{ marginTop: 12 }} onClick={() => abrirArchivo(`/api/tramite/v1/solicitudes/${fila.id}/archivos/${archivo.id}`)}>Dictamen jurídico</button>
             ))}
           </article>
         ))}

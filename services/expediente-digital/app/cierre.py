@@ -99,8 +99,8 @@ def registrar_cierre(solicitud_id: int, tipo: str = Form(...), db: Session = Dep
         raise HTTPException(status_code=409, detail="El apoyo ya tiene cierre")
     if fila.estado != "formalizada":
         raise HTTPException(status_code=404, detail="La solicitud no existe")
-    if fila.informe_marca != "aprobado":
-        raise HTTPException(status_code=422, detail="Si el informe no está aprobado, no se cierra el apoyo")
+    if fila.informe_marca != "completo":
+        raise HTTPException(status_code=422, detail="Si el paquete de seguimiento no está completo, no se cierra el apoyo")
     fila.cierre_tipo = tipo
     fila.estado = "cerrada"
     _generar(fila, quien["id"], db)
@@ -109,7 +109,7 @@ def registrar_cierre(solicitud_id: int, tipo: str = Form(...), db: Session = Dep
     db.expire(fila, ["documentos"])
     fila = fila_de(db, fila.id)
     uniformar_nombres(fila)
-    respuesta = {**serializar(fila), "nombre_solicitante": fila.nombre_solicitante}
+    respuesta = {**serializar(fila, quien), "nombre_solicitante": fila.nombre_solicitante}
     db.commit()
     return respuesta
 
