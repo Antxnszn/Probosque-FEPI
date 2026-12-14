@@ -93,3 +93,9 @@ La consulta de solo lectura `--listar`, ejecutada el 14 de diciembre de 2026, co
 - `.venv/`: entorno Python existente, administrado con `uv`.
 
 La utilidad heredada `herramientas/recibir_predios_cc.py` opera mediante API y su opción `--aplicar` cambia expedientes; no forma parte del flujo visual ni debe emplearse cuando la prueba esté limitada a la interfaz gráfica.
+
+## Corrección en curso: BUG-PSA-002
+
+El informe independiente convertía todos los arreglos a texto al cargar, incluidos los objetos de `tramos`. La captura y la validación del servicio utilizan esos objetos en CC, PSA, RHF y PS; MFS utiliza mediciones escalares. Se ajustó el informe para conservar la estructura y mostrar las mediciones por tramo, además de los campos de cuenca, afectaciones y agua de PSA. El historial muestra los objetos como valores legibles.
+
+La prueba de regresión del frontend comprueba la conservación de estructuras de los cuatro programas y las claves PSA. Las 19 pruebas existentes del servicio de informes pasaron. Sigue pendiente verificar desde la interfaz el ciclo completo de edición, guardado, recarga y finalización con datos de prueba, incluidos documentos e historial; por ello el defecto no se considera cerrado. No se ha reproducido el posible HTTP 422 original mediante una ejecución de interfaz.
