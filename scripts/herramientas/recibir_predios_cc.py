@@ -96,7 +96,7 @@ def argumentos():
 def main():
     a = argumentos()
     api = API(a.port)
-    from cc_automation.credenciales import CredencialesLocales
+    from cc_automation.comun.credenciales import CredencialesLocales
     password = CredencialesLocales.password()
     cuenta = api.pedir('POST', '/sesion', {'correo': a.correo, 'password': password, 'clase': 'personal'})
     if cuenta.get('puesto') != 'delegacion' or normalizar(cuenta.get('delegacion')) != normalizar(a.delegacion) or cuenta.get('activo') is not True:

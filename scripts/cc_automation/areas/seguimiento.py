@@ -8,11 +8,11 @@ from pathlib import Path
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 from playwright.sync_api import Page, sync_playwright
-from cc_automation.credenciales import CredencialesLocales
-from cc_automation.delegacion import DelegacionAutomation
-from cc_automation.flujo import pdf_ficticio
-from cc_automation.modelos import BASE, ROOT
-from cc_automation.registro_solicitante import api_get
+from cc_automation.comun.credenciales import CredencialesLocales
+from cc_automation.areas.delegacion import DelegacionAutomation
+from cc_automation.comun.flujo import pdf_ficticio
+from cc_automation.comun.modelos import BASE, ROOT
+from cc_automation.comun.registro_solicitante import api_get
 
 LOG = logging.getLogger(__name__)
 

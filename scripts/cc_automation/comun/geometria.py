@@ -4,7 +4,7 @@ import math
 import struct
 from pathlib import Path
 
-CONTORNOS = Path(__file__).resolve().parents[2] / 'frontend/src/features/tramite/contornosMunicipio.ts'
+CONTORNOS = Path(__file__).resolve().parents[3] / 'frontend/src/features/tramite/contornosMunicipio.ts'
 PRJ = 'GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433],AUTHORITY["EPSG","4326"]]'
 
 

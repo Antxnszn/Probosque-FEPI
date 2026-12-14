@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 BASE = 'http://localhost:8080'
 PASOS = ('Refrendos', 'Solicitante', 'Predio', 'Datos técnicos', 'FO-PB-502', 'Documentos', 'Declaraciones', 'Revisión')
 
@@ -29,6 +29,7 @@ class Configuracion:
     folio: str = ''
     convocatoria_id: int | None = None
     accion: str = 'revisar'
+    programa: str = 'CC'
 
 @dataclass
 class Evidencia:
@@ -40,3 +41,4 @@ class Evidencia:
     http_errores: list[dict[str, Any]] = field(default_factory=list)
     errores_playwright: list[str] = field(default_factory=list)
     estado_final: str = 'NOT_VERIFIED'
+    programa: str = 'CC'

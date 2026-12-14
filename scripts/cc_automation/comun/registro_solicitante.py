@@ -11,7 +11,7 @@ from playwright.sync_api import expect, sync_playwright
 BASE = 'http://localhost:8080'
 API = '/api/tramite/v1'
 EMAIL = 'solicitante01@example.test'
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 # Nombres y denominaciones ficticios, exclusivos del entorno de pruebas.
 CASOS = {
@@ -111,28 +111,83 @@ def login(page, email, password):
     page.wait_for_function("Boolean(localStorage.getItem('fepi_tramite_token'))")
 
 
-def find_convocatoria(page, requested_id):
+def find_convocatoria(page, requested_id=None, programa: str = 'CC'):
+    from cc_automation.comun.cuentas_programa import CUENTAS_POR_PROGRAMA
+
+    programa = programa.strip().upper()
+
+    if programa not in CUENTAS_POR_PROGRAMA:
+        raise ValueError(f'Programa no soportado: {programa}')
+
     rows = api_get(page, '/convocatorias')
-    candidates = [r for r in rows if r.get('estado') == 'publicada'
-                  and r.get('lectura') == 'Recepción abierta'
-                  and any((p.get('clave') if isinstance(p, dict) else p) == 'CC'
-                          for p in r.get('programas', []))]
+
+    candidates = [
+        row for row in rows
+        if row.get('estado') == 'publicada'
+        and row.get('lectura') == 'Recepción abierta'
+        and any(
+            (p.get('clave') if isinstance(p, dict) else p) == programa
+            for p in row.get('programas', [])
+        )
+    ]
+
     if requested_id is not None:
-        candidates = [r for r in candidates if r['id'] == requested_id]
+        candidates = [
+            row for row in candidates
+            if row['id'] == requested_id
+        ]
+
     if len(candidates) != 1:
-        ids = [r['id'] for r in candidates]
-        raise RuntimeError(f'Se requiere una convocatoria CC abierta inequívoca. IDs encontrados: {ids}. Usa --convocatoria-id si hay varias.')
+        ids = [row['id'] for row in candidates]
+
+        raise RuntimeError(
+            f'Se requiere una convocatoria {programa} abierta e inequívoca. '
+            f'IDs encontrados: {ids}. '
+            'Usa --convocatoria-id si hay varias.'
+        )
+
     return candidates[0]
 
 
-def open_step(page, convocatoria_id):
-    query = urlencode({'convocatoria': convocatoria_id, 'programa': 'CC'})
+def open_step(page, convocatoria_id: int, programa: str = 'CC'):
+    from cc_automation.comun.cuentas_programa import CUENTAS_POR_PROGRAMA
+
+    programa = programa.strip().upper()
+
+    if programa not in CUENTAS_POR_PROGRAMA:
+        raise ValueError(f'Programa no soportado: {programa}')
+
+    query = urlencode({
+        'convocatoria': convocatoria_id,
+        'programa': programa
+    })
+
     page.goto(f'{BASE}/tramite/solicitudes/nueva?{query}')
+
     card = page.locator('.form-card')
-    expect(card.get_by_role('heading', name='Refrendos', exact=True)).to_be_visible()
+
+    expect(
+        card.get_by_role('heading', name='Refrendos', exact=True)
+    ).to_be_visible()
+
     card.get_by_role('radio', name='No', exact=True).check()
-    card.get_by_role('button', name='Siguiente', exact=True).click()
-    expect(card.get_by_role('heading', name=re.compile('Datos generales de la persona solicitante', re.I))).to_be_visible()
+
+    card.get_by_role(
+        'button',
+        name='Siguiente',
+        exact=True
+    ).click()
+
+    expect(
+        card.get_by_role(
+            'heading',
+            name=re.compile(
+                'Datos generales de la persona solicitante',
+                re.I
+            )
+        )
+    ).to_be_visible()
+
     return card
 
 
@@ -268,7 +323,7 @@ def main():
         return
     print(f"Caso seleccionado: {CASOS[caso]['tipo']}")
     print('Grupos de prueba: ' + '; '.join(GRUPOS[key] for key in groups))
-    from cc_automation.credenciales import CredencialesLocales
+    from cc_automation.comun.credenciales import CredencialesLocales
     password = CredencialesLocales.password()
     selected = [caso]
     evidence = ROOT / 'evidencias' / 'CC' / 'solicitante'

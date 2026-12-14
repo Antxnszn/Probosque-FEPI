@@ -1,32 +1,57 @@
 """Automatización visual de recepción y visita técnica, sin persistencia automática."""
+
 import argparse
+
 import json
+
 import logging
+
 import os
+
 import re
+
 from datetime import date, datetime, timedelta
+
 from pathlib import Path
+
 from urllib.parse import urlparse
+
 from urllib.request import Request, urlopen
+
 from playwright.sync_api import Page, sync_playwright
-from cc_automation.credenciales import CredencialesLocales
-from cc_automation.geometria import generar
-from cc_automation.flujo import pdf_ficticio
-from cc_automation.modelos import BASE, ROOT
-from cc_automation.registro_solicitante import api_get
+
+from cc_automation.comun.credenciales import CredencialesLocales
+
+from cc_automation.comun.geometria import generar
+
+from cc_automation.comun.flujo import pdf_ficticio
+
+from cc_automation.comun.modelos import BASE
+
+ROOT = Path(__file__).resolve().parents[2]
+
+from cc_automation.comun.registro_solicitante import api_get
+
+
 
 LOG = logging.getLogger(__name__)
 
+
+
 class DelegacionAutomation:
-    """Prepara en pantalla un expediente CC ficticio para revisión humana."""
+    """Prepara expedientes ficticios CC y PSA para revisión humana."""
     def __init__(self) -> None:
+        self.programa = 'CC'
+        self.convocatoria_id = None
         self.resultado: dict = {'resultados': [], 'errores_http': [], 'capturas': [], 'estado_final': 'NOT_VERIFIED'}
-        self.carpeta: Path = ROOT / 'evidencias' / 'CC' / 'delegaciones' / datetime.now().strftime('%Y%m%d_%H%M%S_%f')
+        self.carpeta: Path = ROOT / 'evidencias' / self.programa / 'delegaciones' / datetime.now().strftime('%Y%m%d_%H%M%S_%f')
         self.control = {'solicitud_id': None, 'permitir': None, 'terminar': False}
+
 
     def registrar(self, etapa: str, estado: str, detalle: str) -> None:
         self.resultado['resultados'].append({'etapa': etapa, 'estado': estado, 'detalle': detalle})
         print(f'[{estado}] {etapa}: {detalle}', flush=True)
+
 
     def seguridad(self, page: Page) -> None:
         def route(r):
@@ -48,10 +73,12 @@ class DelegacionAutomation:
         page.route('**/*', route)
         page.on('response', lambda r: self.resultado['errores_http'].append({'estado': r.status, 'url': r.url.split('?')[0]}) if r.status >= 400 else None)
 
+
     def captura(self, page: Page, nombre: str) -> None:
         path = self.carpeta / f'{nombre}.png'
         page.screenshot(path=str(path), full_page=True)
         self.resultado['capturas'].append(str(path))
+
 
     def login(self, page: Page, correo: str) -> dict:
         page.goto(BASE + '/tramite')
@@ -69,17 +96,27 @@ class DelegacionAutomation:
         page.wait_for_function("Boolean(localStorage.getItem('fepi_tramite_token'))")
         return cuenta
 
+
     def seleccionar(self, page: Page, cuenta: dict, identificador: int | None) -> dict:
         filas = api_get(page, '/solicitudes')
-        claves = ('ficticio', 'ficticia', 'cc-test', 'demo-predio', 'predio de prueba')
-        filas = [f for f in filas if f.get('programa') == 'CC' and f.get('delegacion') == cuenta.get('delegacion') and any(k in str(f.get('nombre_predio','')).casefold() for k in claves) and f.get('estado') in ('enviada','recibida')]
+        if not cuenta.get('delegacion'):
+            raise RuntimeError('La cuenta no tiene delegación asignada.')
+        claves = ('ficticio', 'ficticia', f'{self.programa.lower()}-test', 'demo-predio', 'predio de prueba')
+        filas = [f for f in filas
+                 if f.get('programa') == self.programa
+                 and f.get('delegacion') == cuenta['delegacion']
+                 and f.get('estado') in ('enviada', 'recibida')
+                 and any(k in str(f.get('nombre_predio', '')).casefold() for k in claves)]
+        if self.convocatoria_id is not None:
+            filas = [f for f in filas if f.get('convocatoria_id') == self.convocatoria_id]
+        if self.programa == 'PSA':
+            filas = [f for f in filas if re.fullmatch(r'PREDIO FICTICIO PSA-TEST-0[1-5]', str(f.get('nombre_predio', '')).strip(), re.I)]
         if identificador is not None:
             filas = [f for f in filas if f.get('id') == identificador]
         if not filas:
-            raise RuntimeError('No existe un expediente CC ficticio enviado o recibido en esta delegación.')
+            raise RuntimeError(f'No existe un expediente {self.programa} ficticio enviado o recibido compatible con esta delegación, convocatoria e ID.')
         filas.sort(key=lambda f: (f['estado'] != 'enviada', f['id']))
         return filas[0]
-
     def recepcion(self, page: Page, fila: dict, revision: str) -> None:
         detalle = api_get(page, f"/solicitudes/{fila['id']}")
         if detalle.get('revision_delegacion'):
@@ -110,10 +147,12 @@ class DelegacionAutomation:
         self.captura(page, 'recepcion')
         self.registrar('Recepción documental', 'PASS', f'Predio, {len(revisados)} documentos, fecha y observaciones capturados para prueba; la validez no se verifica.')
 
+
     def revisar_recepcion(self, page: Page, fila: dict) -> None:
         token = page.evaluate("localStorage.getItem('fepi_tramite_token')")
         if not token:
             raise RuntimeError('No se puede verificar la recepción sin sesión.')
+
 
         def autorizar(source, accion):
             rutas = {'comprobante': 'comprobante', 'correccion': 'correccion', 'borrador': 'revision-documental/borrador'}
@@ -122,6 +161,7 @@ class DelegacionAutomation:
             elif accion == 'terminar':
                 self.control['terminar'] = True
             return True
+
 
         page.expose_binding('cc_delegacion_accion', autorizar)
         page.evaluate(r'''() => {
@@ -169,30 +209,40 @@ class DelegacionAutomation:
             req = Request(f"{BASE}/api/tramite/v1/solicitudes/{fila['id']}", headers={'Authorization': f'Bearer {token}', 'Accept': 'application/json'})
             with urlopen(req, timeout=15) as response:
                 actual = json.load(response)
-            self.resultado.update({'estado_final': actual.get('estado'), 'folio': actual.get('folio')})
-            if actual.get('estado') == 'recibida' and actual.get('folio'):
+            self.resultado.update({'estado_final': actual.get('estado'), 'folio': actual.get('folio'), 'persistencia_verificada': False})
+            if self.resultado.get('revision_simulada') == 'correccion' and actual.get('estado') == 'subsanacion':
+                self.resultado['persistencia_verificada'] = True
+                self.registrar('Subsanación', 'PASS', 'Devolución para corrección verificada por API.')
+            elif self.resultado.get('revision_simulada') != 'correccion' and actual.get('estado') == 'recibida' and actual.get('folio'):
                 self.resultado['persistencia_verificada'] = True
                 self.registrar('Comprobante', 'PASS', f"Recepción verificada; folio {actual['folio']}.")
             else:
-                self.registrar('Comprobante', 'NOT_VERIFIED', f"Estado observado: {actual.get('estado')}; sin recepción confirmada.")
+                self.registrar('Comprobante', 'NOT_VERIFIED', f"Estado observado: {actual.get('estado')}; acción esperada no confirmada.")
         except Exception as exc:
             self.registrar('Verificación de recepción', 'NOT_VERIFIED', str(exc))
+
 
     def visita(self, page: Page, fila: dict) -> None:
         form = page.locator('form.validacion-forma')
         form.wait_for(timeout=10000)
-        for seccion in form.locator('section.tramo').all():
-            for nombre in ('Templada', 'Semiárida', 'Bosque tropical caducifolio'):
-                seccion.get_by_label(nombre, exact=True).check()
-            for zona in seccion.locator('.tramo-zona').all():
-                for etiqueta, valor in [('Densidad (%)', '70'), ('Edad (años)', '5'), ('Cobertura de bosque natural (%)', '10')]:
-                    control = zona.get_by_label(etiqueta, exact=True)
-                    control.fill(valor)
-                    if control.input_value() != valor:
-                        raise RuntimeError(f'No se conservó {etiqueta} en una zona de prueba.')
-        for etiqueta in ('Incendio esta temporada o la anterior', 'Otro pago por captura de carbono'):
-            form.locator('label').filter(has_text=re.compile('^' + re.escape(etiqueta))).locator('select').select_option('no')
-        superficie = str(fila.get('superficie_ha') or (fila.get('datos_tecnicos') or {}).get('superficie_total') or '2')
+        if self.programa == 'PSA':
+            self.mediciones_psa(form)
+            superficie = str(fila.get('superficie_ha') or '')
+            if not superficie or float(superficie) <= 0:
+                raise RuntimeError('PSA no tiene superficie geográfica positiva persistida. No se sustituirá por superficie declarada.')
+        else:
+            for seccion in form.locator('section.tramo').all():
+                for nombre in ('Templada', 'Semiárida', 'Bosque tropical caducifolio'):
+                    seccion.get_by_label(nombre, exact=True).check()
+                for zona in seccion.locator('.tramo-zona').all():
+                    for etiqueta, valor in [('Densidad (%)', '70'), ('Edad (años)', '5'), ('Cobertura de bosque natural (%)', '10')]:
+                        control = zona.get_by_label(etiqueta, exact=True)
+                        control.fill(valor)
+                        if control.input_value() != valor:
+                            raise RuntimeError(f'No se conservó {etiqueta} en una zona de prueba.')
+            for etiqueta in ('Incendio esta temporada o la anterior', 'Otro pago por captura de carbono'):
+                form.locator('label').filter(has_text=re.compile('^' + re.escape(etiqueta))).locator('select').select_option('no')
+            superficie = str(fila.get('superficie_ha') or (fila.get('datos_tecnicos') or {}).get('superficie_total') or '2')
         form.get_by_label('Superficie comprobada (ha)', exact=True).fill(superficie)
         form.get_by_label('Observaciones técnicas', exact=True).fill('PRUEBA DE SOFTWARE: mediciones sintéticas; no se realizó una visita de campo.')
         try:
@@ -201,6 +251,7 @@ class DelegacionAutomation:
             self.registrar('Polígono', 'PASS', 'Shapefile ficticio seleccionado; no representa un predio real.')
         except (ValueError, KeyError) as exc:
             self.registrar('Polígono', 'BLOCKED', str(exc))
+            return
         pdf = self.carpeta / 'diagnostico_ficticio.pdf'
         pdf_ficticio(pdf)
         form.locator('input[name=archivo]').set_input_files(str(pdf))
@@ -209,6 +260,38 @@ class DelegacionAutomation:
         self.registrar('Visita técnica', 'PASS', 'Mediciones y archivos de prueba seleccionados en pantalla; sin persistir.')
         self.informe(page, fila, geometria if 'geometria' in locals() else [], pdf)
 
+
+    def mediciones_psa(self, form) -> None:
+        # Valores sintéticos del escenario, no observaciones de campo.
+        for nombre in ('Bosque templado', 'Bosque tropical caducifolio', 'Vegetación semiárida'):
+            control = form.get_by_label(nombre, exact=True)
+            if nombre == 'Bosque templado':
+                control.check()
+            elif control.is_checked():
+                control.uncheck()
+        valores = {
+            'Cobertura arbolada (%)': '80',
+            'Superficie en cuenca alta (%)': '60',
+            'Superficie en cuenca media o baja (%)': '40',
+        }
+        for etiqueta, valor in valores.items():
+            control = form.get_by_label(etiqueta, exact=True)
+            control.fill(valor)
+            if control.input_value() != valor:
+                raise RuntimeError(f'No se conservó {etiqueta}.')
+        opciones = {
+            'Tala clandestina': 'no',
+            'Plagas o enfermedades': 'no',
+            'Incendio esta temporada o la anterior': 'no',
+            'Cambio de uso de suelo forestal': 'no',
+            'Corriente o cuerpo de agua': 'permanente',
+        }
+        for etiqueta, valor in opciones.items():
+            control = form.get_by_label(etiqueta, exact=True)
+            control.select_option(valor)
+            if control.input_value() != valor:
+                raise RuntimeError(f'No se conservó {etiqueta}.')
+        self.resultado['mediciones_psa_sinteticas'] = {'formacion': 'Bosque templado', **valores, **opciones}
     def informe(self, page: Page, fila: dict, geometria: list[Path], pdf: Path) -> None:
         informe = page.context.new_page()
         informe.set_default_timeout(5000)
@@ -218,26 +301,55 @@ class DelegacionAutomation:
         informe.get_by_label('Fecha efectiva de visita').fill(fila.get('fecha_visita') or date.today().isoformat())
         informe.get_by_label('Técnico que realizó la inspección').fill('Técnico ficticio de prueba')
         informe.get_by_label('Observaciones', exact=True).fill('PRUEBA DE SOFTWARE: datos simulados; no se realizó visita.')
-        for etiqueta, valor in [('Zona forestal','Templada, semiárida y bosque tropical caducifolio'),('Densidad de arbolado (%)','70'),('Edad de establecimiento (años)','5'),('Cobertura de bosque natural','10 %')]:
-            informe.get_by_label(etiqueta, exact=True).fill(valor)
-        informe.get_by_label('Otro mecanismo de compensación de carbono').select_option('no')
+        if self.programa == 'PSA':
+            for etiqueta, valor in (
+                ('Cobertura o zona forestal', 'Bosque templado'),
+                ('Cobertura forestal (%)', '80'),
+                ('Tipo de corriente o cuerpo de agua', 'Río o arroyo permanente'),
+            ):
+                informe.get_by_label(etiqueta, exact=True).fill(valor)
+            for etiqueta, valor in (
+                ('Corriente o cuerpo de agua', 'si'),
+                ('Evidencia de tala', 'no'),
+                ('Cambio de uso de suelo', 'no'),
+            ):
+                informe.get_by_label(etiqueta, exact=True).select_option(valor)
+        else:
+            for etiqueta, valor in [('Zona forestal','Templada, semiárida y bosque tropical caducifolio'),('Densidad de arbolado (%)','70'),('Edad de establecimiento (años)','5'),('Cobertura de bosque natural','10 %')]:
+                informe.get_by_label(etiqueta, exact=True).fill(valor)
+            informe.get_by_label('Otro mecanismo de compensación de carbono').select_option('no')
         for extension, ruta in zip(('shp','shx','dbf'), geometria):
             informe.locator(f'input[name={extension}]').set_input_files(str(ruta))
         informe.locator('input[name=archivo]').set_input_files(str(pdf))
         for control in informe.locator('input:not([type=hidden]):not([type=checkbox]), select, textarea').all():
             if control.is_enabled() and (not control.input_value() if control.get_attribute('type') != 'file' else not control.evaluate('(e) => e.files.length')):
-                raise RuntimeError(f'Campo del informe sin completar: {control.get_attribute("name") or control.evaluate("e => e.closest(\"label\")?.innerText")}')
+                etiqueta = control.get_attribute("name") or control.evaluate('e => e.closest("label")?.innerText')
+                raise RuntimeError(f"Campo del informe sin completar: {etiqueta}")
         self.captura(informe, 'informe_visita')
         self.resultado['campos_informe'] = informe.locator('input, select, textarea').evaluate_all('es => es.map(e => ({etiqueta:e.closest("label")?.innerText || e.name || e.type, valor:e.type === "file" ? Array.from(e.files).map(f => f.name) : e.value}))')
         self.registrar('Informe de visita', 'NOT_VERIFIED', 'Campos capturados; adjuntar archivos y asociarlos requiere guardado, no autorizado.')
+
 
     def run(self) -> None:
         logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
         parser = argparse.ArgumentParser(description=__doc__)
         parser.add_argument('--correo', default='delegacion01@example.test')
-        parser.add_argument('--id', type=int, help='ID del expediente ficticio CC')
+        parser.add_argument('--id', type=int, help='ID del expediente ficticio')
+        parser.add_argument('--programa', type=str.upper, choices=('CC', 'PSA'), default='CC')
+        parser.add_argument('--convocatoria-id', type=int)
+        parser.add_argument('--etapa', choices=('auto', 'recepcion', 'visita'), default='auto')
         parser.add_argument('--revision', choices=('simulada', 'correccion'), default='simulada', help='Marcas para la recepción de prueba')
         args = parser.parse_args()
+        if args.id is not None and args.id <= 0:
+            parser.error('--id debe ser positivo')
+        if args.convocatoria_id is not None and args.convocatoria_id <= 0:
+            parser.error('--convocatoria-id debe ser positivo')
+        if args.programa == 'PSA' and (args.id is None or args.convocatoria_id is None):
+            parser.error('PSA requiere --id y --convocatoria-id para no elegir expedientes accidentalmente.')
+        self.programa = args.programa
+        self.convocatoria_id = args.convocatoria_id
+        self.resultado.update({'programa': self.programa, 'convocatoria_id': self.convocatoria_id, 'persistencia_verificada': False})
+        self.carpeta = ROOT / 'evidencias' / self.programa / 'delegaciones' / datetime.now().strftime('%Y%m%d_%H%M%S_%f')
         if not args.correo.lower().endswith('@example.test'):
             raise SystemExit('Solo se permiten cuentas de prueba @example.test.')
         self.carpeta.mkdir(parents=True)
@@ -251,7 +363,11 @@ class DelegacionAutomation:
                     self.seguridad(page)
                     cuenta = self.login(page, args.correo)
                     fila = self.seleccionar(page, cuenta, args.id)
-                    self.resultado.update({'solicitud_id': fila['id'], 'estado_inicial': fila['estado'], 'delegacion': fila['delegacion']})
+                    self.resultado.update({'solicitud_id': fila['id'], 'estado_inicial': fila['estado'], 'delegacion': fila['delegacion'], 'convocatoria_id': fila.get('convocatoria_id')})
+                    if args.etapa == 'recepcion' and fila['estado'] != 'enviada':
+                        raise RuntimeError('La recepción exige una solicitud enviada; no se repetirá una recepción existente.')
+                    if args.etapa == 'visita' and fila['estado'] != 'recibida':
+                        raise RuntimeError('La visita exige una solicitud recibida con folio.')
                     self.control['solicitud_id'] = fila['id']
                     page.goto(f"{BASE}/tramite/solicitudes/{fila['id']}")
                     page.locator('.review-grid').first.wait_for(timeout=15000)
@@ -260,6 +376,9 @@ class DelegacionAutomation:
                         if not any(x['estado'] == 'BLOCKED' for x in self.resultado['resultados']):
                             self.revisar_recepcion(page, fila)
                     else:
+                        if not fila.get('folio'):
+                            raise RuntimeError('El expediente recibido no tiene folio.')
+                        self.resultado['estado_final'] = fila['estado']
                         self.visita(page, fila)
                         print('Revisa la pantalla; las acciones de guardado están bloqueadas.')
                         input('Presiona Enter en esta terminal cuando termines: ')
@@ -276,9 +395,15 @@ class DelegacionAutomation:
             self.registrar('Ejecución', 'BLOCKED', str(exc))
         finally:
             (self.carpeta / 'resultado.json').write_text(json.dumps(self.resultado, ensure_ascii=False, indent=2), encoding='utf-8')
-            destino_flujo = os.environ.get('CC_FLUJO_DELEGACION_RESULTADO')
+            destino_flujo = os.environ.get(f'{self.programa}_FLUJO_DELEGACION_RESULTADO')
             if destino_flujo:
                 Path(destino_flujo).write_text(json.dumps(self.resultado, ensure_ascii=False, indent=2), encoding='utf-8')
             print(f'Evidencia: {self.carpeta}')
+        if self.resultado.get('estado_inicial') == 'enviada' and not self.resultado.get('persistencia_verificada'):
+            raise SystemExit(1)
         if any(r['estado'] in ('FAIL', 'BLOCKED') for r in self.resultado['resultados']):
             raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    DelegacionAutomation().run()

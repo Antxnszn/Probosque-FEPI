@@ -6,10 +6,10 @@ from pathlib import Path
 from getpass import getpass
 
 from playwright.sync_api import sync_playwright, expect
-from cc_automation.cuentas_programa import CUENTAS_CC
+from cc_automation.comun.cuentas_programa import CUENTAS_POR_PROGRAMA
 
 BASE_URL = "http://localhost:8080"
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 
 PERSONAL = [
     ("Convocatorias", "convocatorias", ""),
@@ -176,16 +176,43 @@ def create_applicant(browser, name, email, password):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Crear y verificar cuentas ficticias locales.')
-    parser.add_argument('--solo-cc', action='store_true', help='Crear únicamente los cinco solicitantes CC')
+    parser = argparse.ArgumentParser(
+        description='Crear y verificar cuentas ficticias locales.'
+    )
+
+    grupo = parser.add_mutually_exclusive_group()
+
+    grupo.add_argument(
+        '--solo-cc',
+        action='store_true',
+        help='Crear únicamente los cinco solicitantes CC'
+    )
+
+    grupo.add_argument(
+        '--programa',
+        type=str.upper,
+        choices=sorted(CUENTAS_POR_PROGRAMA),
+        help='Crear únicamente los solicitantes del programa seleccionado'
+    )
+
     args = parser.parse_args()
-    admin_email = "arranque@example.test"
-    from cc_automation.credenciales import CredencialesLocales
+
+    programa = args.programa or 'CC'
+    solo_solicitantes = args.solo_cc or args.programa is not None
+
+    cuentas_programa = CUENTAS_POR_PROGRAMA[programa]
+
+    admin_email = 'arranque@example.test'
+
+    from cc_automation.comun.credenciales import CredencialesLocales
+
     password = CredencialesLocales.password()
     admin_password = password
 
     if len(password) < 8:
-        raise ValueError("La contraseña requiere mínimo 8 caracteres")
+        raise ValueError(
+            'La contraseña requiere mínimo 8 caracteres'
+        )
 
     existing = get_existing_users()
 
@@ -194,74 +221,115 @@ def main():
     conflicts = []
     expected = {}
 
-    print(f"\nUsuarios registrados: {len(existing)}\n")
+    print('\n--- CREACIÓN DE USUARIOS ---')
+    print(f'Programa: {programa}')
+    print(f'Usuarios registrados: {len(existing)}')
+    print(f'Solicitantes objetivo: {len(cuentas_programa)}')
+    print(f'Crear personal: {"No" if solo_solicitantes else "Sí"}\n')
 
     with sync_playwright() as playwright:
+
         browser = playwright.chromium.launch(
             headless=False,
             slow_mo=350,
         )
 
-        page = browser.new_page()
-
         try:
-            admin_exists = any(
-                user["puesto"] == "super_admin"
-                for user in existing.values()
-            )
+            # ==========================================
+            # ADMINISTRADOR Y PERSONAL INSTITUCIONAL
+            # ==========================================
 
-            if not args.solo_cc:
+            if not solo_solicitantes:
+
+                page = browser.new_page()
+
+                admin_exists = any(
+                    user['puesto'] == 'super_admin'
+                    for user in existing.values()
+                )
+
                 if admin_exists:
-                    login_admin(page, admin_email, admin_password)
+                    login_admin(
+                        page,
+                        admin_email,
+                        admin_password
+                    )
                 else:
-                    create_admin(page, admin_email, admin_password)
+                    create_admin(
+                        page,
+                        admin_email,
+                        admin_password
+                    )
 
-            for name, role, delegation in PERSONAL:
-                if args.solo_cc:
-                    break
-                username = DELEGATION_EMAILS.get(
-                    delegation, role
-                )
-                email = f"{username}@example.test"
-                key = ("personal", email)
+                for name, role, delegation in PERSONAL:
 
-                expected[key] = (role, delegation or None)
+                    username = DELEGATION_EMAILS.get(
+                        delegation, role
+                    )
 
-                if key in existing:
-                    user = existing[key]
+                    email = f'{username}@example.test'
+                    key = ('personal', email)
 
-                    if (
-                        user["puesto"] != role
-                        or user["delegacion"] != (delegation or None)
-                        or not user["activo"]
-                    ):
-                        print(f"[CONFLICTO] {email}")
-                        conflicts.append(email)
-                    else:
-                        print(f"[EXISTENTE] {email}")
-                        skipped.append(email)
+                    expected[key] = (
+                        role,
+                        delegation or None
+                    )
 
-                    continue
+                    if key in existing:
 
-                create_staff(
-                    page, name, email, password,
-                    role, delegation
-                )
+                        user = existing[key]
 
-                created.append(email)
-                print(f"[CREADO] {email}")
+                        if (
+                            user['puesto'] != role
+                            or user['delegacion'] != (delegation or None)
+                            or not user['activo']
+                        ):
+                            print(f'[CONFLICTO] {email}')
+                            conflicts.append(email)
+                        else:
+                            print(f'[EXISTENTE] {email}')
+                            skipped.append(email)
 
-            for cuenta in CUENTAS_CC:
-                email = cuenta.correo
-                key = ("solicitante", email)
+                        continue
+
+                    create_staff(
+                        page,
+                        name,
+                        email,
+                        password,
+                        role,
+                        delegation
+                    )
+
+                    created.append(email)
+                    print(f'[CREADO] {email}')
+
+                page.close()
+
+            # ==========================================
+            # SOLICITANTES DEL PROGRAMA
+            # ==========================================
+
+            for cuenta in cuentas_programa:
+
+                email = cuenta.correo.lower()
+                key = ('solicitante', email)
+
                 expected[key] = (None, None)
 
                 if key in existing:
-                    if existing[key]["activo"]:
-                        print(f"[EXISTENTE] {email}")
+
+                    user = existing[key]
+
+                    if (
+                        user['activo']
+                        and user['puesto'] is None
+                        and user['delegacion'] is None
+                    ):
+                        print(f'[EXISTENTE] {email}')
                         skipped.append(email)
                     else:
-                        print(f"[CONFLICTO] {email}")
+                        print(f'[CONFLICTO] {email}')
                         conflicts.append(email)
 
                     continue
@@ -274,41 +342,76 @@ def main():
                 )
 
                 created.append(email)
-                print(f"[CREADO] {email}")
+                print(f'[CREADO] {email}')
 
         finally:
             browser.close()
 
+    # ==============================================
+    # VERIFICACIÓN FINAL
+    # ==============================================
+
     final_users = get_existing_users()
 
-    print("\n--- VERIFICACIÓN FINAL ---")
+    print('\n--- VERIFICACIÓN FINAL ---')
 
     valid = 0
 
     for key, (role, delegation) in expected.items():
+
         user = final_users.get(key)
 
         if (
             user
-            and user["activo"]
-            and user["puesto"] == role
-            and user["delegacion"] == delegation
+            and user['activo']
+            and user['puesto'] == role
+            and user['delegacion'] == delegation
         ):
-            print(f"[OK] {key[1]}")
+            print(f'[OK] {key[1]}')
             valid += 1
         else:
-            print(f"[ERROR] {key[1]}")
+            print(f'[ERROR] {key[1]}')
 
-    print("\n--- RESUMEN ---")
-    print(f"Creados:       {len(created)}")
-    print(f"Preexistentes: {len(skipped)}")
-    print(f"Conflictos:    {len(conflicts)}")
-    print(f"Verificados:   {valid}/{len(expected)}")
-    print(f"Total en BD:   {len(final_users)}")
+    # ==============================================
+    # DISTRIBUCIÓN POR PROGRAMA
+    # ==============================================
 
-    print('Las contraseñas se consultan desde el Llavero; no se muestran en pantalla.')
+    print('\n--- SOLICITANTES POR PROGRAMA ---')
 
-    if valid != len(expected):
+    total_programas = 0
+
+    for clave, cuentas in CUENTAS_POR_PROGRAMA.items():
+
+        cantidad = sum(
+            1 for cuenta in cuentas
+            if (
+                final_users.get(
+                    ('solicitante', cuenta.correo.lower()), {}
+                ).get('activo') is True
+            )
+        )
+
+        total_programas += cantidad
+
+        print(f'{clave}: {cantidad}/{len(cuentas)}')
+
+    # ==============================================
+    # RESUMEN
+    # ==============================================
+
+    print('\n--- RESUMEN ---')
+
+    print(f'Programa:               {programa}')
+    print(f'Creados:                {len(created)}')
+    print(f'Preexistentes:          {len(skipped)}')
+    print(f'Conflictos:             {len(conflicts)}')
+    print(f'Verificados:            {valid}/{len(expected)}')
+    print(f'Solicitantes programas: {total_programas}')
+    print(f'Total usuarios en BD:   {len(final_users)}')
+
+    print('\nLas contraseñas no se muestran en pantalla.')
+
+    if conflicts or valid != len(expected):
         raise SystemExit(1)
 
 

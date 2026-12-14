@@ -27,42 +27,100 @@ WHERE clase = 'solicitante' AND activo IS TRUE
 AND lower(correo) LIKE '%@example.test') AS t;"""
 
     def __init__(self, scripts: Path | None = None) -> None:
-        self.scripts = scripts or Path(__file__).resolve().parent.parent
+        self.scripts = scripts or Path(__file__).resolve().parents[2]
         self.compose = self.scripts.parent / 'infra' / 'docker-compose.yml'
 
-    def listar(self) -> list[Cuenta]:
+    def listar(self, programa: str | None = None) -> list[Cuenta]:
         if not self.compose.is_file():
             raise RuntimeError(f'No existe {self.compose}')
-        cmd = ['docker', 'compose', '-f', str(self.compose), 'exec', '-T', 'db',
-               'sh', '-c', 'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" '
-               '-d fepi_orquestador -At -c "$1"', 'sh', self.SQL]
-        try:
-            result = subprocess.run(cmd, cwd=self.scripts.parent, capture_output=True,
-                                    text=True, check=True, timeout=20)
-            rows = json.loads(result.stdout)
-            return [Cuenta(int(r['id']), str(r['nombre']), str(r['correo']))
-                    for r in rows if str(r['correo']).lower().endswith('@example.test')]
-        except (subprocess.SubprocessError, OSError, ValueError, KeyError) as exc:
-            raise RuntimeError('No se pudieron consultar los solicitantes locales. '
-                               'Comprueba Docker Compose y la base fepi_orquestador.') from exc
 
-    def elegir(self) -> Cuenta | None:
-        cuentas = self.listar()
+        permitidos = None
+
+        if programa:
+            from cc_automation.comun.cuentas_programa import CUENTAS_POR_PROGRAMA
+
+            programa = programa.strip().upper()
+
+            if programa not in CUENTAS_POR_PROGRAMA:
+                raise ValueError(f'Programa no soportado: {programa}')
+
+            permitidos = {
+                cuenta.correo.lower()
+                for cuenta in CUENTAS_POR_PROGRAMA[programa]
+            }
+
+        cmd = [
+            'docker', 'compose', '-f', str(self.compose),
+            'exec', '-T', 'db', 'sh', '-c',
+            'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" '
+            '-d fepi_orquestador -At -c "$1"',
+            'sh', self.SQL
+        ]
+
+        try:
+            result = subprocess.run(
+                cmd,
+                cwd=self.scripts.parent,
+                capture_output=True,
+                text=True,
+                check=True,
+                timeout=20
+            )
+
+            rows = json.loads(result.stdout)
+
+            cuentas = [
+                Cuenta(int(r['id']), str(r['nombre']), str(r['correo']))
+                for r in rows
+                if str(r['correo']).lower().endswith('@example.test')
+            ]
+
+            if permitidos is not None:
+                cuentas = [
+                    cuenta for cuenta in cuentas
+                    if cuenta.correo.lower() in permitidos
+                ]
+
+            return cuentas
+
+        except (subprocess.SubprocessError, OSError, ValueError, KeyError) as exc:
+            raise RuntimeError(
+                'No se pudieron consultar los solicitantes locales. '
+                'Comprueba Docker Compose y la base fepi_orquestador.'
+            ) from exc
+
+    def elegir(self, programa: str | None = None) -> Cuenta | None:
+        cuentas = self.listar(programa)
+
         if not cuentas:
-            raise RuntimeError('No hay solicitantes de prueba activos (@example.test).')
-        print('\n--- SOLICITANTES DE PRUEBA EXISTENTES ---')
-        for i, c in enumerate(cuentas, 1):
-            print(f'{i}. {c.nombre} — {c.correo}')
+            raise RuntimeError(
+                f'No hay solicitantes de prueba activos para {programa or "los programas disponibles"}.'
+            )
+
+        print(f'\n--- SOLICITANTES DE PRUEBA: {programa or "TODOS"} ---')
+
+        for i, cuenta in enumerate(cuentas, 1):
+            print(f'{i}. {cuenta.nombre} — {cuenta.correo}')
+
         print('0. Cancelar')
+
         while True:
             try:
-                n = int(input('Selecciona el solicitante: ').strip())
+                numero = int(input('Selecciona el solicitante: ').strip())
+
             except ValueError:
-                print('Introduce un número del menú.'); continue
+                print('Introduce un número del menú.')
+                continue
+
             except (EOFError, KeyboardInterrupt):
                 return None
-            if n == 0: return None
-            if 1 <= n <= len(cuentas): return cuentas[n - 1]
+
+            if numero == 0:
+                return None
+
+            if 1 <= numero <= len(cuentas):
+                return cuentas[numero - 1]
+
             print('Opción fuera de rango.')
 
     @classmethod
@@ -94,7 +152,7 @@ AND lower(correo) LIKE '%@example.test') AS t;"""
         password = (self._leer_llavero(cuenta.correo) or os.getenv('CC_TEST_PASSWORD')
                     or self._leer_llavero(self.COMUN))
         if not password:
-            from cc_automation.credenciales import CredencialesLocales
+            from cc_automation.comun.credenciales import CredencialesLocales
             password = CredencialesLocales.password()
         if not password:
             raise RuntimeError(f'No hay credencial de prueba configurada para {cuenta.correo}. '
@@ -102,38 +160,76 @@ AND lower(correo) LIKE '%@example.test') AS t;"""
                                'o --registrar-comun una sola vez.')
         return password
 
-    def seleccionar(self) -> tuple[str, str] | None:
-        cuenta = self.elegir()
+    def seleccionar(self, programa: str | None = None) -> tuple[str, str] | None:
+        cuenta = self.elegir(programa)
+
         if cuenta is None:
             return None
+
         return cuenta.correo, self.password(cuenta)
 
 
 def main() -> None:
+    from cc_automation.comun.cuentas_programa import CUENTAS_POR_PROGRAMA
+
     parser = argparse.ArgumentParser(description=__doc__)
+
     group = parser.add_mutually_exclusive_group(required=True)
-    group.add_argument('--registrar', action='store_true', help='Registrar credencial de una cuenta')
-    group.add_argument('--registrar-comun', action='store_true', help='Registrar contraseña compartida de cuentas de prueba')
-    group.add_argument('--listar', action='store_true', help='Listar cuentas sin leer credenciales')
+
+    group.add_argument(
+        '--registrar',
+        action='store_true',
+        help='Registrar credencial de una cuenta'
+    )
+
+    group.add_argument(
+        '--registrar-comun',
+        action='store_true',
+        help='Registrar contraseña compartida de cuentas de prueba'
+    )
+
+    group.add_argument(
+        '--listar',
+        action='store_true',
+        help='Listar cuentas sin leer credenciales'
+    )
+
+    parser.add_argument(
+        '--programa',
+        type=str.upper,
+        choices=sorted(CUENTAS_POR_PROGRAMA),
+        help='Filtrar solicitantes por programa'
+    )
+
     args = parser.parse_args()
     selector = SelectorSolicitantes()
+
     if args.listar:
-        for c in selector.listar(): print(f'{c.id} | {c.nombre} | {c.correo}')
+        cuentas = selector.listar(args.programa)
+
+        for cuenta in cuentas:
+            print(f'{cuenta.id} | {cuenta.nombre} | {cuenta.correo}')
+
+        print(f'\nTotal de solicitantes: {len(cuentas)}')
         return
+
     if args.registrar_comun:
         correo = selector.COMUN
+
     else:
-        cuenta = selector.elegir()
-        if cuenta is None: return
+        cuenta = selector.elegir(args.programa)
+
+        if cuenta is None:
+            return
+
         correo = cuenta.correo
-    try:
-        from cc_automation.credenciales import CredencialesLocales
-    except ModuleNotFoundError:
-        from credenciales import CredencialesLocales
+
+    from cc_automation.comun.credenciales import CredencialesLocales
+
     password = CredencialesLocales.password()
     selector.registrar(correo, password)
-    print('[OK] Credencial registrada en el Llavero de macOS.')
 
+    print('[OK] Credencial registrada en el Llavero de macOS.')
 
 if __name__ == '__main__':
     main()

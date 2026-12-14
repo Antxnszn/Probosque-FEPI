@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Callable
-from cc_automation.modelos import ROOT
+from cc_automation.comun.modelos import ROOT
 
 @dataclass(frozen=True)
 class Etapa:
@@ -30,6 +30,8 @@ class FlujoIntegral:
             Etapa('Comité', 'areas.comite', 'CC_FLUJO_COMITE_RESULTADO', lambda c: ['--id', str(c['solicitud_id'])] if c.get('solicitud_id') else [], self.validar_comite),
             Etapa('Contrato', 'areas.contrato', 'CC_FLUJO_CONTRATO_RESULTADO', lambda c: ['--id', str(c['solicitud_id'])] if c.get('solicitud_id') else [], self.validar_contrato),
             Etapa('Seguimiento', 'areas.seguimiento', 'CC_FLUJO_SEGUIMIENTO_RESULTADO', lambda c: ['--id', str(c['solicitud_id'])] if c.get('solicitud_id') else [], self.validar_seguimiento),
+            Etapa('Gestión Documental', 'areas.gestion_documental', 'CC_FLUJO_DOCUMENTAL_RESULTADO', lambda c: ['--id', str(c['solicitud_id'])] if c.get('solicitud_id') else [], self.validar_documental),
+            Etapa('UIPPE', 'areas.uippe', 'CC_FLUJO_UIPPE_RESULTADO', lambda c: ['--id', str(c['solicitud_id'])] if c.get('solicitud_id') else [], self.validar_uippe),
         ]
 
     @staticmethod
@@ -118,6 +120,26 @@ class FlujoIntegral:
             return True, 'Resultado de seguimiento confirmado en el mismo expediente.'
         return False, 'Seguimiento preparado; no hay resultado final confirmado.'
 
+    @staticmethod
+    def validar_documental(resultado: dict, contexto: dict) -> tuple[bool, str]:
+        identificador = resultado.get('solicitud_id')
+        if not contexto.get('solicitud_id') and identificador:
+            contexto['solicitud_id'] = identificador
+        if not identificador or identificador != contexto.get('solicitud_id'):
+            return False, 'Gestión Documental no abrió la misma solicitud.'
+        archivos = resultado.get('archivos') or []
+        if {a.get('clave') for a in archivos} == {'pagos', 'predio', 'administrativo'}:
+            return True, 'Los tres expedientes de cierre se abrieron y verificaron.'
+        return False, 'Falta verificar uno o más expedientes del cierre.'
+
+    @staticmethod
+    def validar_uippe(resultado: dict, contexto: dict) -> tuple[bool, str]:
+        indicadores = any(item.get('etapa') == 'Indicadores CC' and item.get('estado') == 'PASS' for item in resultado.get('resultados', []))
+        if not indicadores:
+            return False, 'No se verificaron los indicadores de CC.'
+        valido, detalle = FlujoIntegral.validar_documental(resultado, contexto)
+        return (True, 'Indicadores y expedientes de cierre verificados.') if valido else (False, f'Indicadores verificados; {detalle}')
+
     def seleccionar_etapas(self, valor: str | None) -> list[int]:
         if valor is None:
             print('\nSelecciona las áreas a probar; se ejecutarán en este orden:')
@@ -156,7 +178,7 @@ class FlujoIntegral:
             for numero in seleccion:
                 etapa = self.etapas[numero - 1]
                 print(f'\n=== {numero}. {etapa.nombre} ===', flush=True)
-                if etapa.nombre in ('Delegación Regional', 'Área Técnica', 'Comité', 'Contrato', 'Seguimiento') and not self.contexto.get('solicitud_id'):
+                if etapa.nombre in ('Delegación Regional', 'Área Técnica', 'Comité', 'Contrato', 'Seguimiento', 'Gestión Documental', 'UIPPE') and not self.contexto.get('solicitud_id'):
                     print('[INFO] Sin expediente del flujo: el área buscará un expediente ficticio local compatible.', flush=True)
                 resultado_path = self.carpeta / f'{numero:02d}_{etapa.variable_resultado.lower()}.json'
                 entorno = os.environ.copy()
