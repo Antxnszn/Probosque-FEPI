@@ -1,11 +1,13 @@
 """Validación del registro de campo, independiente de la dictaminación."""
 import json
+import math
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
 
+from app.geometria import anillo_dentro, punto_dentro, segmento_dentro, superficie_ha, vertices_de
 from app.metricas_visita import PERFILES
 
 ARBOLES = (
@@ -25,7 +27,7 @@ ARBOLES = (
 CAMPOS = {
     'CC': {'zona_forestal', 'densidad', 'edad', 'cobertura_bosque', 'cobertura_natural', 'cobertura_comercial', 'incendio', 'compensacion_carbono', 'tramos', 'sitios', 'inventario'},
     'PSA': {'zona_forestal', 'cobertura_forestal', 'cuenca_alta', 'cuenca_media', 'cuerpo_agua', 'tipo_cuerpo_agua', 'clase_agua', 'tala', 'plagas', 'incendio', 'cambio_suelo', 'tramos', 'lluvia', 'infiltracion', 'pendiente'},
-    'RHF': {'cobertura_copa', 'cambio_suelo', 'tipo_vegetacion', 'zona_climatica', 'sobrevivencia', 'poligonos', 'tramos', 'plantas_vistas', 'obras_suelo'},
+    'RHF': {'cobertura_copa', 'cambio_suelo', 'tipo_vegetacion', 'zona_climatica', 'sobrevivencia', 'poligonos', 'dibujo_poligonos', 'dibujo_activo', 'tramos', 'plantas_vistas', 'obras_suelo'},
     'PS': {'numero_poligonos', 'especies', 'sobrevivencia', 'area_natural', 'preparacion_terreno', 'pinus_patula', 'comercializacion', 'siniestro', 'tramos', 'inventario'},
     'MFS': {'masa_arbolada', 'sobreposicion', 'compatibilidad_area'},
 }
@@ -122,6 +124,57 @@ def _tramos(programa, valor, fila):
     return limpio
 
 
+def _punto(valor) -> tuple[float, float]:
+    if not isinstance(valor, dict):
+        raise HTTPException(422, 'El polígono de restauración trae un punto inválido')
+    try:
+        lng, lat = float(valor.get('lng')), float(valor.get('lat'))
+    except (TypeError, ValueError):
+        raise HTTPException(422, 'El polígono de restauración trae un punto inválido')
+    if not (math.isfinite(lng) and math.isfinite(lat) and -180 <= lng <= 180 and -90 <= lat <= 90):
+        raise HTTPException(422, 'El polígono de restauración trae un punto inválido')
+    return lng, lat
+
+
+def _dibujo(valor, abierto: bool):
+    if not isinstance(valor, list):
+        raise HTTPException(422, 'El dibujo de la restauración es inválido')
+    if abierto:
+        if len(valor) > 400 or any(isinstance(vertice, list) for vertice in valor):
+            raise HTTPException(422, 'El dibujo de la restauración es inválido')
+        return [{'lng': punto[0], 'lat': punto[1]} for punto in (_punto(vertice) for vertice in valor)]
+    if len(valor) > 40:
+        raise HTTPException(422, 'El dibujo de la restauración es inválido')
+    anillos = []
+    for anillo in valor:
+        if not isinstance(anillo, list) or len(anillo) < 3 or len(anillo) > 400:
+            raise HTTPException(422, 'El polígono de restauración necesita al menos tres puntos')
+        anillos.append([{'lng': punto[0], 'lat': punto[1]} for punto in (_punto(vertice) for vertice in anillo)])
+    return anillos
+
+
+def _limite_original(fila) -> list[tuple[float, float]]:
+    registro = fila.validacion_superficie or {}
+    propuesto = registro.get('poligono_solicitante') if isinstance(registro, dict) else None
+    vertices = propuesto.get('vertices') if isinstance(propuesto, dict) else None
+    if not vertices:
+        vertices = vertices_de(fila.wkt)
+    puntos = []
+    for vertice in vertices or []:
+        if isinstance(vertice, dict) and vertice.get('lng') is not None and vertice.get('lat') is not None:
+            puntos.append((float(vertice['lng']), float(vertice['lat'])))
+    if len(puntos) > 1 and puntos[0] == puntos[-1]:
+        puntos = puntos[:-1]
+    return puntos
+
+
+def _cabe(anillo: list[dict], limite: list[tuple[float, float]]) -> bool:
+    puntos = [(float(vertice['lng']), float(vertice['lat'])) for vertice in anillo]
+    if len(puntos) >= 3:
+        return anillo_dentro(puntos, limite)
+    return all(punto_dentro(punto, limite) for punto in puntos) and all(segmento_dentro(puntos[indice], puntos[indice + 1], limite) for indice in range(len(puntos) - 1))
+
+
 def validar(fila, cuerpo):
     datos = cuerpo.datos
     if fila.programa not in CAMPOS or set(datos) - CAMPOS[fila.programa]:
@@ -147,9 +200,11 @@ def validar(fila, cuerpo):
         elif clave == 'tramos':
             valor = _tramos(fila.programa, valor, fila)
         elif clave == 'poligonos':
-            if not isinstance(valor, list) or len(valor) > 500:
+            if not isinstance(valor, list) or len(valor) > 40:
                 raise HTTPException(422, 'Lista de polígonos inválida')
             valor = [_numero(x) for x in valor]
+        elif clave in {'dibujo_poligonos', 'dibujo_activo'}:
+            valor = _dibujo(valor, clave == 'dibujo_activo')
         elif clave == 'inventario':
             valor = _inventario(fila.programa, valor)
         elif clave == 'sitios':
@@ -165,6 +220,18 @@ def validar(fila, cuerpo):
         elif not isinstance(valor, str) or len(valor) > 4000:
             raise HTTPException(422, 'Texto inválido')
         resultado[clave] = valor
+    if fila.programa == 'RHF' and (resultado.get('dibujo_poligonos') or resultado.get('dibujo_activo')):
+        limite = _limite_original(fila)
+        if len(limite) < 3:
+            raise HTTPException(422, 'La solicitud no tiene el polígono original')
+        anillos = list(resultado.get('dibujo_poligonos') or [])
+        activo = resultado.get('dibujo_activo') or []
+        if activo:
+            anillos = [*anillos, activo]
+        if any(not _cabe(anillo, limite) for anillo in anillos):
+            raise HTTPException(422, 'El polígono de restauración queda fuera del polígono de la solicitud')
+        if resultado.get('dibujo_poligonos'):
+            resultado['poligonos'] = [str(superficie_ha([(float(punto['lng']), float(punto['lat'])) for punto in anillo] + [(float(anillo[0]['lng']), float(anillo[0]['lat']))])) for anillo in resultado['dibujo_poligonos']]
     if 'sobrevivencia' in resultado:
         claves = ('preservacion_2023', 'preservacion_2024', 'preservacion_2025') if fila.programa == 'RHF' else ('mantenimiento_2023', 'mantenimiento_2024', 'mantenimiento_2025')
         if not any(str((fila.datos_tecnicos or {}).get(k, '')).strip() not in ('', '0', '0.0') for k in claves):

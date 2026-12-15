@@ -52,7 +52,7 @@ def test_personas_juridicas_y_nucleos():
 @pytest.mark.parametrize(('programa', 'datos', 'presente', 'ausente'), [
     ('CC', {'reforestacion': '5'}, None, 'registro_plantacion'),
     ('CC', {'maderable': '5'}, 'registro_plantacion', 'proyecto_tecnico'),
-    ('PSA', {}, 'certificado_manejo', 'constancia_plantacion'),
+    ('PSA', {}, None, 'constancia_plantacion'),
     ('RHF', {'modalidad_uno': '5'}, 'proyecto_tecnico', 'constancia_plantacion'),
     ('RHF', {'preservacion_2025': '5'}, None, 'proyecto_tecnico'),
     ('PS', {'superficie_navidad': '5'}, 'constancia_plantacion', 'proyecto_tecnico'),
@@ -76,7 +76,7 @@ def test_conceptos_y_documentos_convocatoria():
     assert claves(evaluar(programa='RHF', datos={'modalidad_uno': '2'}))['proyecto_tecnico']['obligatorio']
     assert not claves(evaluar(programa='RHF', datos={'modalidad_dos': '2'}))['proyecto_tecnico']['obligatorio']
     assert claves(evaluar(programa='PS', datos={'superficie_navidad': '1'}))['constancia_plantacion']['obligatorio']
-    assert claves(evaluar(programa='PSA'))['certificado_manejo']['pendiente_normativo']
+    assert 'certificado_manejo' not in claves(evaluar(programa='PSA'))
     assert claves(evaluar(programa='MFS'))['certificado_fsc']['pendiente_normativo']
     nombres = {fila['clave'] for fila in evaluar(convocatoria=['Documento especial', 'FO-PB-502', 'FO-202A'])}
     assert 'pedido:Documento especial' not in nombres
