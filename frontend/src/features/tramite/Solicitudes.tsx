@@ -37,19 +37,19 @@ const TECNICOS: Record<string, { clave: string; titulo: string; texto: string }[
     { clave: 'certificado_fsc', titulo: 'Copia del certificado vigente', texto: 'Solo en el mantenimiento del certificado.' },
   ],
 };
-type LineaTecnica = { clave: string; etiqueta: string; marca?: boolean; ancho?: boolean; numero?: boolean; antes?: string; detalle?: { clave: string; etiqueta: string } };
+type LineaTecnica = { clave: string; etiqueta: string; marca?: boolean; ancho?: boolean; numero?: boolean; anio?: boolean; antes?: string; detalle?: { clave: string; etiqueta: string } };
 type SeccionTecnica = { titulo: string; nota?: string; notaDespues?: string; lineas: LineaTecnica[] };
 const SECCIONES_TECNICAS: Record<string, SeccionTecnica[]> = {
   PSA: [{
     titulo: 'Pago por Servicios Ambientales Hidrológicos del Estado de México (PSAHEM)',
     lineas: [
-      { clave: 'superficie_estatal', etiqueta: 'Superficie a incorporar a la convocatoria Estatal (ha)', ancho: true },
-      { clave: 'anio_convenio', etiqueta: 'Año de convenio' },
-      { clave: 'superficie_conafor', etiqueta: 'Superficie (ha)' },
+      { clave: 'superficie_estatal', etiqueta: 'Superficie a incorporar a la convocatoria estatal (ha)', ancho: true, numero: true },
+      { clave: 'anio_convenio', etiqueta: 'Año del convenio', anio: true, antes: 'Fondos concurrentes de PSA-CONAFOR' },
+      { clave: 'superficie_conafor', etiqueta: 'Superficie del convenio (ha)', numero: true },
       { clave: 'observaciones', etiqueta: 'Observaciones', ancho: true },
     ],
-    nota: 'Si es beneficiario de fondos concurrentes de PSA-CONAFOR, indica el año del convenio y la superficie.',
-    notaDespues: 'superficie_estatal',
+    nota: 'El año y la superficie corresponden al convenio de fondos concurrentes de PSA-CONAFOR, cuando el predio ya lo tiene.',
+    notaDespues: 'superficie_conafor',
   }],
   RHF: [{
     titulo: 'Restauración Hidrológico-Forestal (RHF)',
@@ -186,6 +186,25 @@ function tiposIgualesAlTotal(valores: Record<string, string>) {
   return Math.abs(sumaTiposCarbono(valores) - total) < 0.0001;
 }
 
+const SUPERFICIES_PSA = ['superficie_estatal', 'superficie_conafor'];
+
+function anioConvenioValido(valor: string | undefined) {
+  const texto = (valor || '').trim();
+  if (!/^\d{4}$/.test(texto)) return false;
+  const anio = Number(texto);
+  return anio >= 1990 && anio <= 2100;
+}
+
+function superficiesPsaDentro(valores: Record<string, string>, tope: number | null) {
+  return SUPERFICIES_PSA.every((clave) => {
+    const texto = (valores[clave] || '').trim();
+    if (!texto) return true;
+    if (tope == null || !Number.isFinite(tope)) return false;
+    const numero = numeroDe(texto);
+    return Number.isFinite(numero) && numero >= 0 && numero <= tope + 0.00005;
+  });
+}
+
 function lineasTecnicas(programa: string, valores: Record<string, string>) {
   const filas: { clave: string; etiqueta: string; valor: string }[] = [];
   (SECCIONES_TECNICAS[programa] || []).forEach((seccion) => {
@@ -203,7 +222,7 @@ function lineasTecnicas(programa: string, valores: Record<string, string>) {
   return filas;
 }
 
-function DatosTecnicos({ programa, valores, onChange, notaTotal, marcar }: { programa: string; valores: Record<string, string>; onChange: (valores: Record<string, string> | ((actual: Record<string, string>) => Record<string, string>)) => void; notaTotal?: string; marcar?: boolean }) {
+function DatosTecnicos({ programa, valores, onChange, notaTotal, hectareasPredio, marcar }: { programa: string; valores: Record<string, string>; onChange: (valores: Record<string, string> | ((actual: Record<string, string>) => Record<string, string>)) => void; notaTotal?: string; hectareasPredio?: number | null; marcar?: boolean }) {
   const secciones = SECCIONES_TECNICAS[programa] || [];
   function poner(clave: string, valor: string) {
     onChange((actual) => ({ ...actual, [clave]: valor }));
@@ -213,8 +232,16 @@ function DatosTecnicos({ programa, valores, onChange, notaTotal, marcar }: { pro
       {secciones.map((seccion) => (
         <div key={seccion.titulo}>
           <div className="part-heading"><strong>{seccion.titulo}</strong></div>
+          {programa === 'PSA' ? (
+            <p className="field-helper">{hectareasPredio != null ? `El polígono del predio mide ${textoHectareas(hectareasPredio)} ha. Ninguna superficie de esta pantalla puede ser mayor.` : 'El polígono del predio todavía no tiene superficie. El paso anterior guarda el contorno con el que se comparan estas hectáreas.'}</p>
+          ) : null}
           <div className="tecnicos">
-            {seccion.lineas.map((linea) => (
+            {seccion.lineas.map((linea) => {
+              const texto = valores[linea.clave] || '';
+              const superficiePsa = programa === 'PSA' && SUPERFICIES_PSA.includes(linea.clave);
+              const excede = superficiePsa && texto.trim() !== '' && (hectareasPredio == null || !Number.isFinite(numeroDe(texto)) || numeroDe(texto) < 0 || numeroDe(texto) > (hectareasPredio || 0) + 0.00005);
+              const faltaAnio = Boolean(linea.anio && marcar && !anioConvenioValido(texto));
+              return (
               <Fragment key={linea.clave}>
                 {linea.antes ? <p className="tecnicos-subtitulo">{linea.antes}</p> : null}
               <div className={linea.ancho ? 'ancho' : undefined}>
@@ -230,16 +257,24 @@ function DatosTecnicos({ programa, valores, onChange, notaTotal, marcar }: { pro
                       </div>
                     ) : null}
                   </>
+                ) : linea.anio ? (
+                  <div className={faltaAnio ? 'field-group campo-falta' : 'field-group'}>
+                    <label>{linea.etiqueta}</label>
+                    <input type="text" inputMode="numeric" autoComplete="off" maxLength={4} placeholder="AAAA" value={texto} onChange={(evento) => poner(linea.clave, evento.target.value.replace(/\D/g, '').slice(0, 4))} />
+                    <p className="field-helper">Cuatro dígitos. Ejemplo: 2024.</p>
+                  </div>
                 ) : (
                   <div className="field-group">
-                    <Texto etiqueta={linea.etiqueta} valor={valores[linea.clave] || ''} placeholder="" tipo={linea.numero ? 'number' : 'text'} falta={Boolean(marcar && !(valores[linea.clave] || '').trim())} onChange={(valor) => poner(linea.clave, valor)} />
+                    <Texto etiqueta={linea.etiqueta} valor={texto} placeholder="" tipo={linea.numero ? 'number' : 'text'} falta={Boolean((marcar && !texto.trim()) || excede)} onChange={(valor) => poner(linea.clave, valor)} />
                     {linea.clave === 'superficie_total' && notaTotal ? <p className="field-helper">{notaTotal}</p> : null}
+                    {excede ? <p className="aviso">{hectareasPredio != null ? `Tiene que ser un número entre 0 y ${textoHectareas(hectareasPredio)} ha.` : 'Falta el polígono del predio para comparar esta superficie.'}</p> : null}
                   </div>
                 )}
-                {seccion.nota && seccion.notaDespues === linea.clave ? <p className="field-helper">{seccion.nota}</p> : null}
               </div>
+              {seccion.nota && seccion.notaDespues === linea.clave ? <p className="field-helper tecnicos-nota">{seccion.nota}</p> : null}
               </Fragment>
-            ))}
+              );
+            })}
           </div>
         </div>
       ))}
@@ -1049,7 +1084,11 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
       const ruta = solicitud ? `/solicitudes/${solicitud.id}` : '/solicitudes';
       let actual = await apiTramite<Solicitud>(ruta, { method: solicitud ? 'PATCH' : 'POST', body: JSON.stringify(cuerpo) });
       guardada = actual;
-      actual = await subirArchivos(actual, archivos);
+      const permitidos = new Set(documentos.map((item) => item.clave));
+      const porEnviar = requisitos.length
+        ? Object.fromEntries(Object.entries(archivos).filter(([clave]) => permitidos.has(clave)))
+        : archivos;
+      actual = await subirArchivos(actual, porEnviar);
       guardada = actual;
       const piezas = [partes.shp, partes.shx, partes.dbf].filter(Boolean).length;
       if (piezas === 3 && partes.shp && partes.shx && partes.dbf) {
@@ -1086,11 +1125,15 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
     }
   }
 
+  const hectareasPredio = hectareasDe(vertices) ?? (solicitud?.tiene_poligono && solicitud.superficie_ha != null ? Number(solicitud.superficie_ha) : null);
+
   function avisoDelPaso(indice: number) {
     if (indice === 0) return 'Falta el folio de refrendo o mantenimiento.';
     if (indice === 1) return 'Faltan el nombre, el primer apellido o el grupo de quien solicita.';
     if (indice === 2) return 'Faltan el nombre del predio, el municipio, la localidad o el polígono.';
     if (indice === 3 && programa === 'CC' && !tiposIgualesAlTotal(datosTecnicos)) return 'La suma de maderable, navideña y reforestación tiene que ser igual a la superficie total del predio.';
+    if (indice === 3 && programa === 'PSA' && (datosTecnicos.anio_convenio || '').trim() && !anioConvenioValido(datosTecnicos.anio_convenio)) return 'El año del convenio se escribe con cuatro dígitos.';
+    if (indice === 3 && programa === 'PSA' && !superficiesPsaDentro(datosTecnicos, hectareasPredio)) return hectareasPredio != null ? `La superficie estatal y la del convenio tienen que caber en el polígono del predio, de ${textoHectareas(hectareasPredio)} ha.` : 'Falta el polígono del predio para comparar las superficies.';
     if (indice === 3) return 'Faltan datos técnicos de la solicitud.';
     if (indice === 4) return 'Faltan datos del FO-PB-502. Cada persona lleva fecha de nacimiento, sexo, CURP de 18 caracteres, identificación y domicilio.';
     if (indice === 5) return 'Faltan documentos de la solicitud.';
@@ -1130,7 +1173,10 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
         return Boolean((datosTecnicos[linea.clave] || '').trim());
       }));
       if (!completos) return false;
-      return programa !== 'CC' || tiposIgualesAlTotal(datosTecnicos);
+      if (programa === 'CC' && !tiposIgualesAlTotal(datosTecnicos)) return false;
+      if (programa === 'PSA' && !anioConvenioValido(datosTecnicos.anio_convenio)) return false;
+      if (programa === 'PSA' && !superficiesPsaDentro(datosTecnicos, hectareasPredio)) return false;
+      return true;
     }
     if (indice === 4) {
       const filas = personasDelRegistro(tipo, personas);
@@ -1357,7 +1403,7 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
               ) : null}
               {paso === 3 ? (
                 <div>
-                  <DatosTecnicos programa={programa} valores={datosTecnicos} marcar={marcarFaltantes} onChange={setDatosTecnicos} notaTotal={hectareasDe(vertices) != null ? `Sale del polígono: ${textoHectareas(hectareasDe(vertices) || 0)} ha. El dato se puede corregir si el cálculo queda corto o se pasa.` : undefined} />
+                  <DatosTecnicos programa={programa} valores={datosTecnicos} marcar={marcarFaltantes} hectareasPredio={hectareasPredio} onChange={setDatosTecnicos} notaTotal={hectareasDe(vertices) != null ? `Sale del polígono: ${textoHectareas(hectareasDe(vertices) || 0)} ha. El dato se puede corregir si el cálculo queda corto o se pasa.` : undefined} />
                   {programa === 'CC' && datosTecnicos.superficie_total?.trim() && TIPOS_CARBONO.some((clave) => (datosTecnicos[clave] || '').trim()) ? (
                     <p className={tiposIgualesAlTotal(datosTecnicos) ? 'field-helper' : 'aviso'}>
                       {tiposIgualesAlTotal(datosTecnicos)
@@ -2133,8 +2179,8 @@ function ValidacionDeSuperficie({ solicitud, fechaCierre, onCambio }: { solicitu
       <HectareasSolicitud programa={solicitud.programa} datos={solicitud.datos_tecnicos || {}} tipo={solicitud.tipo} geografica={validacion?.geografica || (solicitud.tiene_poligono ? String(solicitud.superficie_ha) : null)} />
       {editable ? <form className="validacion-forma" onSubmit={guardar}>
         <div className="part-heading"><strong>Medición de la visita</strong></div>
-        <p className="nota">{solicitud.programa === 'PSA' ? 'La delegación marca cada formación forestal presente en el predio y anota su cobertura arbolada. La cuenca se anota una vez para todo el predio. El shapefile solo aporta el contorno y las hectáreas geográficas.' : solicitud.programa === 'RHF' ? 'La delegación anota la cobertura del predio y, en cada año de preservación, la zona climática y la sobrevivencia. El shapefile solo aporta el contorno y las hectáreas geográficas.' : solicitud.programa === 'PS' ? 'La delegación anota el concepto I una vez y la sobrevivencia de cada año de mantenimiento. El shapefile solo aporta el contorno y las hectáreas geográficas.' : 'La delegación mide la densidad, la edad y la cobertura de bosque natural en cada tipo de terreno que declaró la solicitud y en cada zona forestal de ese tipo. El shapefile solo aporta el contorno y las hectáreas geográficas.'}</p>
-        <MedicionCampos programa={solicitud.programa} medicion={medicion} datosTecnicos={solicitud.datos_tecnicos || {}} onChange={setMedicion} />
+        <p className="nota">{solicitud.programa === 'PSA' ? 'La delegación marca cada formación forestal presente en el predio y anota su cobertura arbolada. La cuenca se anota una vez para todo el predio. El shapefile solo aporta el contorno y las hectáreas geográficas.' : solicitud.programa === 'RHF' ? 'La delegación anota la cobertura del predio y, en cada año de preservación, la zona climática y la sobrevivencia. Los polígonos de restauración se dibujan dentro del polígono de la solicitud.' : solicitud.programa === 'PS' ? 'La delegación anota el concepto I una vez y la sobrevivencia de cada año de mantenimiento. El shapefile solo aporta el contorno y las hectáreas geográficas.' : 'La delegación mide la densidad, la edad y la cobertura de bosque natural en cada tipo de terreno que declaró la solicitud y en cada zona forestal de ese tipo. El shapefile solo aporta el contorno y las hectáreas geográficas.'}</p>
+        <MedicionCampos programa={solicitud.programa} medicion={medicion} datosTecnicos={solicitud.datos_tecnicos || {}} limite={solicitud.poligono_solicitante?.vertices?.length ? solicitud.poligono_solicitante.vertices : (solicitud.vertices || [])} municipio={solicitud.municipio} onChange={setMedicion} />
         <TablaParametros programa={solicitud.programa} filas={evaluarParametros({ programa: solicitud.programa, tipo: solicitud.tipo, datosTecnicos: solicitud.datos_tecnicos || {}, medicion, certificado: Boolean(solicitud.tiene_certificado) })} />
         <label className="campo">Superficie comprobada (ha)<input type="number" min="0" step="any" value={comprobada} onChange={e => setComprobada(e.target.value)} /></label>
         <label className="campo">Observaciones técnicas<textarea value={observaciones} required={vista?.resultado === 'deficit' || vista?.resultado === 'excedente'} onChange={e => setObservaciones(e.target.value)} /></label>

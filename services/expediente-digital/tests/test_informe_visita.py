@@ -158,6 +158,23 @@ def test_tramos_de_los_otros_programas(entorno):
     assert client.put(RUTA, headers=cabeceras(), json=cuerpo(datos={'tramos': [{'concepto': 'templado'}, {'concepto': 'templado'}]})).status_code == 422
 
 
+def test_restauracion_dentro_del_poligono_original(entorno):
+    client, Session = entorno
+    dentro = [{'lng': 0.7, 'lat': 0.1}, {'lng': 0.9, 'lat': 0.1}, {'lng': 0.9, 'lat': 0.3}]
+    fuera = [{'lng': 0.1, 'lat': 0.6}, {'lng': 0.2, 'lat': 0.8}, {'lng': 0.05, 'lat': 0.7}]
+    with Session() as db:
+        fila = db.get(Solicitud, 1)
+        fila.programa = 'RHF'
+        fila.informe_visita = None
+        db.commit()
+    assert client.put(RUTA, headers=cabeceras(), json=cuerpo(datos={'dibujo_poligonos': [fuera]})).status_code == 422
+    r = client.put(RUTA, headers=cabeceras(), json=cuerpo(datos={'cobertura_copa': '20', 'dibujo_poligonos': [dentro]}))
+    assert r.status_code == 200, r.text
+    datos = r.json()['informe']['datos']
+    assert datos['dibujo_poligonos'] == dentro
+    assert float(datos['poligonos'][0]) > 0
+
+
 def test_fecha_futura_y_etapa_no_autorizada(entorno):
     client, Session = entorno
     assert client.put(RUTA, headers=cabeceras(), json=cuerpo(fecha_visita='2999-01-01')).status_code == 422

@@ -1178,6 +1178,7 @@ def subir(
         "carta_abastecimiento",
         "croquis_industria",
         "certificado_fsc",
+        "certificado_manejo",
         "pedido",
     }:
         raise HTTPException(status_code=422, detail="Ese documento no forma parte de la solicitud")
@@ -1477,6 +1478,8 @@ def _lineas_visita(fila: Solicitud, informe: dict, titulo: str, conclusion: str,
                 terreno = nombres_terreno.get(tramo.get("concepto"), tramo.get("concepto"))
                 zona = nombres_zona.get(tramo.get("zona") or "")
                 crudas.append((11, f"{terreno}, {zona}: {', '.join(medidas) or 'sin medidas'}" if zona else f"{terreno}: {', '.join(medidas) or 'sin medidas'}"))
+            continue
+        if clave in {"dibujo_poligonos", "dibujo_activo"}:
             continue
         texto = ", ".join(str(parte) for parte in valor) if isinstance(valor, list) else str(valor)
         crudas.append((11, f"{TITULOS_VISITA.get(clave, clave)}: {texto}"))
@@ -1946,6 +1949,24 @@ def pedir_correccion(
     return serializar(carga(db, fila.id), quien)
 
 
+def _validar_psa(fila: Solicitud) -> None:
+    if fila.programa != "PSA":
+        return
+    datos = fila.datos_tecnicos or {}
+    anio = (datos.get("anio_convenio") or "").strip()
+    if not re.fullmatch(r"\d{4}", anio) or not 1990 <= int(anio) <= 2100:
+        raise HTTPException(status_code=422, detail="El año del convenio se escribe con cuatro dígitos")
+    tope = numero_superficie(fila.superficie_ha) if fila.superficie_ha is not None else None
+    if tope is None:
+        raise HTTPException(status_code=422, detail="Falta el polígono del predio para comparar las superficies")
+    for clave, nombre in (("superficie_estatal", "La superficie estatal"), ("superficie_conafor", "La superficie del convenio")):
+        numero = numero_superficie(str(datos.get(clave) or "").replace(",", "."))
+        if numero is None:
+            raise HTTPException(status_code=422, detail=f"{nombre} no es un número")
+        if numero > tope:
+            raise HTTPException(status_code=422, detail=f"{nombre} no puede ser mayor que el polígono del predio")
+
+
 @router.post("/solicitudes/{solicitud_id}/enviar")
 def enviar(
     solicitud_id: int,
@@ -1986,6 +2007,7 @@ def enviar(
         raise HTTPException(status_code=422, detail="Falta la declaratoria de que no hay litigio ni condicionante")
     if not fila.aviso_privacidad:
         raise HTTPException(status_code=422, detail="Falta aceptar el aviso de privacidad")
+    _validar_psa(fila)
     _marcar_enviada(db, fila, quien)
     db.commit()
     return serializar(carga(db, fila.id), quien)

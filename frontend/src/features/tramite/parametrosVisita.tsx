@@ -1,4 +1,7 @@
+import { useState } from 'react';
 import { TablaEspecies, esEntero, filasDesdeTexto, filasEspecie, inventarioLimpio, type FilaEspecie } from './especiesVisita';
+import { MapaRestauracion } from './MapaRestauracion';
+import { cabeEnPredio, hectareasDe, leerAnillo, leerAnillos, type Vertice } from './restauracionGeometria';
 
 export type TonoParametro = 'cumple' | 'no_cumple' | 'registra' | 'no_aplica' | 'prioridad';
 export type FilaParametro = { parametro: string; medido: string; umbral: string; tono: TonoParametro; etiqueta: string };
@@ -167,8 +170,20 @@ export function medicionInicial(datos: Record<string, string | string[] | Tramo[
       plano.inventario = JSON.stringify(valor);
       return;
     }
+    if (clave === 'dibujo_poligonos' || clave === 'dibujo_activo') {
+      plano[clave] = typeof valor === 'string' ? valor : JSON.stringify(valor);
+      return;
+    }
     if (!Array.isArray(valor)) plano[clave] = String(valor);
   });
+  const dibujo = leerAnillos(plano.dibujo_poligonos);
+  if (dibujo.length) {
+    Object.keys(plano).filter((clave) => /^poligono_\d+$/.test(clave)).forEach((clave) => { delete plano[clave]; });
+    dibujo.forEach((anillo, indice) => {
+      const hectareas = hectareasDe(anillo);
+      if (hectareas != null) plano[`poligono_${indice + 1}`] = String(hectareas);
+    });
+  }
   return plano;
 }
 
@@ -181,14 +196,14 @@ function inventarioDe(texto: string, modo: 'carbono' | 'plantas'): FilaEspecie[]
   }
 }
 
-export function datosInforme(programa: string, medicion: Record<string, string>, tecnicos: Record<string, string>): Record<string, string | string[] | Tramo[] | FilaEspecie[]> {
+export function datosInforme(programa: string, medicion: Record<string, string>, tecnicos: Record<string, string>): Record<string, string | string[] | Tramo[] | FilaEspecie[] | Vertice[] | Vertice[][]> {
   const claves: Record<string, string[]> = {
     CC: ['incendio', 'compensacion_carbono', 'sitios'],
     PSA: ['cuenca_alta', 'cuenca_media', 'tala', 'plagas', 'incendio', 'cambio_suelo', 'clase_agua', 'lluvia', 'infiltracion', 'pendiente'],
     RHF: ['cobertura_copa', 'cambio_suelo', 'tipo_vegetacion', 'plantas_vistas', 'obras_suelo'],
     PS: ['numero_poligonos', 'preparacion_terreno', 'area_natural', 'pinus_patula', 'comercializacion', 'siniestro', 'especies'],
   };
-  const salida: Record<string, string | string[] | Tramo[] | FilaEspecie[]> = {};
+  const salida: Record<string, string | string[] | Tramo[] | FilaEspecie[] | Vertice[] | Vertice[][]> = {};
   (claves[programa] || []).forEach((clave) => {
     const valor = (medicion[clave] || '').trim();
     if (valor) salida[clave] = valor;
@@ -243,8 +258,16 @@ export function datosInforme(programa: string, medicion: Record<string, string>,
   if (programa === 'RHF' && !alguno(tecnicos, ['preservacion_2023', 'preservacion_2024', 'preservacion_2025'])) delete salida.sobrevivencia;
   if (programa === 'PS' && !alguno(tecnicos, ['mantenimiento_2023', 'mantenimiento_2024', 'mantenimiento_2025'])) delete salida.sobrevivencia;
   if (programa === 'RHF') {
-    const poligonos = Object.keys(medicion).filter((clave) => /^poligono_\d+$/.test(clave)).sort((a, b) => Number(a.split('_')[1]) - Number(b.split('_')[1])).map((clave) => medicion[clave].trim()).filter(Boolean);
-    if (poligonos.length) salida.poligonos = poligonos;
+    const dibujo = leerAnillos(medicion.dibujo_poligonos);
+    const activo = leerAnillo(medicion.dibujo_activo);
+    if (dibujo.length) {
+      salida.dibujo_poligonos = dibujo;
+      salida.poligonos = dibujo.map((anillo) => String(hectareasDe(anillo) ?? 0));
+    } else {
+      const poligonos = Object.keys(medicion).filter((clave) => /^poligono_\d+$/.test(clave)).sort((a, b) => Number(a.split('_')[1]) - Number(b.split('_')[1])).map((clave) => medicion[clave].trim()).filter(Boolean);
+      if (poligonos.length) salida.poligonos = poligonos;
+    }
+    if (activo.length) salida.dibujo_activo = activo;
   }
   return salida;
 }
@@ -519,14 +542,69 @@ function Numero({ etiqueta, valor, onChange, entero }: { etiqueta: string; valor
 
 const SI_NO = [{ valor: 'no', nombre: 'No' }, { valor: 'si', nombre: 'Sí' }];
 
-export function MedicionCampos({ programa, medicion, datosTecnicos, onChange }: { programa: string; medicion: Record<string, string>; datosTecnicos: Record<string, string>; onChange: (medicion: Record<string, string>) => void }) {
+function medicionConDibujo(medicion: Record<string, string>, cerrados: Vertice[][], activo: Vertice[]) {
+  const siguiente: Record<string, string> = {};
+  Object.entries(medicion).forEach(([clave, valor]) => {
+    if (!/^poligono_\d+$/.test(clave) && clave !== 'dibujo_poligonos' && clave !== 'dibujo_activo') siguiente[clave] = valor;
+  });
+  if (cerrados.length) siguiente.dibujo_poligonos = JSON.stringify(cerrados);
+  if (activo.length) siguiente.dibujo_activo = JSON.stringify(activo);
+  cerrados.forEach((anillo, indice) => {
+    const hectareas = hectareasDe(anillo);
+    if (hectareas != null) siguiente[`poligono_${indice + 1}`] = String(hectareas);
+  });
+  return siguiente;
+}
+
+export function MedicionCampos({ programa, medicion, datosTecnicos, limite = [], municipio = '', onChange }: { programa: string; medicion: Record<string, string>; datosTecnicos: Record<string, string>; limite?: Vertice[]; municipio?: string; onChange: (medicion: Record<string, string>) => void }) {
+  const [avisoDibujo, setAvisoDibujo] = useState('');
+  const cerrados = leerAnillos(medicion.dibujo_poligonos);
+  const activo = leerAnillo(medicion.dibujo_activo);
+  const navidad = (declarado(datosTecnicos, 'superficie_navidad') || 0) > 0;
+  const conceptoI = (declarado(datosTecnicos, 'comercial') || 0) > 0 || suma(datosTecnicos, ['maderable', 'navideno', 'agave', 'celulosico', 'dendroenergeticos', 'follaje', 'biocombustible', 'agroforestal', 'otros']) > 0;
   function poner(clave: string, valor: string) {
     onChange({ ...medicion, [clave]: valor });
   }
-  const navidad = (declarado(datosTecnicos, 'superficie_navidad') || 0) > 0;
-  const conceptoI = (declarado(datosTecnicos, 'comercial') || 0) > 0 || suma(datosTecnicos, ['maderable', 'navideno', 'agave', 'celulosico', 'dendroenergeticos', 'follaje', 'biocombustible', 'agroforestal', 'otros']) > 0;
-  const poligonos = Object.keys(medicion).filter((clave) => /^poligono_\d+$/.test(clave)).sort((a, b) => Number(a.split('_')[1]) - Number(b.split('_')[1]));
-  const clavesPoligono = poligonos.length ? poligonos : ['poligono_1'];
+  function publicar(siguientes: Vertice[][], abierto: Vertice[]) {
+    onChange(medicionConDibujo(medicion, siguientes, abierto));
+  }
+  function puntoRestauracion(punto: Vertice) {
+    if (limite.length < 3) {
+      setAvisoDibujo('La solicitud no tiene polígono.');
+      return;
+    }
+    const prueba = [...activo, punto];
+    if (!cabeEnPredio(limite, prueba)) {
+      setAvisoDibujo('Ese punto queda fuera del polígono de la solicitud.');
+      return;
+    }
+    setAvisoDibujo('');
+    publicar(cerrados, prueba);
+  }
+  function cerrarPoligono() {
+    if (activo.length < 3) {
+      setAvisoDibujo('El polígono necesita al menos tres puntos.');
+      return;
+    }
+    if (!cabeEnPredio(limite, activo)) {
+      setAvisoDibujo('Ese polígono queda fuera del polígono de la solicitud.');
+      return;
+    }
+    setAvisoDibujo('');
+    publicar([...cerrados, activo], []);
+  }
+  function quitarPunto() {
+    setAvisoDibujo('');
+    publicar(cerrados, activo.slice(0, -1));
+  }
+  function quitarPoligono() {
+    setAvisoDibujo('');
+    if (activo.length) {
+      publicar(cerrados, []);
+      return;
+    }
+    publicar(cerrados.slice(0, -1), []);
+  }
   return (
     <div className="medicion">
       {programa === 'CC' ? <>
@@ -604,8 +682,17 @@ export function MedicionCampos({ programa, medicion, datosTecnicos, onChange }: 
         <Numero etiqueta="Cobertura arbórea (%)" valor={medicion.cobertura_copa || ''} onChange={(valor) => poner('cobertura_copa', valor)} />
         <Lista etiqueta="Cambio de uso de suelo forestal" valor={medicion.cambio_suelo || ''} opciones={SI_NO} onChange={(valor) => poner('cambio_suelo', valor)} />
         <Lista etiqueta="Tipo de vegetación" valor={medicion.tipo_vegetacion || ''} opciones={[{ valor: 'Bosque templado', nombre: 'Bosque templado' }, { valor: 'Bosque tropical', nombre: 'Bosque tropical' }, { valor: 'Otra vegetación forestal', nombre: 'Otra vegetación forestal' }]} onChange={(valor) => poner('tipo_vegetacion', valor)} />
-        {clavesPoligono.map((clave, indice) => <Numero key={clave} etiqueta={`Polígono ${indice + 1} (ha)`} valor={medicion[clave] || ''} onChange={(valor) => poner(clave, valor)} />)}
-        <button type="button" className="btn btn-outline" onClick={() => poner(`poligono_${clavesPoligono.length + 1}`, '')}>Agregar polígono</button>
+        <div className="mapa-restauracion">
+          <p className="nota">El contorno verde es el polígono de la solicitud. Con tres puntos, el primero se pone verde: tócalo para cerrar ese pedazo y empezar el siguiente. Las hectáreas salen del dibujo.</p>
+          {limite.length >= 3 ? <MapaRestauracion limite={limite} cerrados={cerrados} activo={activo} municipio={municipio} onPunto={puntoRestauracion} onCerrar={cerrarPoligono} /> : <p className="aviso">La solicitud no tiene polígono.</p>}
+          <div className="mapa-acciones">
+            <button type="button" className="btn btn-outline" onClick={cerrarPoligono}>Cerrar polígono</button>
+            <button type="button" className="btn btn-outline" onClick={quitarPunto}>Quitar último punto</button>
+            <button type="button" className="btn btn-outline" onClick={quitarPoligono}>Quitar polígono</button>
+          </div>
+          <p className="poligonos-ha">{cerrados.length ? cerrados.map((anillo, indice) => <span key={indice}>{`Polígono ${indice + 1}: ${hectareasDe(anillo) ?? 0} ha`}</span>) : 'Todavía no hay un polígono cerrado.'}{activo.length >= 3 ? <span>Toca el punto verde para cerrar este polígono.</span> : null}</p>
+          {avisoDibujo ? <p className="aviso">{avisoDibujo}</p> : null}
+        </div>
         {aniosDeclarados(datosTecnicos, 'preservacion').map((anio) => (
           <section className="tramo" key={anio}>
             <h3>Preservación {anio} ({declarado(datosTecnicos, `preservacion_${anio}`)} ha)</h3>

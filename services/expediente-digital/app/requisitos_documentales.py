@@ -80,8 +80,6 @@ def requisitos_documentales(solicitud, personas, archivos, _documentos_convocato
         agregar("constancia_plantacion", "Constancia de registro de plantación navideña", "constancia_plantacion", condicion="Mantenimiento navideño")
     if programa == "CC" and (positivo("maderable") or positivo("navideno")):
         agregar("registro_plantacion", "Registro de plantación", "registro_plantacion", obligatorio=False, pendiente=True, condicion="Plantación comercial")
-    if programa == "PSA":
-        agregar("certificado_manejo", "Certificado de Manejo Forestal", "pedido", obligatorio=False, pendiente=True, condicion="Aplicabilidad por confirmar")
     if programa == "MFS":
         for clave, nombre in (("oficio_autorizacion", "Oficio de autorización o documento técnico unificado"), ("autorizacion_centro", "Autorización de funcionamiento"), ("carta_abastecimiento", "Carta de abastecimiento"), ("croquis_industria", "Croquis de la industria"), ("certificado_fsc", "Certificado FSC vigente")):
             agregar(clave, nombre, clave, obligatorio=False, pendiente=True, condicion="Modalidad por confirmar")

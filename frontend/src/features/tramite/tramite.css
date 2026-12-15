@@ -221,7 +221,8 @@
 .pb .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
 .pb .tecnicos { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 24px; }
 .pb .tecnicos .ancho { grid-column: 1 / -1; }
-.pb .tecnicos-subtitulo { grid-column: 1 / -1; margin: 8px 0 0; font-weight: 700; font-size: 16px; }
+.pb .tecnicos-subtitulo { grid-column: 1 / -1; margin: 10px 0 0; padding-top: 12px; border-top: 1px solid #d5e0d4; font-weight: 700; font-size: 16px; }
+.pb .tecnicos-nota { grid-column: 1 / -1; margin: 0; }
 .pb .review-row.larga { grid-template-columns: minmax(0, 1.6fr) minmax(72px, 0.5fr); }
 .pb .radio-row { display: flex; align-items: center; gap: 36px; }
 .pb .radio-row label { display: inline-flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 500; }
@@ -278,7 +279,11 @@
 .pb .medicion .tramo-zona { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .pb .medicion .tramo-zona strong { grid-column: 1 / -1; font-size: 14px; }
 .pb .medicion .parametros-visita,
-.pb .medicion .inventario-especies { grid-column: 1 / -1; }
+.pb .medicion .inventario-especies,
+.pb .medicion .mapa-restauracion { grid-column: 1 / -1; }
+.pb .medicion .mapa-restauracion { display: flex; flex-direction: column; gap: 10px; }
+.pb .medicion .poligonos-ha { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; font-weight: 600; }
+.pb .etiqueta-poligono { background: #fff7ed; border: 0; border-radius: 6px; color: #7c3f12; font-weight: 700; box-shadow: none; pointer-events: none; }
 .pb .inventario-especies { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
 .pb .inventario-especies table { width: 100%; border-collapse: collapse; }
 .pb .inventario-especies th { text-align: left; font-size: 13px; color: var(--secondary); font-weight: 700; padding: 8px; }
