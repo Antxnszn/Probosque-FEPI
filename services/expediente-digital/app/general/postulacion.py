@@ -1,5 +1,7 @@
 """Catálogos y precondiciones observadas al preparar y enviar el expediente."""
 
+from datetime import date
+
 from app.general.errores import DatoInvalido
 from app.programas.postulacion import DEPENDE_DE, MARCAS_TECNICAS, TECNICOS
 
@@ -50,6 +52,26 @@ GRUPOS = {
     "ninguno",
 }
 ANIOS_REFRENDO = {2023, 2024, 2025}
+EDAD_MINIMA = 18
+
+
+def edad_cumplida(nacimiento: date, hoy: date) -> int:
+    """Años cumplidos, no una resta de años."""
+    return hoy.year - nacimiento.year - ((hoy.month, hoy.day) < (nacimiento.month, nacimiento.day))
+
+
+def validar_nacimiento(nacimiento: date | None, papel: str, hoy: date | None = None) -> None:
+    """Rechaza fechas futuras y personas menores de edad.
+
+    La denominación de una persona jurídica no representa a una persona física.
+    """
+    if nacimiento is None or papel == "denominacion":
+        return
+    referencia = hoy or date.today()
+    if nacimiento > referencia:
+        raise DatoInvalido("La fecha de nacimiento no puede ser futura")
+    if edad_cumplida(nacimiento, referencia) < EDAD_MINIMA:
+        raise DatoInvalido("La persona debe tener 18 años cumplidos")
 
 
 def _grupos_validos(valor: str, exigir: bool) -> bool:
@@ -102,7 +124,7 @@ def identidad_cambiada(anterior, nueva) -> bool:
     return any(valor(anterior, campo) != valor(nueva, campo) for campo in ("nombre", "primer_apellido", "segundo_apellido", "curp"))
 
 
-def personas_validas(personas):
+def personas_validas(personas, hoy: date | None = None):
     vistos = set()
     for persona in personas:
         if persona.papel not in PAPELES:
@@ -112,6 +134,7 @@ def personas_validas(personas):
         nombre = persona.nombre.strip()
         if not nombre:
             continue
+        validar_nacimiento(persona.fecha_nacimiento, persona.papel, hoy)
         vistos.add(persona.papel)
         if persona.tipo_identificacion and persona.tipo_identificacion not in IDENTIFICACIONES:
             raise DatoInvalido("La identificación es INE, pasaporte u otra oficial con fotografía")

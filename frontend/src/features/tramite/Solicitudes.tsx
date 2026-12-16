@@ -479,11 +479,20 @@ function personasDelRegistro(tipoPersona: string, lista: Persona[]) {
   });
 }
 
+function edadCumplida(nacimiento: string, hoy = new Date()) {
+  const [anio, mes, dia] = nacimiento.split('-').map(Number);
+  if (!anio || !mes || !dia) return -1;
+  let edad = hoy.getFullYear() - anio;
+  if (hoy.getMonth() + 1 < mes || (hoy.getMonth() + 1 === mes && hoy.getDate() < dia)) edad -= 1;
+  return edad;
+}
+
 function registroCompleto(persona: Persona) {
   return Boolean(
     persona.nombre.trim()
     && persona.primer_apellido.trim()
     && persona.fecha_nacimiento
+    && edadCumplida(persona.fecha_nacimiento) >= 18
     && persona.sexo.trim()
     && /^[A-Z0-9]{18}$/i.test(persona.curp.trim())
     && persona.tipo_identificacion
