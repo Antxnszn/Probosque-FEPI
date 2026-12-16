@@ -19,6 +19,7 @@ class Documento:
     condicion: str
     obligatorio: bool = True
     pendiente: bool = False
+    clase: str | None = None
 
 
 @dataclass(frozen=True)

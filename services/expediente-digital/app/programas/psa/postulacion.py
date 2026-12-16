@@ -2,7 +2,7 @@ import re
 from decimal import Decimal
 
 from app.general.errores import DatoInvalido
-from app.general.requisitos import Postulacion
+from app.general.requisitos import Documento, Postulacion
 from app.general.superficie import numero_superficie
 
 
@@ -33,5 +33,17 @@ POSTULACION = Postulacion(
     campo="superficie_estatal",
     tenencia="Acreditación de la tenencia del predio",
     validar_convenio=validar_convenio,
+    # Se muestra como opcional y pendiente de auditoría normativa. No se exige a
+    # todos los solicitantes mientras no se acredite la obligación.
+    formatos=(
+        Documento(
+            "certificado_manejo",
+            "Certificado de Manejo Forestal",
+            "Aplicabilidad por confirmar",
+            obligatorio=False,
+            pendiente=True,
+            clase="pedido",
+        ),
+    ),
     celdas_501=((1, 0, tuple(clave for clave, _ in TECNICOS)),),
 )

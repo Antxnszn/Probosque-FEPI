@@ -68,7 +68,7 @@ def requisitos_documentales(solicitud, personas, archivos, _documentos_convocato
 
     def incluir(documentos):
         for doc in documentos:
-            agregar(doc.clave, doc.nombre, doc.clave, obligatorio=doc.obligatorio, pendiente=doc.pendiente,
+            agregar(doc.clave, doc.nombre, doc.clase or doc.clave, obligatorio=doc.obligatorio, pendiente=doc.pendiente,
                     condicion=doc.condicion)
 
     incluir(politica.formatos)
