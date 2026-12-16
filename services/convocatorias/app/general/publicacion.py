@@ -47,3 +47,14 @@ def validar_anexo(nombre: str, tipo: str, programa: str, asignados: set[str]) ->
     if clave not in asignados:
         raise ConvocatoriaInvalida("El anexo tiene que ser de un programa de esta convocatoria")
     return limpio, programa_de(clave).clave
+
+
+def lectura(estado: str, inicio: date, fin: date, dia: date) -> str:
+    """El ejercicio se consulta con el día operativo indicado por la plataforma."""
+    if estado == "borrador":
+        return "Borrador"
+    if dia < inicio:
+        return "Recepción próxima"
+    if dia > fin:
+        return "Recepción cerrada"
+    return "Recepción abierta"

@@ -1,5 +1,5 @@
 import base64
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -13,7 +13,7 @@ from app.archivos import borrar_carpeta, guardar, guardar_bytes, guardar_listas,
 from app.db import sesion
 from app.contratos import ConvocatoriaCambio, ConvocatoriaEntrada, ListasPublicadasEntrada
 from app.general.listas import historico, listar_versiones
-from app.general.publicacion import validar_anexo, validar_fechas, validar_programas, validar_publicacion, validar_tipo
+from app.general.publicacion import lectura, validar_anexo, validar_fechas, validar_programas, validar_publicacion, validar_tipo
 from app.programas import CATALOGO, programa_de
 from app.modelos import Anexo, Convocatoria, ConvocatoriaPrograma, DocumentoPedido
 
@@ -32,8 +32,8 @@ def carga(db: Session, convocatoria_id: int) -> Convocatoria | None:
     )
 
 
-def serializar(fila: Convocatoria) -> dict:
-    return {
+def serializar(fila: Convocatoria, dia: date | None = None) -> dict:
+    datos = {
         "id": fila.id,
         "titulo": fila.titulo,
         "texto": fila.texto,
@@ -66,6 +66,9 @@ def serializar(fila: Convocatoria) -> dict:
         "resultado": _resultado(fila),
         "listas": listar_versiones(leer_listas(fila.id)),
     }
+    if dia is not None:
+        datos["lectura"] = lectura(fila.estado, fila.vigencia_inicio, fila.vigencia_fin, dia)
+    return datos
 
 
 def _resultado(fila: Convocatoria) -> dict | None:
@@ -162,7 +165,7 @@ def listar(db: Session = Depends(sesion), quien: dict = Depends(actor)):
         )
         .order_by(Convocatoria.id.desc())
     ).all()
-    return [serializar(fila) for fila in filas if visible(fila, quien)]
+    return [serializar(fila, quien["fecha_operacion"]) for fila in filas if visible(fila, quien)]
 
 
 @router.post("/convocatorias")
@@ -188,12 +191,12 @@ def crear(cuerpo: ConvocatoriaEntrada, db: Session = Depends(sesion), quien: dic
     reemplazar_documentos(db, fila, cuerpo.documentos)
     marcar(fila, quien, alta=True)
     confirmar(db)
-    return serializar(carga(db, fila.id))
+    return serializar(carga(db, fila.id), quien["fecha_operacion"])
 
 
 @router.get("/convocatorias/{convocatoria_id}")
 def detalle(convocatoria_id: int, db: Session = Depends(sesion), quien: dict = Depends(actor)):
-    return serializar(exigir_visible(carga(db, convocatoria_id), quien))
+    return serializar(exigir_visible(carga(db, convocatoria_id), quien), quien["fecha_operacion"])
 
 
 @router.patch("/convocatorias/{convocatoria_id}")
@@ -228,7 +231,7 @@ def cambiar(
         reemplazar_documentos(db, fila, cuerpo.documentos)
     marcar(fila, quien)
     confirmar(db)
-    return serializar(carga(db, fila.id))
+    return serializar(carga(db, fila.id), quien["fecha_operacion"])
 
 
 @router.post("/convocatorias/{convocatoria_id}/publicar")
@@ -244,7 +247,7 @@ def publicar(convocatoria_id: int, db: Session = Depends(sesion), quien: dict = 
     fila.estado = "publicada"
     marcar(fila, quien)
     db.commit()
-    return serializar(carga(db, fila.id))
+    return serializar(carga(db, fila.id), quien["fecha_operacion"])
 
 
 @router.delete("/convocatorias/{convocatoria_id}")
@@ -276,7 +279,7 @@ def subir_pdf(
     fila.ruta_pdf = guardar(fila.id, pdf, "convocatoria")
     marcar(fila, quien)
     db.commit()
-    return serializar(carga(db, fila.id))
+    return serializar(carga(db, fila.id), quien["fecha_operacion"])
 
 
 @router.post("/convocatorias/{convocatoria_id}/reglas")
@@ -292,7 +295,7 @@ def subir_reglas(
     fila.ruta_reglas = guardar(fila.id, reglas, "reglas")
     marcar(fila, quien)
     db.commit()
-    return serializar(carga(db, fila.id))
+    return serializar(carga(db, fila.id), quien["fecha_operacion"])
 
 
 @router.get("/convocatorias/{convocatoria_id}/reglas")
@@ -341,7 +344,7 @@ def publicar_resultado(
     db.commit()
     for ruta in previos:
         ruta.unlink(missing_ok=True)
-    return serializar(carga(db, fila.id))
+    return serializar(carga(db, fila.id), quien["fecha_operacion"])
 
 
 @router.post("/convocatorias/{convocatoria_id}/listas")
@@ -399,7 +402,7 @@ def guardar_listas_publicadas(
     guardar_listas(fila.id, guardadas)
     marcar(fila, quien)
     db.commit()
-    return serializar(carga(db, fila.id))
+    return serializar(carga(db, fila.id), quien["fecha_operacion"])
 
 
 @router.post("/convocatorias/{convocatoria_id}/anexos")
@@ -426,7 +429,7 @@ def subir_anexo(
     db.add(anexo)
     marcar(fila, quien)
     db.commit()
-    return serializar(carga(db, fila.id))
+    return serializar(carga(db, fila.id), quien["fecha_operacion"])
 
 
 @router.delete("/convocatorias/{convocatoria_id}/anexos/{anexo_id}")
@@ -451,7 +454,7 @@ def quitar_anexo(
     db.commit()
     if ruta is not None:
         ruta.unlink(missing_ok=True)
-    return serializar(carga(db, fila.id))
+    return serializar(carga(db, fila.id), quien["fecha_operacion"])
 
 
 @router.get("/convocatorias/{convocatoria_id}/anexos/{anexo_id}/archivo")

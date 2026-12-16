@@ -1,3 +1,5 @@
+from datetime import date
+
 from fastapi import Header, HTTPException
 
 from app.config import settings
@@ -9,6 +11,7 @@ def actor(
     x_clase: str = Header(default=""),
     x_puesto: str = Header(default=""),
     x_delegacion: str = Header(default=""),
+    x_fecha_operacion: date | None = Header(default=None),
 ) -> dict:
     if x_interno != settings.interno_token:
         raise HTTPException(status_code=401, detail="Llamada interna rechazada")
@@ -17,6 +20,7 @@ def actor(
         "clase": x_clase,
         "puesto": x_puesto,
         "delegacion": x_delegacion,
+        "fecha_operacion": x_fecha_operacion,
     }
 
 
