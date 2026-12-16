@@ -158,5 +158,17 @@ Los contratos públicos no cambiaron (OpenAPI idéntico), por lo que no se requi
 
 ### EXT-10 · Integración continua
 
-El repositorio no tiene workflows de GitHub Actions. Los comandos verificados localmente son: seis suites de servicios, auditoría arquitectónica, OpenAPI, `alembic heads`, `docker compose config`, construcción de imágenes y frontend. No se agregó un workflow no verificable sin ejecutor; queda propuesto para cuando exista entorno de CI.
+El repositorio no tenía workflows de GitHub Actions. Los comandos verificados localmente son: seis suites de servicios, auditoría arquitectónica, OpenAPI, `alembic heads`, `docker compose config`, construcción de imágenes y frontend. Se agregó `.github/workflows/validacion.yml` con esos pasos; su sintaxis YAML se validó, pero no se ejecutó en un runner remoto, así que la CI no se declara aprobada.
+
+## Decisiones de ARQ-05 a ARQ-15 y de los hallazgos funcionales
+
+- **Sin traslado de propiedad sin migración demostrada.** Dictaminación, Formalización y Métricas ya deciden sobre sus reglas, pero los actos y documentos siguen custodiados en Expediente. No se activó un escritor nuevo porque EXT-04 exige conciliación, exportación e importación verificables y reversión.
+- **Libro presupuestal.** El escritor efectivo sigue siendo Expediente. La propuesta de Formalización como destino no se ejecuta hasta incorporar el ejercicio fiscal, las liberaciones y la conciliación de saldos.
+- **BUG-001.** Se cambió el comportamiento: una convocatoria no puede existir sin programa. Se justificó en la regla de la convocatoria individual y se actualizaron las pruebas. No se asigna CC por defecto.
+- **BUG-002.** Bloqueado por falta del catálogo SEPOMEX. No se incrustaron datos parciales ni se simula autocompletado.
+- **BUG-003.** La edad se calcula con años cumplidos. Se aplica a personas físicas identificadas; la denominación de la persona jurídica queda fuera. No se fijaron excepciones de representación legal sin fundamento.
+- **BUG-004.** Ante geometrías con varios anillos se rechaza explícitamente en vez de recortar. La persistencia se probó en SQLite; la rama PostGIS conserva el SQL original y no se probó en esta sesión.
+- **BUG-005.** El certificado de manejo vuelve a mostrarse como opcional y pendiente normativo. No se declara obligatorio ni condicional hasta revisar la RO.
+- **ARQ-12.** `platform-api` se conserva como referencia histórica sin proceso ni consumidores. No se toca el Visor Forestal.
+- **ARQ-13 y ARQ-14.** No se implementaron actores, permisos ni fórmulas sin documentos normativos acreditados.
 

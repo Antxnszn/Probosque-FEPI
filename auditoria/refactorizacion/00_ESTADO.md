@@ -251,3 +251,31 @@ Ninguna regla particular activa quedó fuera de `programas/`. Los cuatro `negoci
 - **EXT-10.** No hay workflows de GitHub Actions. Los comandos verificados quedan documentados para cuando exista ejecutor.
 
 No se iniciaron ARQ-05 a ARQ-15.
+
+### Continuación ARQ-05 a ARQ-15 · primer corte implementado
+
+Se conservó la rama y los 51 cambios preexistentes de `scripts/`. No se hizo push ni merge. El estado por actividad es el siguiente, sin marcar como completo lo que no tiene implementación funcional verificada:
+
+| ID | Estado | Evidencia | Bloqueo o pendiente |
+|---|---|---|---|
+| ARQ-05 | BLOQUEADO | El Orquestador enruta a los propietarios actuales; no hay propietario nuevo preparado | Depende de ARQ-06 a ARQ-10 y de migraciones reconciliadas |
+| ARQ-06 | PARCIAL | Dictaminación ya decide 16 operaciones internas; los actos siguen en Expediente | Traslado de datos sin reconciliar; no activar escritor nuevo |
+| ARQ-07 | PARCIAL | Formalización decide ministraciones, adhesión, cotizaciones y seguimiento | Contrato, pedidos y libro siguen en Expediente |
+| ARQ-08 | PARCIAL | Métricas calcula indicadores y pases de cierre | El acto de cierre y la custodia documental siguen en Expediente |
+| ARQ-09 | PARCIAL | Escritor único vigente: Expediente; bloqueo por partida y libro serializado | Falta dimensión de ejercicio y reconciliación; decisión de negocio |
+| ARQ-10 | PARCIAL | Errores de dominio, rollback y bloqueos conservados; publicación repetida ya no duplica listas en Convocatorias | Falta reanudación del lado del Orquestador |
+| ARQ-11 | BLOQUEADO | Cuatro `negocio.py` sin montar ni consumidores; 33 operaciones históricas | No hay reemplazos funcionales para retirarlos |
+| ARQ-12 | COMPLETO | `platform-api` solo tiene READMEs, no está en Compose ni tiene consumidores; el Visor activo es `modules/probosque/backend` | Se conserva como referencia histórica sin función operativa |
+| ARQ-13 | BLOQUEADO | No hay reglamento ni manual acreditado en el repositorio | Faltan autoridad, integrantes, reglas de aval y campos |
+| ARQ-14 | BLOQUEADO | No hay reglas acreditadas de vivero en el repositorio | Faltan especies, cantidades, vales y excepciones |
+| ARQ-15 | PENDIENTE | Las suites, OpenAPI, Alembic y Docker ya se validaron por separado | Falta levantar el entorno aislado completo y ejecutar E2E |
+
+Hallazgos funcionales atendidos:
+
+- **BUG-001, CORREGIDO.** La convocatoria exige un programa desde su creación y no permite retirarlo; el frontend no desmarca el programa y bloquea el guardado sin selección. Pruebas: creación sin programa 422, dos programas 422, programa desconocido 422, parche a lista vacía 422.
+- **BUG-002, BLOQUEADO.** No existe catálogo postal ni servicio SEPOMEX en el repositorio. Se conservan los cinco dígitos como texto, sin ceros perdidos. Incrustar un catálogo parcial sería inventar datos.
+- **BUG-003, CORREGIDO.** La edad se calcula por años cumplidos, se rechazan fechas futuras y menores de 18 años, y la denominación jurídica no se valida como persona física. Frontend y backend aplican la regla. Seis pruebas nuevas.
+- **BUG-004, PARCIAL.** Confirmado que un shapefile con varios anillos o polígonos se recortaba al primero. Ahora se rechaza con 422 en lugar de perder datos, se cierra el anillo si falta el vértice final y la actualización PostGIS solo se ejecuta en PostgreSQL. Se probó la persistencia de archivos, WKT, superficie y descarga. No se reprodujo el caso exacto de PSAHEM porque no se dispone de su shapefile.
+- **BUG-005, CORREGIDO sin validación normativa.** El documento `certificado_manejo` de PSA se perdió en `1cc365d`. Se restauró como opcional y pendiente normativo mediante `Documento.clase`, sin exigirlo a todos. Su obligatoriedad o condicionalidad requiere la auditoría de la RO.
+
+EXT-10: se agregó `.github/workflows/validacion.yml` con suites de servicios, arquitectura, frontend, Compose, heads de Alembic y construcción de dos imágenes. Su sintaxis YAML se validó; no se ejecutó en un runner remoto.
