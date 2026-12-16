@@ -91,14 +91,10 @@ def generar_501_preliminar(solicitud_id: int, db: Session = Depends(sesion), qui
     return casos.generar_501_preliminar(db, solicitud_id, quien)
 @router.get("/solicitudes/{solicitud_id}/shapefile")
 def bajar_shapefile(solicitud_id: int, db: Session = Depends(sesion), quien: dict = Depends(actor)):
-    fila = casos.vista(carga(db, solicitud_id), quien)
-    contenido = paquete_shapefile(fila.id)
-    if contenido is None:
-        raise HTTPException(status_code=404, detail="Esta solicitud no tiene shapefile")
     return Response(
-        content=contenido,
+        content=casos.paquete_shapefile(db, solicitud_id, quien),
         media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="predio-{fila.id}.zip"'},
+        headers={"Content-Disposition": f'attachment; filename="predio-{solicitud_id}.zip"'},
     )
 @router.post("/solicitudes/{solicitud_id}/poligono")
 def poligono(

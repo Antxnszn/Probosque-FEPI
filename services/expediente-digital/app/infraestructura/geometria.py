@@ -40,8 +40,11 @@ def leer_shapefile(shp: bytes, shx: bytes, dbf: bytes) -> list[tuple[float, floa
         if not formas or not formas[0].points:
             raise ValueError("El shapefile no trae geometría")
         forma = formas[0]
-        corte = forma.parts[1] if len(forma.parts) > 1 else len(forma.points)
-        puntos = [(float(x), float(y)) for x, y in forma.points[:corte]]
+        if len(forma.parts) > 1:
+            raise ValueError("El shapefile trae más de un anillo o polígono; se espera uno simple")
+        puntos = [(float(x), float(y)) for x, y in forma.points]
+    if puntos[0] != puntos[-1]:
+        puntos.append(puntos[0])
     if len(puntos) < 4:
         raise ValueError("El shapefile no trae un polígono")
     return puntos

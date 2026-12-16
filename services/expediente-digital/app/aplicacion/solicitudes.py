@@ -423,10 +423,11 @@ def aplicar_predio(db: Session, fila: Solicitud, puntos: list[tuple[float, float
     fila.wkt = a_wkt(puntos)
     fila.superficie_ha = superficie_ha(puntos)
     escribir_shapefile(fila.id, puntos)
-    db.execute(
-        text("UPDATE solicitud SET geom = ST_GeomFromText(:wkt, 4326) WHERE id = :id"),
-        {"wkt": fila.wkt, "id": fila.id},
-    )
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(
+            text("UPDATE solicitud SET geom = ST_GeomFromText(:wkt, 4326) WHERE id = :id"),
+            {"wkt": fila.wkt, "id": fila.id},
+        )
 
 
 def poligono(db: Session, solicitud_id: int, cuerpo, quien: dict) -> Solicitud:
@@ -1068,3 +1069,13 @@ def archivo_descargable(db: Session, solicitud_id: int, archivo_id: int, quien: 
 
 def consultar_informe(db: Session, solicitud_id: int, quien: dict) -> dict:
     return leer_informe(vista(carga(db, solicitud_id), quien))
+
+
+def paquete_shapefile(db: Session, solicitud_id: int, quien: dict) -> bytes:
+    from app.infraestructura.documentos.shapefile import paquete
+
+    fila = vista(carga(db, solicitud_id), quien)
+    contenido = paquete(fila.id)
+    if contenido is None:
+        raise NoEncontrado("Esta solicitud no tiene shapefile")
+    return contenido
