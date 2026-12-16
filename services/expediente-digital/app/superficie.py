@@ -1,35 +1,12 @@
 """Comparación informativa de la superficie solicitada y comprobada."""
 
-from decimal import Decimal, InvalidOperation
-import math
-
-
-def numero_superficie(valor):
-    if valor is None or isinstance(valor, bool) or not str(valor).strip():
-        return None
-    try:
-        numero = Decimal(str(valor).strip())
-    except (InvalidOperation, ValueError):
-        return None
-    if not numero.is_finite() or numero < 0:
-        return None
-    representable = float(numero)
-    return numero if math.isfinite(representable) and (numero == 0 or representable > 0) else None
+from app.general.superficie import numero_superficie
+from app.programas.postulacion import postulacion_de
 
 
 def superficie_declarada(fila):
     datos = fila.datos_tecnicos or {}
-    if fila.programa == "MFS":
-        return None, None
-    clave = {"CC": "superficie_total", "RHF": "superficie_total", "PSA": "superficie_estatal"}.get(fila.programa)
-    if fila.programa == "PS":
-        # Navidad se distingue únicamente cuando no se declararon otros conceptos.
-        navidad = numero_superficie(datos.get("superficie_navidad"))
-        otros = ["superficie_total", "comercial", "maderable", "navideno", "agave", "celulosico", "dendroenergeticos", "follaje", "biocombustible", "agroforestal", "otros", "mantenimiento_2023", "mantenimiento_2024", "mantenimiento_2025"]
-        activos = any((numero_superficie(datos.get(c)) or Decimal(0)) > 0 for c in otros)
-        if navidad is not None and navidad > 0 and activos:
-            return None, None
-        clave = "superficie_navidad" if navidad is not None and navidad > 0 else "superficie_total"
+    clave = postulacion_de(fila.programa).campo_declarado(datos)
     return (clave, numero_superficie(datos.get(clave))) if clave else (None, None)
 
 
@@ -37,17 +14,8 @@ _SIN_CAMBIO = object()
 
 
 def limite_superficie(fila, comprobada=None):
-    """Devuelve el motivo de rechazo, o None si la superficie cabe en la regla escrita del programa."""
-    programa = getattr(fila, "programa", None)
-    if programa == "CC" and comprobada is not None and (comprobada < 1 or comprobada > 200):
-        return "Capturando Carbono admite de 1 a 200 ha"
-    if programa == "RHF":
-        predio = numero_superficie(getattr(fila, "superficie_ha", None))
-        if predio is not None and predio < Decimal("0.5"):
-            return "Restauración pide un predio de al menos 0.5 ha"
-        if comprobada is not None and comprobada < Decimal("0.25"):
-            return "En Restauración un polígono no puede ser menor de 0.25 ha"
-    return None
+    limitar = postulacion_de(fila.programa).limitar
+    return limitar(numero_superficie(getattr(fila, "superficie_ha", None)), comprobada) if limitar else None
 
 
 def resumen_superficie(fila, comprobada_nueva=_SIN_CAMBIO):

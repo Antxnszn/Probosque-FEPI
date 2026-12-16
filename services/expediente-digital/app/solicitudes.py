@@ -7,18 +7,45 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field, StrictFloat, StrictInt, StrictStr
 from sqlalchemy import select, text
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 
+from app.contratos.solicitudes import (
+    BorradorRevision,
+    CitaVisitaEntrada,
+    ComprobanteEntrada,
+    ConsultaRequisitosEntrada,
+    CorreccionEntrada,
+    EnvioEntrada,
+    InformeVisitaEntrada,
+    MarcaDocumento,
+    PersonaEntrada,
+    PoligonoEntrada,
+    RefrendoEntrada,
+    SolicitudEntrada,
+    SuperficieAsignadaEntrada,
+    ValidacionSuperficieEntrada,
+)
 from app.actor import actor, exige
 from app.acuse import asignar_prefolio, completar_acuse, escribir_acuse, escribir_acuse_recepcion, texto_fecha, pdf_de_lineas, PROGRAMAS
+from app.persistencia.solicitudes import carga, expedientes
 from app.nombres import titulo_de, uniformar_nombres
 from app.formato_501 import extraer_datos, renderizar_501
 from app.formato_llenado import CLASES as CLASES_LLENADO, actualizar_501, escribir_formatos
 from app.db import sesion
-from app.geometria import a_wkt, anillo, carpeta_solicitud, escribir_shapefile, leer_shapefile, superficie_ha, vertices_de
-from app.modelos import DELEGACIONES, ContratoExpediente, DocumentoSolicitud, PersonaSolicitud, Refrendo, Solicitud
+from app.general.geometria import a_wkt, anillo, superficie_ha, vertices_de
+from app.geometria import carpeta_solicitud, escribir_shapefile, leer_shapefile
+from app.programas.postulacion import postulacion_de
+from app.programas.visita import visita_de
+from app.integraciones import dictaminacion
+from app.general.periodo import CIERRE_ARCHIVOS, CLASES_CIERRE, beneficiaria_activa, en_periodo
+from app.general.reintegro import pieza as pieza_reintegro
+from app.programas.periodo import (
+    CLASES_ANEXO, CLASES_INFORME, CLASES_PERIODO, autorizado_pago, es_navidad, paquete_listo,
+    periodo_de, pide_clabe, piezas_anexo,
+)
+from app.general.postulacion import datos_tecnicos, identidad_cambiada, personas_validas, validar_envio, validar_participacion, validar_solicitud
+from app.modelos import DocumentoSolicitud, PersonaSolicitud, Refrendo, Solicitud
 from app.superficie import limite_superficie, numero_superficie, resumen_superficie, superficie_declarada
 from app.requisitos_documentales import requisitos_documentales
 from app.revision_documental import publico, comunicaciones, guardar_borradores, finalizar
@@ -26,42 +53,7 @@ from app.informe_visita import TITULOS as TITULOS_VISITA, validar as validar_inf
 
 router = APIRouter(prefix="/interno/v1", tags=["solicitudes"])
 
-TIPOS = {"persona_fisica", "persona_juridica", "nucleo_agrario"}
-IDENTIFICACIONES = {"ine", "pasaporte", "otra"}
-ESTADOS_CIVILES = {"Soltero(a)", "Casado(a)", "Unión libre", "Divorciado(a)", "Viudo(a)", "Separado(a)"}
-GRADOS_ESTUDIO = {"Sin escolaridad", "Primaria", "Secundaria", "Preparatoria", "Técnico", "Licenciatura", "Posgrado"}
-PAPELES = {
-    "titular",
-    "segunda",
-    "denominacion",
-    "apoderado",
-    "presidencia",
-    "secretaria",
-    "tesoreria",
-    "otorgante",
-    "representante",
-    "testigo_1",
-    "testigo_2",
-}
-CARTA = {"otorgante", "representante", "testigo_1", "testigo_2"}
-OBLIGADOS = {
-    "persona_fisica": {"titular"},
-    "persona_juridica": {"titular"},
-    "nucleo_agrario": {"titular", "secretaria", "tesoreria"},
-}
 CONSULTA = {"convocatorias", "coordinacion_delegaciones", "super_admin"}
-ETIQUETAS = {"", "propietario", "poseedor", "nucleo_agrario", "sociedad", "otro"}
-GRUPOS = {
-    "",
-    "mujeres_pueblos_indigenas",
-    "afromexicanas",
-    "enfermedades_cronicas",
-    "victimas",
-    "repatriadas",
-    "cuidadoras",
-    "ninguno",
-}
-ANIOS_REFRENDO = {2023, 2024, 2025}
 CAMPOS_PERSONA = (
     "cargo",
     "primer_apellido",
@@ -90,149 +82,6 @@ CAMPOS_PERSONA = (
     "entidad_domicilio",
     "codigo_postal",
 )
-
-
-class PersonaEntrada(BaseModel):
-    papel: str
-    nombre: str
-    cargo: str = ""
-    tipo_identificacion: str = ""
-    sin_domicilio: bool = False
-    primer_apellido: str = ""
-    segundo_apellido: str = ""
-    fecha_nacimiento: date | None = None
-    sexo: str = ""
-    estado_civil: str = ""
-    grado_estudios: str = ""
-    folio_identificacion: str = ""
-    nacionalidad: str = ""
-    entidad_nacimiento: str = ""
-    curp: str = ""
-    telefono_fijo: str = ""
-    celular: str = ""
-    correo: str = ""
-    red_social: str = ""
-    calle: str = ""
-    numero_exterior: str = ""
-    numero_interior: str = ""
-    entre_calles: str = ""
-    y_calle: str = ""
-    referencia_domicilio: str = ""
-    colonia: str = ""
-    localidad_domicilio: str = ""
-    municipio_domicilio: str = ""
-    entidad_domicilio: str = ""
-    codigo_postal: str = ""
-
-
-class RefrendoEntrada(BaseModel):
-    anio: int
-    folio: str = ""
-
-
-class SolicitudEntrada(BaseModel):
-    convocatoria_id: int
-    programa: str
-    tipo: str
-    municipio: str
-    delegacion: str
-    personas: list[PersonaEntrada]
-    etiqueta: str = ""
-    grupo: str = ""
-    documentacion_en_probosque: bool = False
-    declaratoria_sin_litigio: bool = False
-    aviso_privacidad: bool = False
-    nombre_predio: str = ""
-    localidad: str = ""
-    programa_manejo: bool = False
-    tiene_certificado: bool = False
-    tipo_certificado: str = ""
-    datos_tecnicos: dict[str, str] = Field(default_factory=dict)
-    refrendos: list[RefrendoEntrada] = []
-
-
-class PoligonoEntrada(BaseModel):
-    vertices: list[dict]
-
-
-class CitaVisitaEntrada(BaseModel):
-    fecha: date
-    lugar: str
-    hora: str = ""
-    tecnico: str = ""
-    indicaciones: str = ""
-    responsable_nombre: str = ""
-
-
-class InformeVisitaEntrada(BaseModel):
-    version: int = Field(ge=0)
-    estado: str = 'borrador'
-    fecha_visita: date | None = None
-    tecnico: str = Field(default='', max_length=200)
-    observaciones: str = Field(default='', max_length=4000)
-    datos: dict = Field(default_factory=dict)
-    documentos: list[int] = Field(default_factory=list)
-    responsable_nombre: str = ""
-
-
-class ValidacionSuperficieEntrada(BaseModel):
-    comprobada: StrictStr | StrictInt | StrictFloat | None = None
-    observaciones: str = ""
-
-
-class EnvioEntrada(BaseModel):
-    documentos: list[str] = []
-
-
-class ConsultaRequisitosEntrada(BaseModel):
-    solicitud_id: int | None = None
-    solicitud: dict
-    documentos: list[str] = []
-
-
-class MarcaDocumento(BaseModel):
-    archivo_id: int
-    correcto: bool
-    nota: str = ""
-    nota_subsanacion: str = ""
-    version: int = 0
-
-
-class BorradorMarca(BaseModel):
-    archivo_id: int
-    correcto: bool | None = None
-    nota: str = ""
-    nota_subsanacion: str = ""
-    version: int = 0
-
-
-class BorradorRevision(BaseModel):
-    documentos: list[BorradorMarca]
-
-
-class ComprobanteEntrada(BaseModel):
-    folio: str = ""
-    quien_recibio: str = ""
-    fecha_recepcion: date | None = None
-    observaciones: str = ""
-    lugar_visita: str = ""
-    fecha_visita: date
-    documentos: list[MarcaDocumento] = []
-
-
-class CorreccionEntrada(BaseModel):
-    correccion: str = ""
-    fecha_limite: date
-    origen: str = ""
-    documentos: list[MarcaDocumento] = []
-
-
-def carga(db: Session, solicitud_id: int) -> Solicitud | None:
-    return db.scalar(
-        select(Solicitud)
-        .options(selectinload(Solicitud.personas), selectinload(Solicitud.documentos), selectinload(Solicitud.refrendos), selectinload(Solicitud.resolucion), selectinload(Solicitud.contrato).selectinload(ContratoExpediente.compromisos), selectinload(Solicitud.entregas), selectinload(Solicitud.quejas))
-        .where(Solicitud.id == solicitud_id)
-    )
 
 
 def _par_poligonos(fila: Solicitud) -> tuple[dict | None, dict | None]:
@@ -281,7 +130,7 @@ def serializar(fila: Solicitud, quien: dict | None = None) -> dict:
         "resolucion": _resolucion(fila),
         "contrato": _contrato(fila),
         "entregas": _entregas(fila),
-        "verificacion": _verificacion(fila),
+        "verificacion": [],  # Campo histórico sin piezas configuradas.
         "informe": _informe(fila),
         "periodo": _periodo(fila),
         "pide_clabe": pide_clabe(fila),
@@ -344,29 +193,14 @@ def serializar(fila: Solicitud, quien: dict | None = None) -> dict:
                 "titulo": archivo.titulo or titulo_de(archivo, {persona.id: persona for persona in fila.personas}),
                 "persona_id": archivo.persona_id,
             }
-            for archivo in fila.documentos if archivo.clase not in {"fo_pb_501_preliminar", "comprobante_visita", "informe_visita_diagnostico", "informe_visita_acta", "minuta_visita", *CLASES_LLENADO, "acuerdo_comite", "contrato", "evidencia_compromiso", "comprobante_entrega", "oficio_pago", *CLASES_VERIFICACION, *CLASES_INFORME, *CLASES_PERIODO, *CLASES_CIERRE, *CLASES_ANEXO} and not (archivo.clase == 'evidencia_visita' and quien and quien.get('clase') == 'solicitante')
+            for archivo in fila.documentos if archivo.clase not in {"fo_pb_501_preliminar", "comprobante_visita", "informe_visita_diagnostico", "informe_visita_acta", "minuta_visita", *CLASES_LLENADO, "acuerdo_comite", "contrato", "evidencia_compromiso", "comprobante_entrega", "oficio_pago", *CLASES_PERIODO, *CLASES_CIERRE, *CLASES_ANEXO} and not (archivo.clase == 'evidencia_visita' and quien and quien.get('clase') == 'solicitante')
         ],
     }
-
-
-ESTADOS_LISTA = {"recibida", "dictaminada_juridico", "dictaminada_tecnico", "resuelta", "formalizada", "seguimiento", "cerrada", "archivada"}
-
-
-def dictamenes_listos(fila: Solicitud) -> bool:
-    juridico = (fila.dictamen_juridico or "").strip()
-    tecnico = (fila.dictamen_tecnico or "").strip()
-    if juridico == "no_procedente":
-        return True
-    return juridico == "procedente" and tecnico in {"factible", "no_factible"}
 
 
 def exige_lista(quien: dict) -> None:
     if quien.get("clase") != "personal" or quien.get("puesto") not in {"area_tecnica", "comite"}:
         raise HTTPException(status_code=403, detail="Esta lista es del área técnica y del comité")
-
-
-class SuperficieAsignadaEntrada(BaseModel):
-    superficie: str | None = None
 
 
 def puede_ver(fila: Solicitud, quien: dict) -> bool:
@@ -420,86 +254,6 @@ def _contrato(fila: Solicitud) -> dict | None:
     }
 
 
-VERIFICACION: dict[str, tuple] = {}
-CLASES_VERIFICACION: set[str] = set()
-INFORME = {
-    "CC": (("fo_pb_509_a", "informe_509", "FO-PB-509-A"),),
-    "PSA": (
-        ("informe", "informe_actividades", "Informe final de actividades"),
-        ("facturas", "informe_facturas", "Comprobación de gastos del 60 %"),
-        ("listas_raya", "informe_listas", "Listas de raya"),
-        ("fotografias", "informe_fotografias", "Fotografías del avance"),
-    ),
-    "MFS": (("entregable", "entregable_manejo", "Bitácora para la autorización, o la autorización. En certificación, la solicitud de auditoría o el plan de auditoría"),),
-}
-CLASES_INFORME = {clase for piezas in INFORME.values() for _, clase, _ in piezas}
-CIERRE_DELEGACION = {
-    "RHF": (("formato", "formato_conclusion", "Formato de verificación de conclusión"),),
-    "PS": (("verificacion", "verificacion_campo", "Documento de verificación en campo"),),
-}
-CLASE_MINUTA = "minuta_seguimiento"
-CLASES_PERIODO = {
-    CLASE_MINUTA, "formato_conclusion", "verificacion_campo", "entregable_manejo",
-    "informe_actividades", "informe_509", "informe_facturas", "informe_listas", "informe_fotografias",
-    "informe_final", "bitacora_auditoria", "verificacion_510", "acta_511", "minuta_verificacion",
-}
-PROGRAMAS_AVISO = {"CC", "RHF", "PS"}
-PROGRAMAS_MARCA_VISITA = {"CC", "PSA"}
-CIERRE_ARCHIVOS = (
-    ("pagos", "expediente_pagos", "Expediente de pagos"),
-    ("predio", "expediente_predio", "Expediente del predio"),
-    ("administrativo", "expediente_administrativo", "Expediente administrativo"),
-)
-CLASES_CIERRE = {clase for _, clase, _ in CIERRE_ARCHIVOS}
-METAS = {
-    "CC": ("metas", "metas_520_b", "FO-PB-520-B. Propuesta de actividades que permitan mantener o incrementar los almacenes de carbono"),
-    "PSA": ("metas", "metas_520_a", "FO-PB-520 A"),
-    "PS": ("metas", "metas_compromisos", "Compromisos"),
-    "MFS": ("metas", "contrato_asesor", "Contrato con el asesor o la certificadora"),
-}
-NUCLEO_ARCHIVOS = (
-    ("cuenta", "cuenta_mancomunada", "Cuenta mancomunada"),
-    ("anexo", "anexo_tecnico", "Anexo técnico"),
-)
-CLASES_ANEXO = {clase for _, clase, _ in (*METAS.values(), *NUCLEO_ARCHIVOS)}
-CAMPOS_DINERO_PS = (
-    "superficie_total", "comercial", "maderable", "navideno", "agave", "celulosico",
-    "dendroenergeticos", "follaje", "biocombustible", "agroforestal", "otros",
-    "mantenimiento_2023", "mantenimiento_2024", "mantenimiento_2025",
-)
-
-
-def _medida(valor) -> float:
-    texto = str(valor or "").strip().replace(",", "")
-    if not texto:
-        return 0
-    try:
-        return float(texto)
-    except ValueError:
-        return 0
-
-
-def es_navidad(fila: Solicitud) -> bool:
-    if fila.programa != "PS":
-        return False
-    datos = fila.datos_tecnicos or {}
-    navidad = _medida(datos.get("superficie_navidad")) > 0 or bool(str(datos.get("anio_establecimiento") or "").strip())
-    return navidad and all(_medida(datos.get(clave)) <= 0 for clave in CAMPOS_DINERO_PS)
-
-
-def pide_clabe(fila: Solicitud) -> bool:
-    return fila.programa != "PSA" and not es_navidad(fila)
-
-
-def piezas_anexo(fila: Solicitud) -> tuple[tuple[str, str, str], ...]:
-    piezas = []
-    if fila.programa in METAS:
-        piezas.append(METAS[fila.programa])
-    if fila.tipo == "nucleo_agrario":
-        piezas.extend(NUCLEO_ARCHIVOS)
-    return tuple(piezas)
-
-
 def _anexos(fila: Solicitud) -> list[dict]:
     por_clase = {documento.clase: documento for documento in fila.documentos if documento.clase in CLASES_ANEXO}
     return [
@@ -508,54 +262,16 @@ def _anexos(fila: Solicitud) -> list[dict]:
     ]
 
 
-def _verificacion(fila: Solicitud) -> list[dict]:
-    piezas = VERIFICACION.get(fila.programa, ())
-    por_clase = {documento.clase: documento for documento in fila.documentos if documento.clase in CLASES_VERIFICACION}
-    return [
-        {"clave": clave, "titulo": titulo, "documento_id": por_clase[clase].id if clase in por_clase else None}
-        for clave, clase, titulo in piezas
-    ]
-
-
-def en_periodo(fila: Solicitud) -> bool:
-    if fila.resolucion is None or fila.resolucion.resultado != "aprobada":
-        return False
-    if fila.estado not in {"resuelta", "formalizada", "seguimiento", "cerrada", "archivada"}:
-        return False
-    if fila.contrato is not None and fila.contrato.documento_id:
-        return True
-    return any(documento.clase in {"contrato_adhesion", "contrato"} for documento in fila.documentos)
-
-
-def paquete_listo(fila: Solicitud) -> bool:
-    if any(visita.resultado == "incumplimiento" for visita in fila.visitas):
-        return False
-    clases = {documento.clase for documento in fila.documentos}
-    hay_cierre = any(visita.cierre for visita in fila.visitas)
-    if fila.programa == "CC":
-        return "informe_509" in clases or hay_cierre
-    if fila.programa == "PSA":
-        necesarias = {"informe_actividades", "informe_facturas", "informe_listas", "informe_fotografias"}
-        return hay_cierre and necesarias <= clases
-    if fila.programa == "RHF":
-        return "formato_conclusion" in clases
-    if fila.programa == "PS":
-        return "verificacion_campo" in clases
-    if fila.programa == "MFS":
-        return bool(clases & {"entregable_manejo", "bitacora_auditoria", "informe_final"})
-    return False
-
-
 def _periodo(fila: Solicitud) -> dict:
-    piezas_persona = INFORME.get(fila.programa, ())
-    piezas_delegacion = CIERRE_DELEGACION.get(fila.programa, ())
+    piezas_persona = periodo_de(fila.programa).informe
+    piezas_delegacion = periodo_de(fila.programa).delegacion
     por_clase = {documento.clase: documento for documento in fila.documentos}
     visitas = sorted(fila.visitas, key=lambda visita: (visita.fecha, visita.id))
     return {
         "abierto": en_periodo(fila),
         "aviso": fila.aviso_termino.isoformat() if fila.aviso_termino else "",
-        "pide_aviso": fila.programa in PROGRAMAS_AVISO,
-        "marca_visita": fila.programa in PROGRAMAS_MARCA_VISITA,
+        "pide_aviso": periodo_de(fila.programa).aviso,
+        "marca_visita": periodo_de(fila.programa).marca_visita,
         "navidad": es_navidad(fila),
         "visitas": [
             {"id": visita.id, "fecha": visita.fecha.isoformat(), "documento_id": visita.documento_id, "cierre": visita.cierre, "resultado": visita.resultado or "", "superficie_acreditada": visita.superficie_acreditada, "medicion": visita.medicion or {}}
@@ -579,12 +295,11 @@ def _dato_reintegro(fila: Solicitud) -> dict | None:
     caso = fila.reintegro
     if caso is None:
         return None
-    from app.reintegro import pieza
-    return pieza(caso, fila)
+    return pieza_reintegro(caso, fila)
 
 
 def _informe(fila: Solicitud) -> dict:
-    piezas = INFORME.get(fila.programa, ())
+    piezas = periodo_de(fila.programa).informe
     por_clase = {documento.clase: documento for documento in fila.documentos if documento.clase in CLASES_INFORME}
     return {
         "marca": fila.informe_marca or "",
@@ -859,11 +574,7 @@ def guardar_pdf(solicitud_id: int, archivo: UploadFile) -> tuple[str, str]:
 
 @router.get("/solicitudes")
 def listar(db: Session = Depends(sesion), quien: dict = Depends(actor)):
-    filas = db.scalars(
-        select(Solicitud)
-        .options(selectinload(Solicitud.personas), selectinload(Solicitud.documentos), selectinload(Solicitud.refrendos), selectinload(Solicitud.resolucion), selectinload(Solicitud.contrato).selectinload(ContratoExpediente.compromisos), selectinload(Solicitud.entregas), selectinload(Solicitud.quejas))
-        .order_by(Solicitud.id.desc())
-    ).all()
+    filas = expedientes(db)
     visibles = [fila for fila in filas if puede_ver(fila, quien)]
     if any(preparar_fila(db, fila) for fila in visibles):
         db.commit()
@@ -874,35 +585,20 @@ def listar(db: Session = Depends(sesion), quien: dict = Depends(actor)):
 @router.get("/listas/solicitudes")
 def listar_listas(db: Session = Depends(sesion), quien: dict = Depends(actor)):
     exige_lista(quien)
-    filas = db.scalars(
-        select(Solicitud)
-        .options(selectinload(Solicitud.personas), selectinload(Solicitud.documentos), selectinload(Solicitud.refrendos), selectinload(Solicitud.resolucion), selectinload(Solicitud.contrato).selectinload(ContratoExpediente.compromisos), selectinload(Solicitud.entregas), selectinload(Solicitud.quejas))
-        .order_by(Solicitud.id.desc())
-    ).all()
-    return [serializar(fila, quien) for fila in filas if fila.estado in ESTADOS_LISTA and dictamenes_listos(fila)]
+    filas = expedientes(db)
+    decisiones = dictaminacion.situaciones(filas)
+    return [serializar(fila, quien) for fila in filas if decisiones[fila.id].en_lista]
 
 
 @router.put("/listas/solicitudes/{solicitud_id}/superficie")
 def asignar_superficie(solicitud_id: int, cuerpo: SuperficieAsignadaEntrada, db: Session = Depends(sesion), quien: dict = Depends(actor)):
     exige_lista(quien)
-    fila = carga(db, solicitud_id)
-    if fila is None or fila.estado not in ESTADOS_LISTA or not dictamenes_listos(fila):
+    fila = carga(db, solicitud_id, bloquear=True)
+    if fila is None:
         raise HTTPException(status_code=404, detail="La solicitud no está en la lista del ejercicio")
     registro = dict(fila.validacion_superficie or {})
     actual = dict(registro.get("dictamen_superficie") or {})
-    texto = (cuerpo.superficie or "").strip()
-    if not texto:
-        actual["superficie_asignada"] = None
-    else:
-        numero = numero_superficie(texto.replace(",", "."))
-        if numero is None:
-            raise HTTPException(status_code=422, detail="La superficie asignada no es un número")
-        tope = numero_superficie(actual.get("superficie_factible"))
-        if tope is None and fila.superficie_ha is not None:
-            tope = numero_superficie(fila.superficie_ha)
-        if tope is not None and numero > tope:
-            raise HTTPException(status_code=422, detail="La superficie asignada no puede subir del dictamen")
-        actual["superficie_asignada"] = str(numero)
+    actual["superficie_asignada"] = dictaminacion.asignar(fila, cuerpo.superficie)
     registro["dictamen_superficie"] = actual
     fila.validacion_superficie = registro
     marcar(fila, quien)
@@ -921,7 +617,7 @@ def consultar_requisitos(cuerpo: ConsultaRequisitosEntrada, db: Session = Depend
         archivos = fila.documentos
         anteriores = {p.papel: p for p in fila.personas}
         personas = [{**p, "id": anteriores[p["papel"]].id if p.get("papel") in anteriores
-                     and not _identidad_cambiada(anteriores[p["papel"]], p) else None}
+                     and not identidad_cambiada(anteriores[p["papel"]], p) else None}
                     for p in personas if isinstance(p, dict)]
     return requisitos_documentales(cuerpo.solicitud, personas, archivos, cuerpo.documentos)
 
@@ -929,11 +625,8 @@ def consultar_requisitos(cuerpo: ConsultaRequisitosEntrada, db: Session = Depend
 @router.post("/solicitudes")
 def crear(cuerpo: SolicitudEntrada, db: Session = Depends(sesion), quien: dict = Depends(actor)):
     exige(quien, {"solicitante"})
-    if cuerpo.tipo not in TIPOS:
-        raise HTTPException(status_code=422, detail="El tipo de solicitante no existe")
-    if cuerpo.delegacion not in DELEGACIONES:
-        raise HTTPException(status_code=422, detail="La delegación tiene que ser una de las nueve")
-    _validar_catalogos(cuerpo)
+    validar_solicitud(cuerpo)
+    postulacion_de(cuerpo.programa)
     fila = Solicitud(
         cuenta_id=quien["id"],
         convocatoria_id=cuerpo.convocatoria_id,
@@ -954,78 +647,11 @@ def crear(cuerpo: SolicitudEntrada, db: Session = Depends(sesion), quien: dict =
     return serializar(carga(db, fila.id), quien)
 
 
-def _grupos_validos(valor: str, exigir: bool) -> bool:
-    partes = [parte for parte in valor.split(",") if parte]
-    if not partes:
-        return not exigir
-    if "ninguno" in partes and len(partes) > 1:
-        return False
-    return all(parte in GRUPOS for parte in partes)
-
-
 def _nombre_titular(personas: list[PersonaEntrada]) -> str:
     titular = next((persona for persona in personas if persona.papel == "titular" and persona.nombre.strip()), None)
     if titular is None:
         return "Borrador"
     return " ".join(parte for parte in (titular.primer_apellido, titular.segundo_apellido, titular.nombre) if parte.strip()) or "Borrador"
-
-
-def _validar_catalogos(cuerpo: SolicitudEntrada) -> None:
-    if cuerpo.etiqueta not in ETIQUETAS:
-        raise HTTPException(status_code=422, detail="La etiqueta del formato no existe")
-    if not _grupos_validos(cuerpo.grupo, exigir=False):
-        raise HTTPException(status_code=422, detail="El grupo de quien solicita no existe")
-    for refrendo in cuerpo.refrendos:
-        if refrendo.anio not in ANIOS_REFRENDO:
-            raise HTTPException(status_code=422, detail="El refrendo solo puede ser de 2023, 2024 o 2025")
-
-
-CLAVES_TECNICAS = {
-    "carta_poder_activa",
-    "superficie_estatal", "anio_convenio", "superficie_conafor", "observaciones",
-    "superficie_total", "modalidad_uno", "modalidad_dos", "bosques_agua",
-    "preservacion_2023", "preservacion_2024", "preservacion_2025",
-    "comercial", "maderable", "navideno", "agave", "celulosico", "dendroenergeticos",
-    "follaje", "biocombustible", "agroforestal", "otros",
-    "mantenimiento_2023", "mantenimiento_2024", "mantenimiento_2025",
-    "anio_establecimiento", "superficie_navidad", "otro_programa", "otro_programa_donde",
-    "reforestacion",
-    "etf_maderable", "etf_no_maderable", "recursos_no_maderable",
-    "etf_pmf", "recursos_pmf", "etf_uma", "recursos_uma", "etf_dtu",
-    "etf_informe", "recursos_informe",
-    "prestador_nombre", "registro_libro", "registro_tipo", "registro_volumen",
-    "registro_numero", "registro_anio", "prestador_domicilio", "prestador_telefono", "prestador_correo",
-    "fsc_grupal", "fsc_cadena", "fsc_mantenimiento_grupal", "fsc_mantenimiento_cadena", "fsc_ecosistemicos",
-}
-MARCAS_TECNICAS = {
-    "etf_maderable", "etf_no_maderable", "etf_pmf", "etf_uma", "etf_dtu", "etf_informe",
-    "fsc_grupal", "fsc_cadena", "fsc_mantenimiento_grupal", "fsc_mantenimiento_cadena", "fsc_ecosistemicos",
-    "otro_programa",
-}
-DEPENDE_DE = {
-    "recursos_no_maderable": "etf_no_maderable",
-    "recursos_pmf": "etf_pmf",
-    "recursos_uma": "etf_uma",
-    "recursos_informe": "etf_informe",
-    "otro_programa_donde": "otro_programa",
-}
-
-
-def _datos_tecnicos(datos: dict) -> dict[str, str]:
-    limpio: dict[str, str] = {}
-    for clave in CLAVES_TECNICAS:
-        valor = datos.get(clave, "")
-        if not isinstance(valor, str):
-            continue
-        valor = " ".join(valor.split())[:400]
-        if clave in MARCAS_TECNICAS:
-            valor = "si" if valor == "si" else ""
-        if valor:
-            limpio[clave] = valor
-    for texto, marca in DEPENDE_DE.items():
-        if limpio.get(marca) != "si":
-            limpio.pop(texto, None)
-    return limpio
 
 
 def _copiar_solicitud(fila: Solicitud, cuerpo: SolicitudEntrada) -> None:
@@ -1039,7 +665,7 @@ def _copiar_solicitud(fila: Solicitud, cuerpo: SolicitudEntrada) -> None:
     fila.programa_manejo = cuerpo.programa_manejo
     fila.tiene_certificado = cuerpo.tiene_certificado
     fila.tipo_certificado = cuerpo.tipo_certificado.strip() if cuerpo.tiene_certificado else ""
-    fila.datos_tecnicos = _datos_tecnicos(cuerpo.datos_tecnicos)
+    fila.datos_tecnicos = datos_tecnicos(cuerpo.datos_tecnicos)
 
 
 def _copiar_persona(destino: PersonaSolicitud, origen: PersonaEntrada) -> None:
@@ -1068,32 +694,13 @@ def _guardar_refrendos(db: Session, fila: Solicitud, refrendos: list[RefrendoEnt
             db.delete(existente)
 
 
-def _identidad_cambiada(anterior, nueva) -> bool:
-    def valor(obj, campo):
-        return str((obj.get(campo) if isinstance(obj, dict) else getattr(obj, campo, "")) or "").strip().casefold()
-    return any(valor(anterior, campo) != valor(nueva, campo) for campo in ("nombre", "primer_apellido", "segundo_apellido", "curp"))
-
-
 def _guardar_personas(db: Session, fila: Solicitud, personas: list[PersonaEntrada]) -> None:
     actuales = {persona.papel: persona for persona in fila.personas}
     vistos: set[str] = set()
-    for persona in personas:
-        if persona.papel not in PAPELES:
-            raise HTTPException(status_code=422, detail="El papel de la persona no existe")
-        if persona.papel in vistos:
-            raise HTTPException(status_code=422, detail="Ese papel ya está en la solicitud")
-        nombre = persona.nombre.strip()
-        if not nombre:
-            continue
+    for persona, nombre in personas_validas(personas):
         vistos.add(persona.papel)
-        if persona.tipo_identificacion and persona.tipo_identificacion not in IDENTIFICACIONES:
-            raise HTTPException(status_code=422, detail="La identificación es INE, pasaporte u otra oficial con fotografía")
-        if persona.estado_civil.strip() and persona.estado_civil.strip() not in ESTADOS_CIVILES:
-            raise HTTPException(status_code=422, detail="El estado civil se elige de la lista")
-        if persona.grado_estudios.strip() and persona.grado_estudios.strip() not in GRADOS_ESTUDIO:
-            raise HTTPException(status_code=422, detail="El grado de estudios se elige de la lista")
         existente = actuales.get(persona.papel)
-        if existente is not None and _identidad_cambiada(existente, persona) and any(d.persona_id == existente.id for d in fila.documentos):
+        if existente is not None and identidad_cambiada(existente, persona) and any(d.persona_id == existente.id for d in fila.documentos):
             existente.papel = f"anterior_{existente.id}"
             existente = None
         if existente is None:
@@ -1129,11 +736,8 @@ def cambiar(
 ):
     fila = exigir_vista(carga(db, solicitud_id), quien)
     exigir_borrador(fila, quien)
-    if cuerpo.tipo not in TIPOS:
-        raise HTTPException(status_code=422, detail="El tipo de solicitante no existe")
-    if cuerpo.delegacion not in DELEGACIONES:
-        raise HTTPException(status_code=422, detail="La delegación tiene que ser una de las nueve")
-    _validar_catalogos(cuerpo)
+    validar_solicitud(cuerpo)
+    postulacion_de(cuerpo.programa)
     fila.tipo = cuerpo.tipo
     fila.nombre_solicitante = _nombre_titular(cuerpo.personas)
     fila.municipio = cuerpo.municipio.strip()
@@ -1210,15 +814,11 @@ CLASES_ADHESION = {"contrato_adhesion", "metas_520_b", "metas_520_a", "contrato_
 def _baja_contrato_entrega(fila: Solicitud, archivo: DocumentoSolicitud, quien: dict) -> bool:
     if archivo.clase not in {"contrato_adhesion", "contrato"}:
         return False
-    en_expediente = fila.estado in {"resuelta", "formalizada"} and fila.resolucion is not None and fila.resolucion.resultado == "aprobada"
+    en_expediente = beneficiaria_activa(fila)
     if not en_expediente and not (fila.contrato is not None and fila.contrato.formalizado):
         return False
     puesto = quien.get("puesto")
-    if puesto == "fiduciaria":
-        return fila.programa == "PSA"
-    if puesto == "administracion_finanzas":
-        return fila.programa != "PSA" and not es_navidad(fila)
-    return False
+    return autorizado_pago(fila, puesto)
 
 
 def _baja_seguimiento(fila: Solicitud, archivo: DocumentoSolicitud, quien: dict) -> bool:
@@ -1244,11 +844,7 @@ def _baja_pedido(fila: Solicitud, archivo: DocumentoSolicitud, quien: dict) -> b
         return fila.delegacion == quien.get("delegacion")
     if puesto == "area_tecnica":
         return True
-    if puesto == "fiduciaria":
-        return fila.programa == "PSA"
-    if puesto == "administracion_finanzas":
-        return fila.programa != "PSA" and not es_navidad(fila)
-    return False
+    return autorizado_pago(fila, puesto)
 
 
 def _baja_adhesion(fila: Solicitud, archivo: DocumentoSolicitud, quien: dict) -> bool:
@@ -1395,17 +991,7 @@ def _tiene(fila: Solicitud, clase: str, persona_id: int | None = None, nombre: s
     return False
 
 
-def _criterio_juridico(programa: str) -> str:
-    return {
-        "CC": "Elegibilidad: tenencia del predio y superficie de 1 a 200 ha. Los formatos FO-PB-501 y FO-PB-502 los llena el sistema.",
-        "PSA": "Elegibilidad: tenencia del predio. Este programa no usa el par FO-PB-501/502 como identificador.",
-        "RHF": "Elegibilidad: tenencia y predio de al menos 0.5 ha. La restauración integral pide el proyecto técnico.",
-        "PS": "Elegibilidad: tenencia. El concepto III pide la constancia de registro de plantación forestal comercial.",
-        "MFS": "Elegibilidad: tenencia del predio o funcionamiento legal del centro. La certificación pide oficio de aprovechamiento o certificado vigente.",
-    }.get(programa, "Elegibilidad: tenencia del predio y documentación legal de este programa.")
-
-
-def _lineas_dictamen(fila: Solicitud, revisiones: list[dict], marca: str, emisor: str) -> list[tuple[int, str]]:
+def _lineas_dictamen(fila: Solicitud, revisiones: list[dict], marca: str, emisor: str, criterio: str) -> list[tuple[int, str]]:
     import textwrap
     programa = PROGRAMAS.get(fila.programa, fila.programa)
     conclusion = "Procedente" if marca == "procedente" else "No procedente"
@@ -1418,7 +1004,7 @@ def _lineas_dictamen(fila: Solicitud, revisiones: list[dict], marca: str, emisor
         (12, "Solicitud"),
         (11, f"Folio: {fila.folio or 'Sin folio'}"),
         (11, f"Programa: {programa}"),
-        (11, _criterio_juridico(fila.programa)),
+        (11, criterio),
         (11, f"Persona solicitante: {fila.nombre_solicitante or '-'}"),
         (11, ""),
         (12, "Documentos revisados"),
@@ -1511,7 +1097,7 @@ def _escribir_minuta(db: Session, fila: Solicitud, informe: dict, emisor: str) -
         if documento.clase == "minuta_visita":
             db.delete(documento)
     db.flush()
-    titulo = "Minuta de revisión de gabinete" if fila.programa == "MFS" else "Minuta de visita técnica"
+    titulo = "Minuta de revisión de gabinete" if visita_de(fila.programa).gabinete else "Minuta de visita técnica"
     relativo = f"minuta-visita-{uuid4().hex}.pdf"
     (carpeta_solicitud(fila.id) / relativo).write_bytes(pdf_de_lineas(_lineas_visita(
         fila, informe, titulo, "Visita registrada", emisor, f"Delegación {fila.delegacion or '-'}",
@@ -1536,11 +1122,8 @@ def dictamen_juridico(
     exige(quien, {"unidad_juridica"})
     db.execute(select(Solicitud.id).where(Solicitud.id == solicitud_id).with_for_update()).first()
     fila = exigir_vista(carga(db, solicitud_id), quien)
-    if fila.estado != "recibida":
-        raise HTTPException(status_code=409, detail="Solo se dictamina una solicitud ya recibida")
-    marca = procede.strip().lower()
-    if marca not in {"procedente", "no_procedente"}:
-        raise HTTPException(status_code=422, detail="La marca es procedente o no procedente")
+    decision = dictaminacion.juridico(fila, procede)
+    marca = decision.marca
     try:
         crudas = json.loads(documentos or "[]")
         marcas = [MarcaDocumento(**item) for item in crudas]
@@ -1550,7 +1133,7 @@ def dictamen_juridico(
     revisiones = _revision(
         fila,
         marcas,
-        "Un dictamen procedente no lleva apartados marcados con tache" if marca == "procedente" else "",
+        decision.error_documento,
         solo_juridico=True,
     )
     fila.revision_juridica = finalizar(fila.revision_juridica, revisiones, 'unidad_juridica', quien['id'])
@@ -1559,7 +1142,7 @@ def dictamen_juridico(
             db.delete(documento)
     db.flush()
     relativo = f"dictamen-juridico-{uuid4().hex}.pdf"
-    (carpeta_solicitud(fila.id) / relativo).write_bytes(pdf_de_lineas(_lineas_dictamen(fila, revisiones, marca, emisor.strip())))
+    (carpeta_solicitud(fila.id) / relativo).write_bytes(pdf_de_lineas(_lineas_dictamen(fila, revisiones, marca, emisor.strip(), decision.criterio)))
     db.add(
         DocumentoSolicitud(
             solicitud_id=fila.id,
@@ -1571,7 +1154,7 @@ def dictamen_juridico(
         )
     )
     fila.dictamen_juridico = marca
-    fila.estado = "dictaminada_juridico"
+    fila.estado = decision.estado
     marcar(fila, quien)
     db.flush()
     db.expire(fila, ["documentos"])
@@ -1616,11 +1199,11 @@ def guardar_informe_visita(solicitud_id: int, cuerpo: InformeVisitaEntrada, db: 
     autorizados = {doc.id for doc in fila.documentos if doc.clase in {'evidencia_visita', 'informe_visita_diagnostico', 'informe_visita_acta', 'minuta_visita'}}
     if not set(cuerpo.documentos) <= autorizados:
         raise HTTPException(422, 'El documento no corresponde al expediente')
-    if cuerpo.estado == 'finalizado' and (not cuerpo.tecnico.strip() or (fila.programa != 'MFS' and cuerpo.fecha_visita is None)):
+    if cuerpo.estado == 'finalizado' and (not cuerpo.tecnico.strip() or (not visita_de(fila.programa).gabinete and cuerpo.fecha_visita is None)):
         raise HTTPException(422, 'Indica el técnico y la fecha efectiva para finalizar')
     if cuerpo.estado == 'finalizado' and not fila.wkt:
         raise HTTPException(422, 'Falta el polígono de la visita')
-    if cuerpo.estado == 'finalizado' and fila.programa != 'MFS' and resumen_superficie(fila).get('comprobada') is None:
+    if cuerpo.estado == 'finalizado' and not visita_de(fila.programa).gabinete and resumen_superficie(fila).get('comprobada') is None:
         raise HTTPException(422, 'Falta la superficie comprobada')
     historial = list(previo.get('historial') or [])
     if previo:
@@ -1750,61 +1333,14 @@ def dictamen_tecnico(
     quien: dict = Depends(actor),
 ):
     exige(quien, {"area_tecnica"})
-    fila = exigir_vista(carga(db, solicitud_id), quien)
-    if fila.estado != "dictaminada_juridico" or fila.dictamen_juridico != "procedente":
-        raise HTTPException(status_code=409, detail="Solo se dictamina en lo técnico una solicitud con dictamen jurídico procedente")
-    valor = marca.strip().lower()
-    if valor not in {"factible", "no_factible"}:
-        raise HTTPException(status_code=422, detail="La marca es factible o no factible")
-    superficie = numero_superficie(superficie_factible)
-    if superficie_factible.strip() and superficie is None:
-        raise HTTPException(status_code=422, detail="La superficie factible debe ser un número finito no negativo")
-    if valor == "factible" and superficie is None:
-        raise HTTPException(status_code=422, detail="Registra la superficie técnicamente factible")
-    comparacion = resumen_superficie(fila)
-    declarada = numero_superficie(comparacion["declarada"])
-    comprobada = numero_superficie(comparacion["comprobada"])
-    if superficie is not None and declarada is not None and superficie > declarada:
-        raise HTTPException(status_code=422, detail="La superficie factible no puede superar la solicitada")
-    if superficie is not None and comprobada is not None and superficie > comprobada:
-        raise HTTPException(status_code=422, detail="La superficie factible no puede superar la comprobada en campo")
-    referencia = comprobada if comprobada is not None else declarada
-    if superficie is not None and referencia is not None and superficie < referencia and not justificacion_superficie.strip():
-        raise HTTPException(status_code=422, detail="Justifica las superficies excluidas o los ajustes")
-    gabinete = {}
-    if fila.programa in {"PSA", "MFS"}:
-        limpio = puntuacion.strip()
-        if not limpio.isdigit() or int(limpio) > 100:
-            raise HTTPException(status_code=422, detail="La puntuación de gabinete va de 0 a 100")
-        gabinete["puntuacion"] = int(limpio)
-    if fila.programa == "RHF" and conceptos.strip():
-        try:
-            crudos = json.loads(conceptos)
-        except json.JSONDecodeError as exc:
-            raise HTTPException(status_code=422, detail="La factibilidad por concepto no se pudo leer") from exc
-        permitidos = {"modalidad_uno", "modalidad_dos", "bosques_agua", "preservacion"}
-        if not isinstance(crudos, dict) or not crudos or set(crudos) - permitidos:
-            raise HTTPException(status_code=422, detail="La factibilidad por concepto no corresponde a Restauración")
-        limpios = {}
-        for clave_concepto, marca_concepto in crudos.items():
-            valor_concepto = str(marca_concepto).strip().lower()
-            if valor_concepto not in {"factible", "no_factible"}:
-                raise HTTPException(status_code=422, detail="Cada concepto es factible o no factible")
-            limpios[clave_concepto] = valor_concepto
-        if valor == "factible" and not any(item == "factible" for item in limpios.values()):
-            raise HTTPException(status_code=422, detail="Una solicitud factible necesita al menos un concepto factible")
-        gabinete["conceptos"] = limpios
-    if superficie_arbolada.strip():
-        arbolada = numero_superficie(superficie_arbolada)
-        if arbolada is None:
-            raise HTTPException(status_code=422, detail="La superficie arbolada debe ser un número finito no negativo")
-        gabinete["superficie_arbolada"] = str(arbolada)
-    for clave, texto in (("anp_federal", anp_federal), ("aprovechamiento_permitido", aprovechamiento_permitido), ("sobreposicion", sobreposicion_gabinete)):
-        if texto.strip():
-            marca_gabinete = texto.strip().lower()
-            if marca_gabinete not in {"si", "no"}:
-                raise HTTPException(status_code=422, detail="La revisión de gabinete usa sí o no")
-            gabinete[clave] = marca_gabinete
+    fila = exigir_vista(carga(db, solicitud_id, bloquear=True), quien)
+    decision = dictaminacion.tecnico(
+        fila, marca=marca, superficie_factible=superficie_factible, justificacion=justificacion_superficie,
+        puntuacion=puntuacion, conceptos=conceptos, arbolada=superficie_arbolada, anp=anp_federal,
+        aprovechamiento=aprovechamiento_permitido, sobreposicion=sobreposicion_gabinete,
+    )
+    valor, superficie = decision.marca, decision.superficie
+    gabinete = decision.gabinete.model_dump(exclude_none=True)
     for documento in list(fila.documentos):
         if documento.clase == "dictamen_tecnico":
             db.delete(documento)
@@ -1835,7 +1371,7 @@ def dictamen_tecnico(
         "justificacion": justificacion_superficie.strip(), "fundamentacion": fundamentacion.strip(),
         "excepciones": excepciones.strip(), "responsable_id": quien["id"], "fecha_dictamen": datetime.now(timezone.utc).isoformat(), **gabinete}
     fila.validacion_superficie = registro
-    fila.estado = "dictaminada_tecnico"
+    fila.estado = decision.estado
     marcar(fila, quien)
     db.flush()
     db.expire(fila, ["documentos"])
@@ -1851,7 +1387,7 @@ def programar_visita(solicitud_id: int, cuerpo: CitaVisitaEntrada, db: Session =
         raise HTTPException(status_code=403, detail='Falta la identidad del responsable')
     db.execute(select(Solicitud.id).where(Solicitud.id == solicitud_id).with_for_update()).first()
     fila = exigir_vista(carga(db, solicitud_id), quien)
-    if fila.programa == 'MFS':
+    if visita_de(fila.programa).gabinete:
         raise HTTPException(status_code=409, detail='Este programa no utiliza la cita de campo')
     if fila.estado not in {'recibida', 'dictaminada_juridico', 'dictaminada_tecnico'}:
         raise HTTPException(status_code=409, detail='La solicitud debe estar recibida y en revisión')
@@ -1987,24 +1523,6 @@ def pedir_correccion(
     return serializar(carga(db, fila.id), quien)
 
 
-def _validar_psa(fila: Solicitud) -> None:
-    if fila.programa != "PSA":
-        return
-    datos = fila.datos_tecnicos or {}
-    anio = (datos.get("anio_convenio") or "").strip()
-    if not re.fullmatch(r"\d{4}", anio) or not 1990 <= int(anio) <= 2100:
-        raise HTTPException(status_code=422, detail="El año del convenio se escribe con cuatro dígitos")
-    tope = numero_superficie(fila.superficie_ha) if fila.superficie_ha is not None else None
-    if tope is None:
-        raise HTTPException(status_code=422, detail="Falta el polígono del predio para comparar las superficies")
-    for clave, nombre in (("superficie_estatal", "La superficie estatal"), ("superficie_conafor", "La superficie del convenio")):
-        numero = numero_superficie(str(datos.get(clave) or "").replace(",", "."))
-        if numero is None:
-            raise HTTPException(status_code=422, detail=f"{nombre} no es un número")
-        if numero > tope:
-            raise HTTPException(status_code=422, detail=f"{nombre} no puede ser mayor que el polígono del predio")
-
-
 @router.post("/solicitudes/{solicitud_id}/enviar")
 def enviar(
     solicitud_id: int,
@@ -2014,38 +1532,12 @@ def enviar(
 ):
     fila = exigir_vista(carga(db, solicitud_id), quien)
     exigir_borrador(fila, quien)
-    papeles = {persona.papel: persona for persona in fila.personas}
-    faltan = OBLIGADOS[fila.tipo] - set(papeles)
-    if faltan:
-        raise HTTPException(status_code=422, detail="Faltan personas de la solicitud")
-    segunda = papeles.get("segunda")
-    if fila.tipo == "nucleo_agrario" and segunda is not None and segunda.nombre.strip():
-        oficiales = {papeles[papel].nombre.strip().lower() for papel in ("titular", "secretaria", "tesoreria") if papel in papeles}
-        if segunda.nombre.strip().lower() not in oficiales:
-            raise HTTPException(
-                status_code=422,
-                detail="En un núcleo agrario la segunda persona beneficiaria es del comisariado",
-            )
-    carta = CARTA & set(papeles) if (fila.datos_tecnicos or {}).get("carta_poder_activa", "si") == "si" else set()
-    if (carta or (fila.datos_tecnicos or {}).get("carta_poder_activa") == "si") and carta != CARTA:
-        raise HTTPException(status_code=422, detail="La carta poder necesita otorgante, apoderado y dos testigos")
+    validar_participacion(fila)
     requisitos = requisitos_documentales(fila, fila.personas, fila.documentos, cuerpo.documentos)
-    faltantes = [item["nombre"] for item in requisitos if item["obligatorio"] and not item["cargado"]]
-    if faltantes:
-        raise HTTPException(status_code=422, detail="Faltan documentos: " + ", ".join(faltantes))
-    if not fila.wkt:
-        raise HTTPException(status_code=422, detail="Falta dibujar el predio")
-    if not fila.nombre_predio.strip():
-        raise HTTPException(status_code=422, detail="Falta el nombre del predio")
-    if fila.etiqueta not in ETIQUETAS or not fila.etiqueta:
-        raise HTTPException(status_code=422, detail="Falta la etiqueta del formato")
-    if not _grupos_validos(fila.grupo, exigir=True):
-        raise HTTPException(status_code=422, detail="Falta el grupo de quien solicita")
-    if not fila.declaratoria_sin_litigio:
-        raise HTTPException(status_code=422, detail="Falta la declaratoria de que no hay litigio ni condicionante")
-    if not fila.aviso_privacidad:
-        raise HTTPException(status_code=422, detail="Falta aceptar el aviso de privacidad")
-    _validar_psa(fila)
+    validar_envio(fila, requisitos)
+    convenio = postulacion_de(fila.programa).validar_convenio
+    if convenio:
+        convenio(fila.datos_tecnicos or {}, numero_superficie(fila.superficie_ha))
     _marcar_enviada(db, fila, quien)
     db.commit()
     return serializar(carga(db, fila.id), quien)

@@ -1,0 +1,36 @@
+"""Referencias observadas en presupuesto.py (67201f3), sin extrapolar a otros ejercicios."""
+
+from dataclasses import dataclass
+
+from app.programas import seleccionar
+
+
+@dataclass(frozen=True)
+class Partida:
+    nombre: str
+    corto: str
+    inicial: int
+    recurso: str = "ordinario"
+    aclaracion: str = ""
+
+    def nota(self, asignada: bool) -> str:
+        if self.recurso == "fideicomiso":
+            return "Fideicomiso FIPASAHEM. El reintegro queda en esa cuenta y no pasa a un presupuesto ordinario."
+        base = "Bolsa asignada al ejercicio." if asignada else "Suma de listas publicadas 2026."
+        return f"{base} {self.aclaracion}".strip()
+
+
+# Son referencias iniciales del corte anterior. Una bolsa registrada reemplaza la base.
+PARTIDAS_2026 = {
+    "CC": Partida("Capturando Carbono", "Carbono", 7_941_680),
+    "PSA": Partida("PSAHEM", "PSAHEM", 148_901_391, recurso="fideicomiso"),
+    "RHF": Partida("Restauración Hidrológico-Forestal", "Restauración", 27_395_045,
+                   aclaracion="La planta de vivero es recurso en especie y no entra a esta bolsa."),
+    "PS": Partida("Plantaciones Sustentables", "Plantaciones", 3_743_600,
+                  aclaracion="El concepto III es planta y asesoría y no entra a esta bolsa."),
+    "MFS": Partida("Manejo Forestal Sustentable", "Manejo", 4_058_600),
+}
+
+
+def partida_de(programa: str) -> Partida:
+    return seleccionar(PARTIDAS_2026, programa)

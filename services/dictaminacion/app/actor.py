@@ -1,4 +1,4 @@
-from fastapi import Header, HTTPException
+from fastapi import Depends, Header, HTTPException
 
 from app.config import settings
 
@@ -23,3 +23,10 @@ def actor(
 def exige(quien: dict, puestos: set[str]) -> None:
     if quien["clase"] != "personal" or quien["puesto"] not in puestos:
         raise HTTPException(status_code=403, detail="Este puesto no puede hacer esa operación")
+
+
+
+def expediente(quien: dict = Depends(actor)) -> None:
+    """Solo el servicio custodio puede solicitar una evaluación de los hechos del expediente."""
+    if quien["clase"] != "servicio" or quien["puesto"] != "expediente-digital":
+        raise HTTPException(status_code=403, detail="Se requiere el servicio de expediente")

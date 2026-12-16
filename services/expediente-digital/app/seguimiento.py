@@ -6,21 +6,15 @@ from sqlalchemy.orm import Session
 
 from app.actor import actor, exige
 from app.db import sesion
-from app.formalizacion import CARGA, fila_de, guardar_archivo, leer_pdf, resumen_periodo
+from app.persistencia.solicitudes import CARGA, fila_de
+from app.formalizacion import guardar_archivo, leer_pdf, resumen_periodo
 from app.geometria import carpeta_solicitud
 from app.informe_visita import medicion_visita
 from app.modelos import Solicitud, VisitaSeguimiento
 from app.nombres import uniformar_nombres
-from app.solicitudes import (
-    CIERRE_DELEGACION,
-    CLASE_MINUTA,
-    PROGRAMAS_AVISO,
-    PROGRAMAS_MARCA_VISITA,
-    en_periodo,
-    marcar,
-    paquete_listo,
-    serializar,
-)
+from app.general.periodo import CLASE_MINUTA, en_periodo
+from app.programas.periodo import paquete_listo, periodo_de
+from app.solicitudes import marcar, serializar
 
 router = APIRouter(prefix="/interno/v1", tags=["seguimiento"])
 
@@ -89,8 +83,9 @@ def guardar_visita(solicitud_id: int, fecha: str = Form(...), archivo: UploadFil
     pdf = leer_pdf(archivo)
     if pdf is None:
         raise HTTPException(status_code=422, detail="La minuta debe ser un PDF válido")
+    datos = medicion_visita(fila, medicion)
     documento = guardar_archivo(fila.id, pdf[0], pdf[1], CLASE_MINUTA, "Minuta de visita", quien["id"], db)
-    db.add(VisitaSeguimiento(solicitud_id=fila.id, fecha=dia, documento_id=documento.id, cierre=False, usuario_id=quien["id"], medicion=medicion_visita(fila, medicion)))
+    db.add(VisitaSeguimiento(solicitud_id=fila.id, fecha=dia, documento_id=documento.id, cierre=False, usuario_id=quien["id"], medicion=datos))
     respuesta = _respuesta(fila, quien, db)
     db.commit()
     return respuesta
@@ -101,8 +96,8 @@ def marcar_visita(solicitud_id: int, visita_id: int, cierre: str = Form(""), res
                   causa: str = Form(""), superficie: str = Form(""),
                   db: Session = Depends(sesion), quien: dict = Depends(actor)):
     _delegacion(quien)
-    fila = _abierta(fila_de(db, solicitud_id), quien)
-    if fila.programa not in PROGRAMAS_MARCA_VISITA:
+    fila = _abierta(fila_de(db, solicitud_id, bloquear=True), quien)
+    if not periodo_de(fila.programa).marca_visita:
         raise HTTPException(status_code=422, detail="En este programa la minuta no cierra el pago")
     visita = next((item for item in fila.visitas if item.id == visita_id), None)
     if visita is None:
@@ -129,7 +124,7 @@ def guardar_formato(solicitud_id: int, clave: str = Form(...), archivo: UploadFi
                     db: Session = Depends(sesion), quien: dict = Depends(actor)):
     _delegacion(quien)
     fila = _abierta(fila_de(db, solicitud_id), quien)
-    pieza = next((item for item in CIERRE_DELEGACION.get(fila.programa, ()) if item[0] == clave), None)
+    pieza = next((item for item in periodo_de(fila.programa).delegacion if item[0] == clave), None)
     if pieza is None:
         raise HTTPException(status_code=422, detail="Ese archivo no corresponde a este programa")
     pdf = leer_pdf(archivo)
@@ -156,7 +151,7 @@ def guardar_aviso(solicitud_id: int, fecha: str = Form(...), db: Session = Depen
     fila = fila_de(db, solicitud_id)
     if fila is None or fila.cuenta_id != quien["id"] or not en_periodo(fila) or fila.estado in {"cerrada", "archivada"}:
         raise HTTPException(status_code=404, detail="La solicitud no existe")
-    if fila.programa not in PROGRAMAS_AVISO:
+    if not periodo_de(fila.programa).aviso:
         raise HTTPException(status_code=422, detail="En este programa el informe final es el aviso de término")
     fila.aviso_termino = _fecha(fecha)
     respuesta = _respuesta(fila, quien, db)

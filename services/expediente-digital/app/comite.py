@@ -5,7 +5,6 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
-from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -18,27 +17,19 @@ from app.db import sesion
 from app.geometria import carpeta_solicitud
 from app.modelos import DocumentoSolicitud, ResolucionComite, Solicitud
 from app.nombres import uniformar_nombres
-from app.presupuesto import anotar_lista_publicada
-from app.solicitudes import ESTADOS_LISTA, carga, dictamenes_listos, marcar, puede_ver, serializar
-from app.superficie import numero_superficie
+from app.persistencia.presupuesto import anotar_lista_publicada
+from app.persistencia.solicitudes import carga
+from app.solicitudes import marcar, puede_ver, serializar
+from app.contratos.comite import AcuseEntrada, PublicarListasEntrada, RenglonLista
+from app.integraciones import dictaminacion
+from app.integraciones.dictaminacion import numero_lista, resultados_permitidos
 
 router = APIRouter(prefix="/interno/v1/comite", tags=["comite"])
-RESULTADOS = {"aprobada", "lista_espera", "no_aprobada"}
 LISTAS = (
     ("aprobada", "Aprobada con asignación de recursos"),
     ("lista_espera", "Aprobada sin asignación de recursos. Lista de espera"),
     ("no_aprobada", "No aprobada"),
 )
-
-
-def resultados_permitidos(juridico: str, tecnico: str) -> set[str]:
-    if juridico == "no_procedente":
-        return {"no_aprobada"}
-    if juridico != "procedente":
-        return set()
-    if tecnico == "no_factible":
-        return {"no_aprobada"}
-    return RESULTADOS.copy() if tecnico == "factible" else set()
 
 
 def datos_resolucion(fila: ResolucionComite | None):
@@ -51,75 +42,9 @@ def datos_resolucion(fila: ResolucionComite | None):
             "creado_en": fila.creado_en.isoformat()}
 
 
-class RenglonLista(BaseModel):
-    solicitud_id: int
-    corte: str
-    modalidad: str = ""
-    superficie: str | None = None
-    monto: str | None = None
-    motivo: str = ""
-    lugar: int | None = None
-
-
-class AsientoAcuse(BaseModel):
-    id: str
-    presencia: str = ""
-    voto: str = ""
-
-
-class AcuseEntrada(BaseModel):
-    programa: str
-    sesion: str = ""
-    acuerdo: str = ""
-    fecha: str = ""
-    asientos: list[AsientoAcuse] = []
-
-
-ASIENTOS_SESION = {
-    "CC": {
-        "votos": [("presidencia", "Presidencia"), ("secretaria", "Secretaría técnica"), ("conafor", "CONAFOR"), ("semarnat", "SEMARNAT"), ("chapingo", "Universidad Autónoma Chapingo"), ("colegio", "Colegio de Profesionistas Forestales"), ("ampf", "Asociación Mexicana de Profesionales Forestales"), ("pmc", "Programa Mexicano del Carbono"), ("ejidos", "Ejidos, comunes y productores forestales")],
-        "voz": [("contraloria", "Contraloría"), ("finanzas", "Finanzas"), ("juridica", "Unidad Jurídica"), ("coordinacion", "Coordinación de delegaciones"), ("area", "Área del programa")],
-    },
-    "RHF": {
-        "votos": [("presidencia", "Presidencia"), ("secretaria", "Secretaría técnica"), ("conafor", "CONAFOR"), ("semarnat", "SEMARNAT"), ("chapingo", "Universidad Autónoma Chapingo"), ("uaemex", "Universidad Autónoma del Estado de México"), ("ejidos", "Ejidos, comunes y productores forestales")],
-        "voz": [("contraloria", "Contraloría"), ("finanzas", "Finanzas"), ("juridica", "Unidad Jurídica"), ("coordinacion", "Coordinación de delegaciones"), ("area", "Área del programa")],
-    },
-    "PS": {
-        "votos": [("presidencia", "Presidencia"), ("secretaria", "Secretaría técnica"), ("conafor", "CONAFOR"), ("semarnat", "SEMARNAT"), ("chapingo", "Universidad Autónoma Chapingo"), ("uaemex", "Universidad Autónoma del Estado de México"), ("ejidos", "Ejidos, comunes y productores forestales")],
-        "voz": [("contraloria", "Contraloría"), ("finanzas", "Finanzas"), ("juridica", "Unidad Jurídica"), ("coordinacion", "Coordinación de delegaciones"), ("area", "Área del programa")],
-    },
-    "MFS": {
-        "votos": [("presidencia", "Presidencia"), ("secretaria", "Secretaría técnica"), ("conafor", "CONAFOR"), ("semarnat", "SEMARNAT"), ("colegio", "Colegio de Profesionistas Forestales"), ("ampf", "Asociación Mexicana de Profesionales Forestales"), ("ejidos", "Ejidos, comunes y productores forestales"), ("camara", "Cámara Nacional de la Industria Maderera"), ("uaemex", "Universidad Autónoma del Estado de México")],
-        "voz": [("contraloria", "Contraloría"), ("finanzas", "Finanzas"), ("juridica", "Unidad Jurídica"), ("proteccion", "Dirección de Protección Forestal"), ("coordinacion", "Coordinación de delegaciones"), ("area", "Área del programa")],
-    },
-    "PSA": {"votos": [], "voz": [], "reglamento": True},
-}
-VOTOS_ACUSE = {"aprueba": "Aprueba", "no_aprueba": "No aprueba", "abstencion": "Abstención"}
-
-
-def _marcas_acuse(cuerpo: AcuseEntrada) -> dict[str, tuple[str, str]]:
-    marcas: dict[str, tuple[str, str]] = {}
-    for item in cuerpo.asientos:
-        presencia = item.presencia if item.presencia in {"estuvo", "no_estuvo"} else ""
-        voto = item.voto if item.voto in VOTOS_ACUSE else ""
-        marcas[item.id] = (presencia, voto if presencia == "estuvo" else "")
-    return marcas
-
-
 def pdf_acuse(cuerpo: AcuseEntrada) -> bytes:
     programa = (cuerpo.programa or "").strip().upper()
-    comite = ASIENTOS_SESION.get(programa)
-    if comite is None:
-        raise HTTPException(status_code=422, detail="El programa no tiene sesión de comité")
-    if not cuerpo.sesion.strip() or not cuerpo.acuerdo.strip() or not cuerpo.fecha.strip():
-        raise HTTPException(status_code=422, detail="Faltan la sesión, el acuerdo o la fecha")
-    if len(cuerpo.sesion.strip()) > 120 or len(cuerpo.acuerdo.strip()) > 120:
-        raise HTTPException(status_code=422, detail="La sesión o el acuerdo pasa de 120 caracteres")
-    try:
-        dia = date.fromisoformat(cuerpo.fecha.strip())
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail="La fecha del acta no es válida") from exc
-    marcas = _marcas_acuse(cuerpo)
+    comite = dictaminacion.asistencia(cuerpo)
     nombre = NOMBRES_PROGRAMA.get(programa, programa)
     lineas: list[tuple[int, str]] = [
         (18, "PROBOSQUE"),
@@ -129,34 +54,25 @@ def pdf_acuse(cuerpo: AcuseEntrada) -> bytes:
         (12, f"Programa: {nombre}"),
         (12, f"Sesión: {_texto_corto(cuerpo.sesion.strip(), 80)}"),
         (12, f"Acuerdo: {_texto_corto(cuerpo.acuerdo.strip(), 80)}"),
-        (12, f"Fecha del acta: {dia.strftime('%d/%m/%Y')}"),
+        (12, f"Fecha del acta: {comite.fecha}"),
         (12, ""),
     ]
-    if comite.get("reglamento"):
-        if marcas.get("reglamento", ("", ""))[0] != "estuvo":
-            raise HTTPException(status_code=422, detail="El acuse exige el quórum del reglamento interno")
+    if comite.reglamento:
         lineas.append((12, "El quórum del reglamento interno quedó registrado."))
         lineas.append((11, "Las reglas no publican los asientos de este comité."))
         return pdf_de_lineas(lineas)
-    votos = comite["votos"]
-    minimo = len(votos) // 2 + 1
-    presentes = sum(1 for clave, _ in votos if marcas.get(clave, ("", ""))[0] == "estuvo")
-    aprueban = sum(1 for clave, _ in votos if marcas.get(clave) == ("estuvo", "aprueba"))
-    en_contra = sum(1 for clave, _ in votos if marcas.get(clave) == ("estuvo", "no_aprueba"))
-    abstenciones = sum(1 for clave, _ in votos if marcas.get(clave) == ("estuvo", "abstencion"))
-    obligados = all(marcas.get(clave, ("", ""))[0] == "estuvo" for clave in ("presidencia", "secretaria", "contraloria"))
-    if presentes < minimo or not obligados or aprueban < minimo:
-        raise HTTPException(status_code=422, detail="La sesión no tiene las aprobaciones para el acuse")
+    presentes, minimo = comite.presentes, comite.minimo
+    aprueban, en_contra, abstenciones = comite.aprueban, comite.en_contra, comite.abstenciones
     lineas.extend([
-        (12, f"Presentes con voto: {presentes} de {len(votos)}. La mitad más uno es {minimo}."),
+        (12, f"Presentes con voto: {presentes} de {len(comite.votos)}. La mitad más uno es {minimo}."),
         (12, f"Aprueban {aprueban}. No aprueban {en_contra}. Abstenciones {abstenciones}."),
         (12, ""),
         (13, "Voto"),
     ])
-    for clave, titulo in votos:
-        presencia, voto = marcas.get(clave, ("", ""))
+    for asiento in comite.votos:
+        titulo, presencia = asiento.titulo, asiento.presencia
         if presencia == "estuvo":
-            texto = f"{titulo}: Estuvo. {VOTOS_ACUSE.get(voto, 'Sin voto')}."
+            texto = f"{titulo}: Estuvo. {asiento.voto}."
         elif presencia == "no_estuvo":
             texto = f"{titulo}: No estuvo."
         else:
@@ -164,8 +80,8 @@ def pdf_acuse(cuerpo: AcuseEntrada) -> bytes:
         lineas.append((11, _texto_corto(texto, 90)))
     lineas.append((12, ""))
     lineas.append((13, "Voz, sin voto"))
-    for clave, titulo in comite["voz"]:
-        presencia = marcas.get(clave, ("", ""))[0]
+    for asiento in comite.voz:
+        titulo, presencia = asiento.titulo, asiento.presencia
         estado = "Estuvo" if presencia == "estuvo" else "No estuvo" if presencia == "no_estuvo" else "Sin registro"
         lineas.append((11, _texto_corto(f"{titulo}: {estado}.", 90)))
     return pdf_de_lineas(lineas)
@@ -182,30 +98,11 @@ def acuse_sesion(cuerpo: AcuseEntrada, quien: dict = Depends(actor)):
     return Response(content=contenido, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{nombre}"'})
 
 
-class PublicarListasEntrada(BaseModel):
-    programa: str
-    renglones: list[RenglonLista] = []
-    tipo: str = "primera"
-    sesion: str = ""
-    acuerdo: str = ""
-    fecha: date | None = None
-    motivo: str = ""
-    audiencia: bool = False
-
-
-CORTES = {"beneficiario": "aprobada", "espera": "lista_espera", "no_factible": "no_aprobada"}
-TIPOS_PUBLICACION = {"primera", "asignacion_posterior", "reasignacion", "correccion"}
 TITULOS_PUBLICACION = {
     "primera": "Primera publicación",
     "asignacion_posterior": "Asignación posterior",
     "reasignacion": "Reasignación",
     "correccion": "Corrección",
-}
-ESTADOS_DESPUES = {"formalizada", "seguimiento", "cerrada", "archivada"}
-AVISO = {
-    "aprobada": "incluye esta solicitud como persona beneficiaria",
-    "lista_espera": "deja esta solicitud en espera",
-    "no_aprobada": "no aprueba esta solicitud",
 }
 
 
@@ -220,10 +117,12 @@ def bandeja(db: Session = Depends(sesion), quien: dict = Depends(actor)):
     acceso(quien)
     filas = db.scalars(select(Solicitud).order_by(Solicitud.id.desc())).all()
     resoluciones = {r.solicitud_id: r for r in db.scalars(select(ResolucionComite).where(ResolucionComite.vigente.is_(True))).all()}
+    visibles = [f for f in filas if puede_ver(f, quien)]
+    opciones = dictaminacion.situaciones(visibles)
     return [{**serializar(f, quien), "nombre_solicitante": f.nombre_solicitante,
              "resolucion": datos_resolucion(resoluciones.get(f.id)),
-             "resultados_permitidos": sorted(resultados_permitidos(f.dictamen_juridico, f.dictamen_tecnico))}
-            for f in filas if puede_ver(f, quien) and dictamenes_listos(f)]
+             "resultados_permitidos": opciones[f.id].permitidos}
+            for f in visibles if opciones[f.id].listos]
 
 
 @router.get("/solicitudes/{solicitud_id}")
@@ -276,20 +175,14 @@ def _texto_corto(texto: str, tope: int = 90) -> str:
     return (limpio[:tope] + "...") if len(limpio) > tope else limpio
 
 
-def _numero_lista(texto: str | None):
-    if texto is None or not str(texto).strip():
-        return None
-    return numero_superficie(str(texto).strip().replace(",", "."))
-
-
 def _renglon_publico(fila: Solicitud, renglon: RenglonLista) -> dict:
     return {
         "folio": fila.folio or "Sin folio",
         "municipio": fila.municipio or "",
         "delegacion": fila.delegacion or "Sin delegación",
         "modalidad": _texto_corto(renglon.modalidad or "N/A", 120),
-        "superficie": None if _numero_lista(renglon.superficie) is None else str(_numero_lista(renglon.superficie)),
-        "monto": None if _numero_lista(renglon.monto) is None else str(_numero_lista(renglon.monto)),
+        "superficie": numero_lista(renglon.superficie),
+        "monto": numero_lista(renglon.monto),
         "motivo": _texto_corto(renglon.motivo, 500),
         "lugar": renglon.lugar,
     }
@@ -329,50 +222,6 @@ def _pdf_publicacion(convocatoria_id: int, programa: str, beneficiarios: list[di
     return pdf_de_lineas(lineas)
 
 
-def _validar_lugar(tipo: str, fila: Solicitud, previa: ResolucionComite | None, resultado: str) -> None:
-    if previa is not None and previa.resultado != resultado and fila.estado in ESTADOS_DESPUES:
-        raise HTTPException(status_code=409, detail="Esta solicitud ya avanzó después de la publicación y esta lista no cambia su lugar")
-    if previa is None:
-        if tipo in {"reasignacion", "correccion"}:
-            raise HTTPException(status_code=409, detail="Esta solicitud no estaba en la lista publicada")
-        return
-    if previa.resultado == resultado:
-        return
-    if tipo == "primera":
-        raise HTTPException(status_code=409, detail="Ya hay una lista publicada. Otra lista se publica con otra sesión")
-    if tipo == "reasignacion":
-        if {previa.resultado, resultado} != {"aprobada", "lista_espera"}:
-            raise HTTPException(status_code=409, detail="La reasignación solo mueve entre personas beneficiarias y la lista de espera")
-        return
-    if tipo == "asignacion_posterior":
-        if previa.resultado == "lista_espera" and resultado == "aprobada":
-            return
-        raise HTTPException(status_code=409, detail="Ese cambio de lugar se publica como reasignación o como corrección")
-    if tipo != "correccion":
-        raise HTTPException(status_code=422, detail="El tipo de publicación no es válido")
-
-
-def _aviso_publicacion(tipo: str, nombre: str, resultado: str, acuerdo: str, motivo_acta: str, motivo_lista: str, programa: str) -> str:
-    lugar = AVISO[resultado]
-    if tipo == "primera":
-        aviso = f"La lista publicada de {nombre} {lugar}."
-    elif tipo == "asignacion_posterior":
-        aviso = f"La asignación posterior del acuerdo {acuerdo}, de {nombre}, {lugar}."
-    elif tipo == "reasignacion":
-        aviso = f"La reasignación del acuerdo {acuerdo}, de {nombre}, {lugar}."
-        if resultado == "aprobada":
-            aviso = f"{aviso} La firma tiene como límite el último día hábil de septiembre de 2026."
-        if programa == "PSA":
-            aviso = f"{aviso} El reintegro queda en la cuenta del fideicomiso."
-    else:
-        aviso = f"La corrección del acuerdo {acuerdo}, de {nombre}, {lugar}."
-    if motivo_acta and tipo != "primera":
-        aviso = f"{aviso} {motivo_acta}"
-    if motivo_lista and resultado != "aprobada":
-        aviso = f"{aviso} {motivo_lista}"
-    return aviso
-
-
 @router.post("/convocatorias/{convocatoria_id}/publicar-listas")
 def publicar_listas(
     convocatoria_id: int,
@@ -384,78 +233,28 @@ def publicar_listas(
     programa = cuerpo.programa.strip().upper()
     if programa not in NOMBRES_PROGRAMA:
         raise HTTPException(status_code=422, detail="El programa no es uno de los cinco")
-    vistos: set[int] = set()
-    for renglon in cuerpo.renglones:
-        if renglon.solicitud_id in vistos:
-            raise HTTPException(status_code=422, detail="La lista repite una solicitud")
-        vistos.add(renglon.solicitud_id)
-        if renglon.corte not in CORTES:
-            raise HTTPException(status_code=422, detail="El resultado de la lista no es válido")
+    vistos = {r.solicitud_id for r in cuerpo.renglones}
     filas = {
-        fila.id: fila
-        for fila in db.scalars(select(Solicitud).where(Solicitud.id.in_(vistos)).with_for_update()).all()
+        fila.id: fila for fila in db.scalars(
+            select(Solicitud).where(Solicitud.id.in_(vistos)).order_by(Solicitud.id).with_for_update()
+        )
     } if vistos else {}
-    if len(filas) != len(vistos):
-        raise HTTPException(status_code=404, detail="Una solicitud de la lista no existe")
-    tipo = cuerpo.tipo.strip()
-    sesion = cuerpo.sesion.strip()
-    acuerdo = cuerpo.acuerdo.strip()
-    motivo_acta = _texto_corto(cuerpo.motivo, 500)
-    if tipo not in TIPOS_PUBLICACION:
-        raise HTTPException(status_code=422, detail="El tipo de publicación no es válido")
-    if not sesion or not acuerdo or cuerpo.fecha is None or len(sesion) > 120 or len(acuerdo) > 120:
-        raise HTTPException(status_code=422, detail="La sesión, el acuerdo y la fecha de esta publicación son obligatorios")
-    if tipo in {"reasignacion", "correccion"} and not motivo_acta:
-        raise HTTPException(status_code=422, detail="Esta publicación lleva el motivo del acuerdo")
     resoluciones = {
         item.solicitud_id: item
         for item in db.scalars(select(ResolucionComite).where(
-            ResolucionComite.solicitud_id.in_(vistos), ResolucionComite.vigente.is_(True))).all()
+            ResolucionComite.solicitud_id.in_(vistos), ResolucionComite.vigente.is_(True)))
     } if vistos else {}
+    tipo, sesion, acuerdo = cuerpo.tipo.strip(), cuerpo.sesion.strip(), cuerpo.acuerdo.strip()
     nombre = NOMBRES_PROGRAMA[programa]
-    if tipo != "primera" and not resoluciones:
-        raise HTTPException(status_code=409, detail="La primera publicación es la de la sesión inicial")
-    if tipo == "reasignacion" and programa in {"RHF", "MFS"} and not cuerpo.audiencia:
-        raise HTTPException(status_code=409, detail="Esta reasignación requiere que conste la garantía de audiencia")
-    preparados = []
-    cambios = 0
-    nuevas = 0
-    for renglon in cuerpo.renglones:
-        fila = filas[renglon.solicitud_id]
-        if fila.convocatoria_id != convocatoria_id or (fila.programa or "").upper() != programa:
-            raise HTTPException(status_code=422, detail="Hay una solicitud que no es de esta convocatoria")
-        if fila.estado not in ESTADOS_LISTA:
-            raise HTTPException(status_code=422, detail="Hay una solicitud que todavía no entra a la lista")
-        resultado = CORTES[renglon.corte]
-        if resultado not in resultados_permitidos(fila.dictamen_juridico, fila.dictamen_tecnico):
-            raise HTTPException(status_code=409, detail="Los dictámenes no permiten publicar esa solicitud en ese lugar")
-        superficie = _numero_lista(renglon.superficie)
-        dictamen = (fila.validacion_superficie or {}).get("dictamen_superficie") or {}
-        tope = numero_superficie(dictamen.get("superficie_factible"))
-        if tope is None and fila.superficie_ha is not None:
-            tope = numero_superficie(fila.superficie_ha)
-        if superficie is not None and tope is not None and superficie > tope:
-            raise HTTPException(status_code=422, detail="La superficie publicada no puede subir del dictamen")
-        previa = resoluciones.get(fila.id)
-        _validar_lugar(tipo, fila, previa, resultado)
-        if previa is None:
-            nuevas += 1
-        elif previa.resultado != resultado:
-            cambios += 1
-        motivo_lista = _texto_corto(renglon.motivo, 500)
-        aviso = _aviso_publicacion(tipo, nombre, resultado, acuerdo, motivo_acta, motivo_lista, programa)
-        preparados.append((fila, renglon, resultado, aviso, previa))
-    if tipo == "primera" and (cambios or any(item[4] is not None for item in preparados)):
-        raise HTTPException(status_code=409, detail="Ya hay una lista publicada. Otra lista se publica con otra sesión")
-    if tipo != "primera" and any(item[4] is not None and item[4].acuerdo == acuerdo for item in preparados):
-        raise HTTPException(status_code=409, detail="El acuerdo tiene que ser distinto del que ya se publicó")
-    if tipo != "primera" and cambios == 0 and nuevas == 0:
-        raise HTTPException(status_code=409, detail="Esta lista no cambia el lugar de ninguna solicitud")
-    if tipo == "reasignacion" and not any(
-        previa is not None and {previa.resultado, resultado} == {"aprobada", "lista_espera"}
-        for _fila, _renglon, resultado, _aviso, previa in preparados
-    ):
-        raise HTTPException(status_code=409, detail="La reasignación mueve entre personas beneficiarias y la lista de espera")
+    motivo_acta = _texto_corto(cuerpo.motivo, 500)
+    decisiones = dictaminacion.publicar(
+        convocatoria_id, programa, nombre, cuerpo, filas, resoluciones, motivo_acta,
+        [_texto_corto(r.motivo, 500) for r in cuerpo.renglones],
+    )
+    preparados = [
+        (filas[d.referencia], renglon, d.resultado, d.aviso, resoluciones.get(d.referencia))
+        for d, renglon in zip(decisiones, cuerpo.renglones, strict=True)
+    ]
     creados = []
     try:
         for fila, _renglon, resultado, aviso, previa in preparados:
@@ -559,12 +358,7 @@ def resolver(solicitud_id: int, resultado: str = Form(...), numero_sesion: str =
         raise HTTPException(status_code=404, detail="La solicitud no existe")
     if db.scalar(select(ResolucionComite.id).where(ResolucionComite.solicitud_id == solicitud_id, ResolucionComite.vigente.is_(True))):
         raise HTTPException(status_code=409, detail="La solicitud ya tiene una resolución")
-    if resultado not in RESULTADOS:
-        raise HTTPException(status_code=422, detail="Resultado inválido")
-    if resultado not in resultados_permitidos(fila.dictamen_juridico, fila.dictamen_tecnico):
-        raise HTTPException(status_code=409, detail="Los dictámenes no permiten esta resolución")
-    if not numero_sesion.strip() or not acuerdo.strip() or not motivo.strip() or len(numero_sesion.strip()) > 120 or len(acuerdo.strip()) > 120:
-        raise HTTPException(status_code=422, detail="Completa los campos obligatorios")
+    decision = dictaminacion.resolver(fila, resultado, numero_sesion, acuerdo, motivo)
     contenido = archivo.file.read(20 * 1024 * 1024 + 1)
     if len(contenido) > 20 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="El archivo pasa de 20 MB")
@@ -578,8 +372,8 @@ def resolver(solicitud_id: int, resultado: str = Form(...), numero_sesion: str =
         doc = DocumentoSolicitud(solicitud_id=solicitud_id, clase="acuerdo_comite", nombre=(archivo.filename or "acuerdo.pdf")[:240], titulo="Acuerdo del Comité", subido_por=quien["id"], ruta=nombre)
         db.add(doc)
         db.flush()
-        resolucion = ResolucionComite(solicitud_id=solicitud_id, documento_id=doc.id, vigente=True, resultado=resultado,
-                                     sesion=numero_sesion.strip(), acuerdo=acuerdo.strip(), fecha_resolucion=fecha_resolucion,
+        resolucion = ResolucionComite(solicitud_id=solicitud_id, documento_id=doc.id, vigente=True, resultado=decision.resultado,
+                                     sesion=decision.sesion, acuerdo=decision.acuerdo, fecha_resolucion=fecha_resolucion,
                                      motivo=motivo.strip(), observaciones=observaciones.strip(), usuario_id=quien["id"])
         db.add(resolucion)
         fila.estado = "resuelta"

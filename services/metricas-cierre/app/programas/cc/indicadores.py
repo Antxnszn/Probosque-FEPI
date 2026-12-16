@@ -1,10 +1,9 @@
-"""Cifras de UIPPE que salen de la última lectura de la visita.
+"""Indicadores de captura con los coeficientes históricos de CARBON-1.0."""
 
-Las toneladas usan las mismas ecuaciones que CarbonService, versión CARBON-1.0.
-Este servicio no importa ese módulo. El volumen es una lámina: la lluvia baja
-según la pendiente y no pasa de la infiltración del suelo en una hora.
-"""
 from decimal import Decimal
+
+from app.general.indicadores import Registro, dinero, numero, texto_cantidad, texto_hectareas
+
 
 # a * DAP^b * altura^c, en kg de biomasa seca por árbol. c vacío omite la altura.
 PERFILES = {
@@ -47,16 +46,6 @@ def perfil_de(nombre: str) -> dict | None:
     return None
 
 
-def _numero(valor) -> float:
-    try:
-        numero = float(valor)
-    except (TypeError, ValueError):
-        return 0.0
-    if numero < 0 or numero != numero or numero == float("inf"):
-        return 0.0
-    return numero
-
-
 def toneladas_co2e(inventario, area_ha: Decimal) -> tuple[float, bool]:
     """Suma de toneladas de bióxido de carbono y si alguna especie tuvo ecuación."""
     area = float(area_ha)
@@ -70,9 +59,9 @@ def toneladas_co2e(inventario, area_ha: Decimal) -> tuple[float, bool]:
         perfil = perfil_de(str(fila.get("especie") or ""))
         if perfil is None:
             continue
-        densidad = _numero(fila.get("arboles_ha"))
-        diametro = _numero(fila.get("diametro"))
-        altura = _numero(fila.get("altura"))
+        densidad = numero(fila.get("arboles_ha"))
+        diametro = numero(fila.get("diametro"))
+        altura = numero(fila.get("altura"))
         if densidad <= 0 or diametro <= 0:
             continue
         alguna = True
@@ -88,22 +77,32 @@ def toneladas_co2e(inventario, area_ha: Decimal) -> tuple[float, bool]:
     return total, alguna
 
 
-def volumen_m3(superficie_ha: Decimal, cuenca_alta, lluvia, infiltracion, pendiente) -> float | None:
-    """Metros cúbicos. La lámina es la lluvia reducida por la pendiente, tope una hora de infiltración."""
-    if cuenca_alta in (None, "") or lluvia in (None, "") or infiltracion in (None, "") or pendiente in (None, ""):
-        return None
-    cuenca = _numero(cuenca_alta)
-    agua = _numero(lluvia)
-    suelo = _numero(infiltracion)
-    slope = min(_numero(pendiente), 100.0)
-    if cuenca <= 0 or agua < 0 or suelo < 0:
-        return None
-    hectareas = float(superficie_ha) * cuenca / 100.0
-    if hectareas <= 0:
-        return None
-    lamina = min(agua * (1.0 - slope / 100.0), suelo)
-    return hectareas * 10.0 * lamina
+def _toneladas(filas: list[Registro]) -> str:
+    total = 0.0
+    hubo = False
+    alguna = False
+    for fila in filas:
+        inventario = fila.ultima("inventario").get("inventario")
+        if not inventario:
+            continue
+        hubo = True
+        suma, calculo = toneladas_co2e(inventario, fila.superficie)
+        if calculo:
+            alguna = True
+            total += suma
+    if not hubo:
+        return "Sin muestreo"
+    if not alguna:
+        return "Sin ecuación"
+    return texto_cantidad(total, "t")
 
 
-def texto_cantidad(numero: float, unidad: str) -> str:
-    return f"{numero:,.2f} {unidad}"
+def indicadores(filas: list[Registro]) -> list[dict]:
+    hectareas = sum((fila.superficie for fila in filas), Decimal(0))
+    monto = sum((fila.monto for fila in filas), Decimal(0))
+    return [
+        {"nombre": "Hectáreas conservadas", "valor": texto_hectareas(hectareas)},
+        {"nombre": "Toneladas de bióxido de carbono", "valor": _toneladas(filas)},
+        {"nombre": "Montos avisados", "valor": dinero(monto)},
+        {"nombre": "Personas en el padrón", "valor": str(len(filas))},
+    ]

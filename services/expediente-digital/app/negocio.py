@@ -10,15 +10,8 @@ from sqlalchemy.orm import Session, selectinload
 from app.actor import actor, exige
 from app.config import settings
 from app.db import sesion
-from app.geometria import (
-    anillo,
-    carpeta_solicitud,
-    escribir_shapefile,
-    leer_shapefile,
-    nombre_seguro,
-    superficie_ha,
-    a_wkt,
-)
+from app.general.geometria import a_wkt, anillo, superficie_ha
+from app.geometria import carpeta_solicitud, escribir_shapefile, leer_shapefile, nombre_seguro
 from app.modelos import DELEGACIONES, ESTADOS, LECTURA, ArchivoGuardado, DocumentoSolicitud, Solicitud
 
 router = APIRouter(prefix="/interno/v1", tags=["expediente"])

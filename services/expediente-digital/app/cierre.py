@@ -11,18 +11,24 @@ from sqlalchemy.orm import Session, selectinload
 from app.acuse import PROGRAMAS, _ensamblar, _escapar, _pdf
 from app.actor import actor, exige
 from app.db import sesion
+from app.integraciones.formalizacion import planes_de_pago
+from app.integraciones.metricas import evaluar_cierres, indicadores as calcular_indicadores
 from app.formato_501 import TECNICOS, TIPOS as TIPOS_PERSONA
-from app.formalizacion import CARGA, acceso_seguimiento, fila_de, guardar_archivo
-from app.geometria import vertices_de
+from app.persistencia.solicitudes import CARGA, fila_de
+from app.formalizacion import acceso_seguimiento, guardar_archivo
+from app.general.geometria import vertices_de
 from app.informe_visita import TITULOS as TITULOS_VISITA
 from app.modelos import Queja, Solicitud
 from app.nombres import uniformar_nombres
-from app.solicitudes import CIERRE_ARCHIVOS, _cierre, en_periodo, marcar, paquete_listo, serializar
+from app.solicitudes import _cierre, marcar, serializar
+from app.general.periodo import CIERRE_ARCHIVOS, en_periodo
+from app.general.reintegro import CAUSAS
+from app.general.superficie import hectareas as superficie_pago
+from app.programas.periodo import paquete_listo, periodo_de
 from app.superficie import resumen_superficie
 
 router = APIRouter(prefix="/interno/v1", tags=["cierre"])
 TIPOS = {"cierre", "terminacion", "reintegro"}
-PROGRAMAS_ORDEN = ("CC", "PSA", "RHF", "PS", "MFS")
 
 
 def _acceso_archivo(quien: dict) -> None:
@@ -41,33 +47,27 @@ def _dinero(texto: str) -> str:
     return f"${numero:,.2f}"
 
 
-def _falta_segunda(fila: Solicitud) -> bool:
-    from app.pedidos import _montos
-    from app.reintegro import monto_segunda
-    cifras = _montos(fila, {})
-    if cifras is None:
-        return False
-    monto, porcentaje, _texto, inicial = cifras
-    if porcentaje >= 100:
-        return False
-    return monto_segunda(fila, monto, inicial) > 0
+def resultados_archivo(filas) -> dict[int, str]:
+    # El cierre histórico se calcula sin las marcas de publicación (H03).
+    con_avisos = [fila for fila in filas if any(p.estado == "avisado" for p in fila.pedidos)
+                  and not (fila.reintegro and fila.reintegro.deposito_en)]
+    planes = planes_de_pago(con_avisos, {})
+    datos = []
+    for fila in filas:
+        depositado = bool(fila.reintegro and fila.reintegro.deposito_en)
+        avisados = [pedido.orden for pedido in fila.pedidos if pedido.estado == "avisado"]
+        datos.append({
+            "referencia": fila.id, "programa": fila.programa, "estado": fila.estado,
+            "cerrado": bool(fila.cierre_tipo), "en_periodo": en_periodo(fila), "depositado": depositado,
+            "informe_completo": fila.informe_marca == "completo", "paquete_listo": paquete_listo(fila),
+            "pedidos": len(fila.pedidos), "avisados": avisados,
+            "requiere_segunda": planes[fila.id].requiere_segunda if fila.id in planes else False,
+        })
+    return evaluar_cierres(datos)
 
 
 def resultado_archivo(fila: Solicitud) -> str:
-    if fila.cierre_tipo:
-        return ""
-    if fila.estado in {"cerrada", "archivada"} or not en_periodo(fila):
-        return ""
-    if fila.reintegro is not None and fila.reintegro.deposito_en:
-        return "reintegro"
-    if fila.informe_marca != "completo" or not paquete_listo(fila):
-        return ""
-    pedidos = [pedido for pedido in fila.pedidos if pedido.estado == "avisado"]
-    if not pedidos or len(pedidos) != len(list(fila.pedidos)):
-        return ""
-    if _falta_segunda(fila) and not any(pedido.orden == 2 for pedido in pedidos):
-        return ""
-    return "cierre"
+    return resultados_archivo([fila])[fila.id]
 
 
 def _resumen(fila: Solicitud, resultado: str) -> str:
@@ -86,8 +86,8 @@ def _fecha_pase(fila: Solicitud) -> str:
 
 
 def _documentos_programa(fila: Solicitud) -> str:
-    from app.solicitudes import CIERRE_DELEGACION, INFORME
-    titulos = [titulo for _, _, titulo in (*INFORME.get(fila.programa, ()), *CIERRE_DELEGACION.get(fila.programa, ()))]
+    politica = periodo_de(fila.programa)
+    titulos = [titulo for _, _, titulo in (*politica.informe, *politica.delegacion)]
     if not titulos:
         return ""
     return f" Documentos de este programa: {'; '.join(titulos)}."
@@ -96,8 +96,7 @@ def _documentos_programa(fila: Solicitud) -> str:
 def _notas(fila: Solicitud) -> dict[str, str]:
     if fila.cierre_tipo == "reintegro" and fila.reintegro is not None:
         pagos = f"Primera ministración avisada y reintegro depositado de {_dinero(fila.reintegro.monto)}."
-        from app.formalizacion import _hectareas
-        asignada = _hectareas(fila)
+        asignada = superficie_pago(fila)
         predio = "Predio, municipio, delegación y superficie acreditada."
         if fila.reintegro.superficie_acreditada is not None and asignada is not None:
             predio = f"Predio, municipio, delegación, {asignada:g} ha asignadas y {fila.reintegro.superficie_acreditada:g} ha acreditadas."
@@ -116,8 +115,6 @@ def _notas(fila: Solicitud) -> dict[str, str]:
 
 
 def _hechos(fila: Solicitud) -> list[dict]:
-    from app.formalizacion import _hectareas
-    from app.reintegro import CAUSAS
     hechos: list[dict] = []
     if fila.reintegro is not None and fila.reintegro.deposito_en:
         caso = fila.reintegro
@@ -138,17 +135,16 @@ def _hechos(fila: Solicitud) -> list[dict]:
         if pedido.estado != "avisado":
             continue
         hechos.append({"etiqueta": "Primera ministración" if pedido.orden == 1 else "Segunda ministración", "valor": "Avisada"})
-    if not hechos and _hectareas(fila) is not None:
-        hechos.append({"etiqueta": "Superficie", "valor": f"{_hectareas(fila):g} ha"})
+    if not hechos and superficie_pago(fila) is not None:
+        hechos.append({"etiqueta": "Superficie", "valor": f"{superficie_pago(fila):g} ha"})
     return hechos
 
 
 def _linea_caso(fila: Solicitud) -> str:
-    from app.formalizacion import _hectareas
     programa = PROGRAMAS.get(fila.programa, fila.programa)
     texto = f"{fila.nombre_predio or 'Sin predio'} · {programa} · {fila.delegacion}"
     if fila.reintegro is not None and fila.reintegro.superficie_acreditada is not None:
-        asignada = _hectareas(fila)
+        asignada = superficie_pago(fila)
         if asignada is not None:
             return f"{texto} · {fila.reintegro.superficie_acreditada:g} ha de {asignada:g} ha"
     return texto
@@ -453,14 +449,18 @@ def _pieza_archivo(fila: Solicitud, resultado: str) -> dict:
     }
 
 
-def _pasar(fila: Solicitud, tipo: str, db: Session, quien: dict) -> dict:
+def _pasar(fila: Solicitud, tipo: str | None, db: Session, quien: dict) -> dict:
     if fila is None or not en_periodo(fila):
         raise HTTPException(status_code=404, detail="La solicitud no existe")
     if fila.cierre_tipo:
         raise HTTPException(status_code=409, detail="El expediente ya está en gestión documental")
+    derivado = resultado_archivo(fila) if tipo is None else ""
+    if tipo is None:
+        tipo = derivado or "ninguno"
     if tipo not in TIPOS:
         raise HTTPException(status_code=422, detail="El resultado es cierre o reintegro")
-    derivado = resultado_archivo(fila)
+    if not derivado:
+        derivado = resultado_archivo(fila)
     if not derivado:
         raise HTTPException(status_code=422, detail="El apoyo todavía no está listo para gestión documental")
     if tipo != derivado:
@@ -481,7 +481,8 @@ def _pasar(fila: Solicitud, tipo: str, db: Session, quien: dict) -> dict:
 def bandeja_pase(db: Session = Depends(sesion), quien: dict = Depends(actor)):
     acceso_seguimiento(quien)
     filas = db.scalars(select(Solicitud).options(*CARGA).order_by(Solicitud.id.desc())).unique().all()
-    return [_pieza_archivo(fila, resultado_archivo(fila)) for fila in filas if resultado_archivo(fila)]
+    resultados = resultados_archivo(filas)
+    return [_pieza_archivo(fila, resultados[fila.id]) for fila in filas if resultados[fila.id]]
 
 
 @router.get("/seguimiento/archivo/{solicitud_id}")
@@ -499,16 +500,16 @@ def detalle_pase(solicitud_id: int, db: Session = Depends(sesion), quien: dict =
 @router.post("/seguimiento/archivo/{solicitud_id}")
 def pasar_archivo(solicitud_id: int, db: Session = Depends(sesion), quien: dict = Depends(actor)):
     acceso_seguimiento(quien)
-    fila = fila_de(db, solicitud_id)
+    fila = fila_de(db, solicitud_id, bloquear=True)
     if fila is None:
         raise HTTPException(status_code=404, detail="La solicitud no existe")
-    return _pasar(fila, resultado_archivo(fila) or "ninguno", db, quien)
+    return _pasar(fila, None, db, quien)
 
 
 @router.post("/seguimiento/solicitudes/{solicitud_id}/cierre")
 def registrar_cierre(solicitud_id: int, tipo: str = Form(...), db: Session = Depends(sesion), quien: dict = Depends(actor)):
     acceso_seguimiento(quien)
-    fila = fila_de(db, solicitud_id)
+    fila = fila_de(db, solicitud_id, bloquear=True)
     pieza = _pasar(fila, tipo, db, quien)
     return {**serializar(fila_de(db, solicitud_id), quien), "nombre_solicitante": pieza["nombre_solicitante"], "cierre": pieza["cierre"]}
 
@@ -531,212 +532,13 @@ def detalle_archivo(solicitud_id: int, db: Session = Depends(sesion), quien: dic
     return _pieza_archivo(fila, fila.cierre_tipo)
 
 
-def _superficie_beneficiario(fila: Solicitud) -> Decimal:
-    from app.superficie import numero_superficie
-    registro = dict(fila.validacion_superficie or {})
-    dictamen = dict(registro.get("dictamen_superficie") or {})
-    for candidato in (dictamen.get("superficie_factible"), registro.get("comprobada"), fila.superficie_ha if fila.wkt else None):
-        numero = numero_superficie(candidato)
-        if numero is not None and numero > 0:
-            return Decimal(numero)
-    return Decimal(0)
-
-
-def _monto_avisado(fila: Solicitud) -> Decimal:
-    total = Decimal(0)
-    for pedido in fila.pedidos:
-        if pedido.estado != "avisado":
-            continue
-        try:
-            total += Decimal(str(pedido.monto))
-        except Exception:
-            continue
-    return total
-
-
-def _hectareas_texto(numero: Decimal) -> str:
-    texto = f"{numero:.4f}".rstrip("0").rstrip(".")
-    return f"{texto or '0'} ha"
-
-
-def _marca(fila: Solicitud, *claves: str) -> bool:
-    datos = dict(fila.datos_tecnicos or {})
-    return any(str(datos.get(clave) or "").strip() == "si" for clave in claves)
-
-
-def _datos_informe(fila: Solicitud) -> dict:
-    return dict((fila.informe_visita or {}).get("datos") or {})
-
-
-def _ultima_medicion(fila: Solicitud, claves: tuple[str, ...]) -> dict:
-    for visita in sorted(fila.visitas or [], key=lambda item: (item.fecha, item.id), reverse=True):
-        datos = dict(visita.medicion or {})
-        if any(datos.get(clave) not in (None, "", []) for clave in claves):
-            return datos
-    inicial = _datos_informe(fila)
-    if any(inicial.get(clave) not in (None, "", []) for clave in claves):
-        return inicial
-    return {}
-
-
-def _toneladas(filas: list[Solicitud]) -> str:
-    from app.metricas_visita import texto_cantidad, toneladas_co2e
-    total = 0.0
-    hubo = False
-    alguna = False
-    for fila in filas:
-        inventario = _ultima_medicion(fila, ("inventario",)).get("inventario")
-        if not inventario:
-            continue
-        hubo = True
-        suma, calculo = toneladas_co2e(inventario, _superficie_beneficiario(fila))
-        if calculo:
-            alguna = True
-            total += suma
-    if not hubo:
-        return "Sin muestreo"
-    if not alguna:
-        return "Sin ecuación"
-    return texto_cantidad(total, "t")
-
-
-def _volumen(filas: list[Solicitud]) -> str:
-    from app.metricas_visita import texto_cantidad, volumen_m3
-    total = 0.0
-    hubo = False
-    for fila in filas:
-        inicial = _datos_informe(fila)
-        reciente = _ultima_medicion(fila, ("lluvia", "infiltracion", "pendiente"))
-        lluvia = reciente.get("lluvia", inicial.get("lluvia"))
-        infiltracion = reciente.get("infiltracion", inicial.get("infiltracion"))
-        pendiente = reciente.get("pendiente", inicial.get("pendiente"))
-        cuenca = reciente.get("cuenca_alta", inicial.get("cuenca_alta"))
-        if all(valor in (None, "") for valor in (lluvia, infiltracion, pendiente)):
-            continue
-        cifra = volumen_m3(_superficie_beneficiario(fila), cuenca, lluvia, infiltracion, pendiente)
-        if cifra is None:
-            continue
-        hubo = True
-        total += cifra
-    if not hubo:
-        return "Sin lectura"
-    return texto_cantidad(total, "m³")
-
-
-def _suma_conteo(filas: list[Solicitud], clave: str) -> str:
-    total = 0
-    hubo = False
-    for fila in filas:
-        datos = _ultima_medicion(fila, (clave,))
-        if datos.get(clave) in (None, ""):
-            continue
-        try:
-            total += int(Decimal(str(datos[clave])))
-        except Exception:
-            continue
-        hubo = True
-    return f"{total:,}" if hubo else "Sin conteo"
-
-
-def _especies_vistas(filas: list[Solicitud]) -> tuple[str, str]:
-    totales: dict[str, int] = {}
-    for fila in filas:
-        for item in _ultima_medicion(fila, ("inventario",)).get("inventario") or []:
-            if not isinstance(item, dict):
-                continue
-            nombre = " ".join(str(item.get("especie") or "").split())
-            if not nombre:
-                continue
-            try:
-                plantas = int(Decimal(str(item.get("plantas") or 0)))
-            except Exception:
-                plantas = 0
-            totales[nombre] = totales.get(nombre, 0) + plantas
-    if totales:
-        texto = ", ".join(f"{nombre} {cantidad:,}" for nombre, cantidad in sorted(totales.items()))
-        return texto, f"{sum(totales.values()):,}"
-    nombres = sorted({
-        str(_datos_informe(fila).get("especies") or "").strip()
-        for fila in filas
-    } - {""})
-    return (", ".join(nombres) if nombres else "Sin anotación"), "Sin conteo"
-
-
-def _disponibles(programa: str, filas: list[Solicitud]) -> list[dict]:
-    hectareas = sum((_superficie_beneficiario(fila) for fila in filas), Decimal(0))
-    monto = sum((_monto_avisado(fila) for fila in filas), Decimal(0))
-    if programa == "CC":
-        return [
-            {"nombre": "Hectáreas conservadas", "valor": _hectareas_texto(hectareas)},
-            {"nombre": "Toneladas de bióxido de carbono", "valor": _toneladas(filas)},
-            {"nombre": "Montos avisados", "valor": _dinero(str(monto))},
-            {"nombre": "Personas en el padrón", "valor": str(len(filas))},
-        ]
-    if programa == "PSA":
-        return [
-            {"nombre": "Hectáreas con recarga protegida", "valor": _hectareas_texto(hectareas)},
-            {"nombre": "Volumen potencial infiltrado", "valor": _volumen(filas)},
-            {"nombre": "Inversión ejercida", "valor": _dinero(str(monto))},
-        ]
-    if programa == "RHF":
-        return [
-            {"nombre": "Hectáreas restauradas", "valor": _hectareas_texto(hectareas)},
-            {"nombre": "Plantas vistas", "valor": _suma_conteo(filas, "plantas_vistas")},
-            {"nombre": "Obras de suelo vistas", "valor": _suma_conteo(filas, "obras_suelo")},
-            {"nombre": "Personas beneficiarias", "valor": str(len(filas))},
-        ]
-    if programa == "PS":
-        especies, plantas = _especies_vistas(filas)
-        return [
-            {"nombre": "Superficie reconvertida", "valor": _hectareas_texto(hectareas)},
-            {"nombre": "Especies vistas", "valor": especies},
-            {"nombre": "Plantas vistas", "valor": plantas},
-        ]
-    estudios = sum(1 for fila in filas if _marca(fila, "etf_maderable", "etf_no_maderable", "etf_pmf", "etf_uma", "etf_dtu", "etf_informe"))
-    cadena = sum(1 for fila in filas if _marca(fila, "fsc_cadena", "fsc_mantenimiento_cadena"))
-    return [
-        {"nombre": "Superficie bajo manejo", "valor": _hectareas_texto(hectareas)},
-        {"nombre": "Estudios aprobados", "valor": str(estudios)},
-        {"nombre": "Con cadena de custodia", "valor": str(cadena)},
-    ]
-
-
-def _padron(fila: Solicitud) -> dict:
-    return {
-        "nombre": fila.nombre_solicitante,
-        "folio": fila.folio or "",
-        "predio": fila.nombre_predio or "",
-        "municipio": fila.municipio or "",
-        "hectareas": _hectareas_texto(_superficie_beneficiario(fila)),
-        "monto": _dinero(str(_monto_avisado(fila))),
-    }
-
-
 @router.get("/indicadores")
 def indicadores(db: Session = Depends(sesion), quien: dict = Depends(actor)):
     exige(quien, {"uippe"})
-    conteos = {programa: {"beneficiario": 0, "lista_espera": 0, "fuera": 0} for programa in PROGRAMAS_ORDEN}
-    beneficiarios: dict[str, list[Solicitud]] = {programa: [] for programa in PROGRAMAS_ORDEN}
-    filas = db.scalars(select(Solicitud).options(selectinload(Solicitud.resolucion), selectinload(Solicitud.pedidos), selectinload(Solicitud.visitas))).all()
-    for fila in filas:
-        if fila.programa not in conteos or fila.resolucion is None:
-            continue
-        if fila.resolucion.resultado == "aprobada":
-            conteos[fila.programa]["beneficiario"] += 1
-            beneficiarios[fila.programa].append(fila)
-        elif fila.resolucion.resultado == "lista_espera":
-            conteos[fila.programa]["lista_espera"] += 1
-        elif fila.resolucion.resultado == "no_aprobada":
-            conteos[fila.programa]["fuera"] += 1
-    return [
-        {
-            "programa": programa,
-            **conteos[programa],
-            "disponibles": _disponibles(programa, beneficiarios[programa]),
-            "padron": [_padron(fila) for fila in beneficiarios[programa]],
-        }
-        for programa in PROGRAMAS_ORDEN
-    ]
+    filas = db.scalars(select(Solicitud).options(
+        selectinload(Solicitud.resolucion), selectinload(Solicitud.pedidos), selectinload(Solicitud.visitas),
+    )).all()
+    return calcular_indicadores(filas)
 
 
 @router.post("/quejas")

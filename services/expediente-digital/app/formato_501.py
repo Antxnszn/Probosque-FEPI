@@ -2,7 +2,9 @@
 
 import textwrap
 
-from app.acuse import PROGRAMAS, _ensamblar, _escapar
+from app.programas.postulacion import MARCAS_TECNICAS as MARCAS
+from app.programas.postulacion import PROGRAMAS, TECNICOS, postulacion_de
+from app.acuse import _ensamblar, _escapar
 from app.modelos import Solicitud
 from app.plantillas_501 import AVISO, TITULO
 
@@ -10,17 +12,6 @@ TIPOS = {"persona_fisica": "Persona física", "persona_juridica": "Persona jurí
 ETIQUETAS = {"propietario": "Propietario", "poseedor": "Poseedor", "otro": "Otro", "sociedad": "Sociedad", "nucleo_agrario": "Núcleo agrario"}
 GRUPOS = {"mujeres_pueblos_indigenas": "Grupos de mujeres y/o pueblos indígenas", "afromexicanas": "Personas afromexicanas", "enfermedades_cronicas": "Personas con enfermedades crónico degenerativas", "victimas": "Víctimas u ofendidas", "repatriadas": "Repatriadas", "cuidadoras": "Mujeres cuidadoras de hijas e hijos de mujeres privadas de su libertad", "ninguno": "Ninguno"}
 PAPELES = {"titular": "Persona solicitante / Presidente(a)", "denominacion": "Denominación o razón social", "segunda": "Segunda persona beneficiaria", "secretaria": "Secretaría", "tesoreria": "Tesorería", "apoderado": "Apoderado", "presidencia": "Presidencia", "otorgante": "Otorgante", "representante": "Representante", "testigo_1": "Testigo 1", "testigo_2": "Testigo 2"}
-
-# Etiquetas del formulario vigente; no se infieren conceptos de la plantilla histórica.
-TECNICOS = {
-    "PSA": [("superficie_estatal", "Superficie a incorporar a la convocatoria estatal (ha)"), ("anio_convenio", "Año de convenio"), ("superficie_conafor", "Superficie CONAFOR (ha)"), ("observaciones", "Observaciones")],
-    "RHF": [("superficie_total", "Superficie total a incorporar (ha)"), ("modalidad_uno", "Restauración Forestal Integral, modalidad uno (ha)"), ("modalidad_dos", "Modalidad dos (ha)"), ("bosques_agua", "Bosques de Agua (ha)"), ("preservacion_2023", "Preservación 2023 (ha)"), ("preservacion_2024", "Preservación 2024 (ha)"), ("preservacion_2025", "Preservación 2025 (ha)")],
-    "CC": [("superficie_total", "Superficie total a incorporar (ha)"), ("maderable", "Plantación forestal comercial maderable (ha)"), ("navideno", "Navideña (ha)"), ("reforestacion", "Reforestación (ha)")],
-    "PS": [("superficie_total", "Superficie total a incorporar (ha)"), ("comercial", "Plantación forestal comercial (ha)"), ("maderable", "Maderable (ha)"), ("navideno", "Navideño (ha)"), ("agave", "Agave (ha)"), ("celulosico", "Celulósico (ha)"), ("dendroenergeticos", "Dendroenergéticos (ha)"), ("follaje", "Follaje (ha)"), ("biocombustible", "Biocombustible (ha)"), ("agroforestal", "Agroforestal (ha)"), ("otros", "Otros (ha)"), ("mantenimiento_2023", "Mantenimiento 2023 (ha)"), ("mantenimiento_2024", "Mantenimiento 2024 (ha)"), ("mantenimiento_2025", "Mantenimiento 2025 (ha)"), ("anio_establecimiento", "Año de establecimiento"), ("superficie_navidad", "Superficie navideña solicitada (ha)"), ("otro_programa", "Beneficio de otro programa"), ("otro_programa_donde", "Otro programa: dónde")],
-    "MFS": [("etf_maderable", "Estudio técnico forestal maderable"), ("etf_no_maderable", "Estudio técnico forestal no maderable"), ("recursos_no_maderable", "Recursos no maderables a aprovechar"), ("etf_pmf", "PMF combinado"), ("recursos_pmf", "Recursos PMF a aprovechar"), ("etf_uma", "Unidades para la Conservación de la Vida Silvestre"), ("recursos_uma", "Recursos UMA a aprovechar"), ("etf_dtu", "Documento Técnico Unificado"), ("etf_informe", "Informe preventivo"), ("recursos_informe", "Recursos del informe a aprovechar"), ("prestador_nombre", "Prestador de servicios forestales"), ("registro_libro", "Registro Forestal Nacional: libro"), ("registro_tipo", "Registro Forestal Nacional: tipo"), ("registro_volumen", "Registro Forestal Nacional: volumen"), ("registro_numero", "Registro Forestal Nacional: número"), ("registro_anio", "Registro Forestal Nacional: año"), ("prestador_domicilio", "Domicilio del prestador"), ("prestador_telefono", "Teléfono del prestador"), ("prestador_correo", "Correo del prestador"), ("fsc_grupal", "Certificación FSC de manejo forestal grupal"), ("fsc_cadena", "Certificación FSC de cadena de custodia"), ("fsc_mantenimiento_grupal", "Mantenimiento FSC de manejo grupal"), ("fsc_mantenimiento_cadena", "Mantenimiento FSC de cadena de custodia"), ("fsc_ecosistemicos", "Declaración de servicios ecosistémicos")],
-}
-MARCAS = {"otro_programa", "etf_maderable", "etf_no_maderable", "etf_pmf", "etf_uma", "etf_dtu", "etf_informe", "fsc_grupal", "fsc_cadena", "fsc_mantenimiento_grupal", "fsc_mantenimiento_cadena", "fsc_ecosistemicos"}
-
 
 def extraer_datos(fila: Solicitud) -> dict:
     """Extrae los valores almacenados sin añadir datos no proporcionados."""
@@ -155,7 +146,7 @@ def renderizar_501(datos: dict) -> bytes:
 
 
 def renderizar_501_llenado(datos: dict, firma: str) -> bytes:
-    variante = "B" if datos.get("programa") == "MFS" else "A"
+    variante = postulacion_de(datos.get("programa")).variante_501
     titulo = "FO-PB-501 B. Manejo Forestal Sustentable" if variante == "B" else "FO-PB-501 A. Solicitud única"
     pdf = Paginas(titulo=titulo, aviso="", nota="")
     cuerpo_501(pdf, datos)

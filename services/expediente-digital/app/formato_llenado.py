@@ -4,6 +4,7 @@ from uuid import uuid4
 
 from sqlalchemy.orm import Session
 
+from app.programas.postulacion import postulacion_de
 from app.firma import firma_de
 from app.geometria import carpeta_solicitud
 from app.modelos import DocumentoSolicitud, Solicitud
@@ -70,6 +71,4 @@ def actualizar_501(db: Session, fila: Solicitud) -> None:
 
 
 def _titulo_501(programa: str) -> str:
-    if programa == "MFS":
-        return "FO-PB-501 B. Manejo Forestal Sustentable"
-    return "FO-PB-501 A. Solicitud única"
+    return postulacion_de(programa).titulo_501

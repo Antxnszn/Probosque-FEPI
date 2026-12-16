@@ -5,17 +5,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
 
-DELEGACIONES = {
-    "Toluca",
-    "Naucalpan",
-    "Texcoco",
-    "Tejupilco",
-    "Atlacomulco",
-    "Coatepec Harinas",
-    "Valle de Bravo",
-    "Amecameca",
-    "Jilotepec",
-}
+from app.general.postulacion import DELEGACIONES as DELEGACIONES
 
 ESTADOS = {
     "borrador",

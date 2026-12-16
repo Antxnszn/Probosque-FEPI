@@ -104,3 +104,26 @@ def test_la_visita_la_guarda_la_delegacion_y_seguimiento_no_sube_el_formato(ento
         data={'clave': 'formato'},
         files=[('archivo', ('formato.pdf', BytesIO(PDF), 'application/pdf'))],
     ).status_code == 422
+
+
+def test_medicion_periodica_se_valida_antes_de_guardar_la_minuta(entorno, tmp_path):
+    assert formalizar(entorno, 1).status_code == 201
+    delegacion = {**cabecera("delegacion", "5"), "X-Delegacion": "Toluca"}
+
+    def enviar(medicion):
+        return entorno.post(
+            "/interno/v1/delegacion/seguimiento/1/visitas",
+            headers=delegacion,
+            data={"fecha": "2026-08-14", "medicion": medicion},
+            files={"archivo": ("minuta.pdf", BytesIO(PDF), "application/pdf")},
+        )
+
+    antes = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+    assert enviar('{"lluvia": 5}').status_code == 422
+    assert enviar('{"numero_poligonos": 1.1}').status_code == 422
+    assert antes == {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+    creada = enviar('{"numero_poligonos": 2, "inventario": [{"especie":"Pino","plantas":18}]}')
+    assert creada.status_code == 201, creada.text
+    visitas = creada.json()["periodo"]["visitas"]
+    assert len(visitas) == 1 and not visitas[0]["cierre"]
+    assert visitas[0]["medicion"] == {"numero_poligonos": "2", "inventario": [{"especie": "Pino", "plantas": "18"}]}

@@ -4,12 +4,15 @@ from redis import Redis
 from redis.exceptions import RedisError
 
 from app.config import settings
+from app.evaluacion import router as evaluacion_router
 
 app = FastAPI(
     title=settings.nombre,
     version="0.1.0",
-    description="REQ-05. Métricas de desempeño y cierre del programa. Las operaciones de negocio responden pendiente.",
+    description="REQ-05. Métricas de desempeño y cierre del programa. Indicadores por programa y evaluación del cierre por lote.",
 )
+
+app.include_router(evaluacion_router)
 
 
 def estado_bus() -> str:

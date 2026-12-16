@@ -10,6 +10,7 @@ from io import BytesIO
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
+from app.programas.postulacion import postulacion_de
 from app.modelos import PersonaSolicitud, Solicitud
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -51,9 +52,10 @@ def pdf_de_docx(contenido: bytes, destino: Path) -> bytes:
 
 
 def docx_501(fila: Solicitud, firma: str) -> bytes:
-    ruta = PLANTILLAS / ("FO-PB-501B.docx" if fila.programa == "MFS" else "FO-PB-501A.docx")
+    variante = postulacion_de(fila.programa).variante_501
+    ruta = PLANTILLAS / f"FO-PB-501{variante}.docx"
     raiz = _abrir(ruta)
-    if fila.programa == "MFS":
+    if variante == "B":
         _llenar_501_b(raiz, fila, firma)
     else:
         _llenar_501_a(raiz, fila, firma)
@@ -154,49 +156,8 @@ def _llenar_501_b(raiz: ET.Element, fila: Solicitud, firma: str) -> None:
 
 def _llenar_programa(tabla: ET.Element, fila: Solicitud) -> None:
     datos = dict(fila.datos_tecnicos or {})
-    if fila.programa == "CC":
-        _rellenar_guiones(_celda(tabla, 6, 0), [
-            datos.get("superficie_total", ""),
-            datos.get("maderable", ""),
-            datos.get("navideno", ""),
-            datos.get("reforestacion", ""),
-        ])
-    elif fila.programa == "PSA":
-        _rellenar_guiones(_celda(tabla, 1, 0), [
-            datos.get("superficie_estatal", ""),
-            datos.get("anio_convenio", ""),
-            datos.get("superficie_conafor", ""),
-            datos.get("observaciones", ""),
-        ])
-    elif fila.programa == "RHF":
-        _rellenar_guiones(_celda(tabla, 2, 1), [datos.get("superficie_total", "")])
-        _rellenar_guiones(_celda(tabla, 3, 0), [
-            datos.get("modalidad_uno", ""),
-            datos.get("modalidad_dos", ""),
-            datos.get("bosques_agua", ""),
-            datos.get("preservacion_2023", ""),
-            datos.get("preservacion_2024", ""),
-            datos.get("preservacion_2025", ""),
-        ])
-    elif fila.programa == "PS":
-        _rellenar_guiones(_celda(tabla, 4, 1), [datos.get("superficie_total", "")])
-        _rellenar_guiones(_celda(tabla, 5, 0), [
-            datos.get("comercial", ""),
-            datos.get("maderable", ""),
-            datos.get("navideno", ""),
-            datos.get("agave", ""),
-            datos.get("celulosico", ""),
-            datos.get("dendroenergeticos", ""),
-            datos.get("follaje", ""),
-            datos.get("biocombustible", ""),
-            datos.get("agroforestal", ""),
-            datos.get("otros", ""),
-            datos.get("mantenimiento_2023", ""),
-            datos.get("mantenimiento_2024", ""),
-            datos.get("mantenimiento_2025", ""),
-            datos.get("anio_establecimiento", ""),
-            datos.get("superficie_navidad", ""),
-        ])
+    for renglon, columna, claves in postulacion_de(fila.programa).celdas_501:
+        _rellenar_guiones(_celda(tabla, renglon, columna), [datos.get(clave, "") for clave in claves])
 
 
 def _llenar_502(raiz: ET.Element, fila: Solicitud, persona: PersonaSolicitud, firma: str) -> None:

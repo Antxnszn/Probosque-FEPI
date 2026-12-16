@@ -229,6 +229,9 @@ services:
       SYNC_DATABASE_URL: postgresql+psycopg://fepi_expediente_digital:${FEPI_DB_PASSWORD:-fepi_dev_2026}@db:5432/fepi_expediente_digital
       REDIS_URL: redis://redis:6379/0
       INTERNO_TOKEN: ${FEPI_INTERNO_TOKEN:-fepi_interno_dev}
+      DICTAMINACION_URL: http://dictaminacion:8013
+      FORMALIZACION_SEGUIMIENTO_URL: http://formalizacion-seguimiento:8014
+      METRICAS_CIERRE_URL: http://metricas-cierre:8015
       ARCHIVOS_DIR: /var/probosque/tramite
     volumes:
       - tramite_archivos:/var/probosque/tramite

@@ -4,6 +4,7 @@ from redis import Redis
 from redis.exceptions import RedisError
 
 from app.config import settings
+from app.general.errores import Conflicto, DatoInvalido
 from app.solicitudes import router as solicitudes_router
 from app.comite import router as comite_router
 from app.formalizacion import router as formalizacion_router
@@ -28,6 +29,16 @@ app.include_router(seguimiento_router)
 app.include_router(cierre_router)
 app.include_router(presupuesto_router)
 app.include_router(reintegro_router)
+
+
+@app.exception_handler(DatoInvalido)
+async def dato_invalido(_request, exc: DatoInvalido):
+    return JSONResponse(status_code=422, content={"detail": str(exc)})
+
+
+@app.exception_handler(Conflicto)
+async def conflicto(_request, exc: Conflicto):
+    return JSONResponse(status_code=409, content={"detail": str(exc)})
 
 
 def estado_bus() -> str:

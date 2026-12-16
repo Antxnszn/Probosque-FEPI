@@ -4,17 +4,11 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
+from app.programas.postulacion import PROGRAMAS
 from app.geometria import carpeta_solicitud
 from app.modelos import DocumentoSolicitud, Solicitud
 
 MEXICO = timezone(timedelta(hours=-6))
-PROGRAMAS = {
-    "CC": "Capturando Carbono",
-    "PSA": "Pago por Servicios Ambientales Hidrológicos",
-    "RHF": "Restauración Hidrológico-Forestal",
-    "PS": "Plantaciones Sustentables",
-    "MFS": "Manejo Forestal Sustentable",
-}
 
 
 def momento_local(valor: datetime) -> datetime:

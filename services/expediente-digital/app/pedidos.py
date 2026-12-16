@@ -4,19 +4,23 @@ from decimal import Decimal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy import select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 
 from app.acuse import PROGRAMAS, pdf_de_lineas, texto_fecha
 from app.actor import actor, exige
 from app.db import sesion
-from app.entregas import _corte, _dinero, _marcas, _monto, _archivo_contrato, _contrato_en_expediente
-from app.formalizacion import CARGA, guardar_archivo, leer_pdf
+from app.entregas import _archivo_contrato
+from app.integraciones.formalizacion import PlanPago, planes_de_pago
+from app.persistencia.solicitudes import CARGA, fila_de
+from app.formalizacion import guardar_archivo, leer_pdf
 from app.modelos import DocumentoSolicitud, EntregaAviso, PedidoPago, Solicitud
+from app.persistencia.presupuesto import marcas_publicadas
 from app.nombres import uniformar_nombres
-from app.solicitudes import es_navidad, marcar, paquete_listo, pide_clabe
+from app.general.periodo import contrato_en_expediente
+from app.programas.periodo import autorizado_pago, es_navidad, periodo_de, pide_clabe
+from app.solicitudes import marcar
 
 router = APIRouter(prefix="/interno/v1", tags=["pedidos"])
-CARGA_PEDIDO = (*CARGA, selectinload(Solicitud.pedidos))
 
 
 def _acceso(quien: dict, puesto: str) -> None:
@@ -27,13 +31,6 @@ def _acceso(quien: dict, puesto: str) -> None:
         raise HTTPException(status_code=403, detail="Falta la delegación")
 
 
-def _cargar(db: Session, solicitud_id: int, bloquear: bool = False) -> Solicitud | None:
-    consulta = select(Solicitud).options(*CARGA_PEDIDO).where(Solicitud.id == solicitud_id)
-    if bloquear:
-        consulta = consulta.with_for_update()
-    return db.scalar(consulta)
-
-
 def _documento(fila: Solicitud, clase: str) -> DocumentoSolicitud | None:
     return next((documento for documento in fila.documentos if documento.clase == clase), None)
 
@@ -42,30 +39,12 @@ def _pedido(fila: Solicitud, orden: int) -> PedidoPago | None:
     return next((pedido for pedido in fila.pedidos if pedido.orden == orden), None)
 
 
-def informe_listo(fila: Solicitud) -> bool:
-    return paquete_listo(fila) and fila.informe_marca == "completo"
-
-
-def texto_informe(fila: Solicitud) -> str:
-    if fila.programa == "CC":
-        return "La segunda ministración espera el FO-PB-509-A o una minuta de verificación, y la marca de seguimiento."
-    if fila.programa == "PSA":
-        return "La segunda ministración espera el informe con la comprobación de gastos, una minuta de verificación y la marca de seguimiento."
-    if fila.programa == "MFS":
-        return "La segunda ministración espera la bitácora o la solicitud de auditoría, y la marca de seguimiento."
-    if fila.programa == "RHF":
-        return "La segunda ministración espera el formato de verificación de conclusión y la marca de seguimiento."
-    if fila.programa == "PS":
-        return "La segunda ministración espera el documento de verificación en campo y la marca de seguimiento."
-    return "La segunda ministración espera el cierre del seguimiento."
-
-
 def _candidata(fila: Solicitud) -> bool:
-    return _contrato_en_expediente(fila) and not es_navidad(fila)
+    return contrato_en_expediente(fila) and not es_navidad(fila)
 
 
 def _destino(fila: Solicitud) -> str:
-    return "fiduciaria" if fila.programa == "PSA" else "finanzas"
+    return "fiduciaria" if periodo_de(fila.programa).fiduciaria else "finanzas"
 
 
 def _etiqueta(orden: int, porcentaje: int) -> str:
@@ -73,28 +52,17 @@ def _etiqueta(orden: int, porcentaje: int) -> str:
     return f"{cual}, {porcentaje} %"
 
 
-def _paso(fila: Solicitud, orden: int, pedido: PedidoPago | None, resto: Decimal | None = None) -> tuple[str, bool, str]:
+def vista(fila: Solicitud, orden: int, plan: PlanPago) -> dict:
+    pedido = _pedido(fila, orden)
     if pedido is not None:
-        return pedido.estado, True, ""
-    if orden == 1:
-        return "sin_oficio", True, ""
-    if any(visita.resultado == "incumplimiento" for visita in fila.visitas):
-        return "reintegro", False, "La segunda ministración no se pide. El caso está en reintegro."
-    primero = _pedido(fila, 1)
-    if primero is None or primero.estado != "avisado":
-        return "espera_primero", False, "La segunda ministración espera el aviso del primer pago."
-    if not informe_listo(fila):
-        return "espera_informe", False, texto_informe(fila)
-    if orden == 2 and any(visita.resultado == "proporcional" for visita in fila.visitas) and (resto is not None and resto <= 0):
-        return "cubierta", False, "La parte proporcional ya quedó cubierta con la primera ministración."
-    return "sin_oficio", True, ""
-
-
-def vista(fila: Solicitud, orden: int, porcentaje: int, monto: Decimal, texto: str, pedido: PedidoPago | None, monto_lista: Decimal) -> dict:
-    if pedido is not None:
-        porcentaje = pedido.porcentaje
-        monto = Decimal(pedido.monto)
-    estado, abre, motivo = _paso(fila, orden, pedido, monto if orden == 2 and pedido is None else None)
+        porcentaje, monto = pedido.porcentaje, Decimal(pedido.monto)
+        estado, abre, motivo = pedido.estado, True, ""
+    elif orden == 1:
+        porcentaje, monto = plan.porcentaje, plan.inicial
+        estado, abre, motivo = "sin_oficio", True, ""
+    else:
+        porcentaje, monto = 100 - plan.porcentaje, plan.segunda
+        estado, abre, motivo = plan.estado_segunda, plan.estado_segunda == "sin_oficio", plan.motivo
     banco = fila.datos_bancarios or {}
     oficio = next((documento for documento in fila.documentos if pedido is not None and documento.id == pedido.oficio_id), None)
     comprobante = next((documento for documento in fila.documentos if pedido is not None and documento.id == pedido.comprobante_id), None)
@@ -113,13 +81,13 @@ def vista(fila: Solicitud, orden: int, porcentaje: int, monto: Decimal, texto: s
         "etiqueta": _etiqueta(orden, porcentaje),
         "porcentaje": porcentaje,
         "monto": f"{monto:.2f}",
-        "monto_lista": f"{monto_lista:.2f}",
-        "medio": pedido.medio if pedido is not None else ("cheque" if fila.programa == "PSA" else ""),
+        "monto_lista": f"{plan.monto:.2f}",
+        "medio": pedido.medio if pedido is not None else ("cheque" if periodo_de(fila.programa).fiduciaria else ""),
         "destino": _destino(fila),
         "pedido": estado,
         "puede_abrir": abre,
         "motivo": motivo,
-        "texto": texto,
+        "texto": plan.texto,
         "pide_clabe": pide_clabe(fila),
         "banco": banco.get("banco", ""),
         "cuenta": banco.get("cuenta", ""),
@@ -138,26 +106,13 @@ def vista(fila: Solicitud, orden: int, porcentaje: int, monto: Decimal, texto: s
     }
 
 
-def _montos(fila: Solicitud, marcas: dict[str, dict]) -> tuple[Decimal, int, str, Decimal] | None:
-    monto = _monto(fila, marcas)
-    porcentaje, texto = _corte(fila)
-    if monto is None or porcentaje is None:
-        return None
-    inicial = _dinero(monto * Decimal(porcentaje) / Decimal(100))
-    return monto, porcentaje, texto, inicial
-
-
-def _renglones(fila: Solicitud, marcas: dict[str, dict]) -> list[dict]:
-    cifras = _montos(fila, marcas)
-    if cifras is None:
+def _renglones(fila: Solicitud, plan: PlanPago) -> list[dict]:
+    if plan.inicial is None:
         return []
-    monto, porcentaje, texto, inicial = cifras
-    primero = vista(fila, 1, porcentaje, inicial, texto, _pedido(fila, 1), monto)
-    if porcentaje >= 100:
-        return [primero]
-    from app.reintegro import monto_segunda
-    resto = monto_segunda(fila, monto, inicial)
-    return [primero, vista(fila, 2, 100 - porcentaje, resto, texto, _pedido(fila, 2), monto)]
+    renglones = [vista(fila, 1, plan)]
+    if plan.segunda is not None:
+        renglones.append(vista(fila, 2, plan))
+    return renglones
 
 
 def _de_esta(fila: Solicitud, quien: dict, puesto: str) -> bool:
@@ -167,11 +122,7 @@ def _de_esta(fila: Solicitud, quien: dict, puesto: str) -> bool:
         return fila.delegacion == quien.get("delegacion")
     if puesto == "area_tecnica":
         return True
-    if puesto == "administracion_finanzas":
-        return fila.programa != "PSA"
-    if puesto == "fiduciaria":
-        return fila.programa == "PSA"
-    return False
+    return autorizado_pago(fila, puesto)
 
 
 def _visible(puesto: str, renglon: dict) -> bool:
@@ -184,35 +135,31 @@ def _visible(puesto: str, renglon: dict) -> bool:
 
 def bandeja(puesto: str, db: Session, quien: dict) -> list[dict]:
     _acceso(quien, puesto)
-    filas = db.scalars(select(Solicitud).options(*CARGA_PEDIDO).order_by(Solicitud.id.desc())).all()
-    marcas = _marcas(db)
-    renglones = []
-    for fila in filas:
-        if not _de_esta(fila, quien, puesto):
-            continue
-        renglones.extend(renglon for renglon in _renglones(fila, marcas) if _visible(puesto, renglon))
-    return renglones
+    filas = db.scalars(select(Solicitud).options(*CARGA).order_by(Solicitud.id.desc())).all()
+    visibles = [fila for fila in filas if _de_esta(fila, quien, puesto)]
+    planes = planes_de_pago(visibles, marcas_publicadas(db))
+    return [
+        renglon for fila in visibles for renglon in _renglones(fila, planes[fila.id])
+        if _visible(puesto, renglon)
+    ]
 
 
-def _renglon(fila: Solicitud, orden: int, marcas: dict[str, dict]) -> dict:
-    cifras = _montos(fila, marcas)
-    if cifras is None or orden not in {1, 2}:
+def _plan(fila: Solicitud, orden: int, db: Session) -> PlanPago:
+    plan = planes_de_pago([fila], marcas_publicadas(db))[fila.id]
+    if plan.inicial is None or orden not in {1, 2}:
         raise HTTPException(status_code=404, detail="La solicitud no existe")
-    monto, porcentaje, texto, inicial = cifras
-    if orden == 2 and porcentaje >= 100:
+    if orden == 2 and plan.segunda is None:
         raise HTTPException(status_code=404, detail="Esta solicitud tiene un solo pago")
-    if orden == 1:
-        return vista(fila, 1, porcentaje, inicial, texto, _pedido(fila, 1), monto)
-    from app.reintegro import monto_segunda
-    return vista(fila, 2, 100 - porcentaje, monto_segunda(fila, monto, inicial), texto, _pedido(fila, 2), monto)
+    return plan
 
 
 def detalle(puesto: str, solicitud_id: int, orden: int, db: Session, quien: dict) -> dict:
     _acceso(quien, puesto)
-    fila = _cargar(db, solicitud_id)
+    fila = fila_de(db, solicitud_id)
     if fila is None or not _de_esta(fila, quien, puesto):
         raise HTTPException(status_code=404, detail="La solicitud no existe")
-    renglon = _renglon(fila, orden, _marcas(db))
+    plan = _plan(fila, orden, db)
+    renglon = vista(fila, orden, plan)
     if not _visible(puesto, renglon):
         raise HTTPException(status_code=404, detail="La solicitud no existe")
     return renglon
@@ -280,15 +227,16 @@ def _lineas_oficio(fila: Solicitud, renglon: dict, medio: str, emisor: str) -> l
 def enviar_oficio(solicitud_id: int, orden_texto: str, medio: str, emisor: str, db: Session, quien: dict) -> dict:
     _acceso(quien, "delegacion")
     orden = _orden(orden_texto)
-    fila = _cargar(db, solicitud_id, bloquear=True)
+    fila = fila_de(db, solicitud_id, bloquear=True)
     if fila is None or not _de_esta(fila, quien, "delegacion"):
         raise HTTPException(status_code=404, detail="La solicitud no existe")
     if _pedido(fila, orden) is not None:
         raise HTTPException(status_code=409, detail="El oficio ya está en el expediente")
-    renglon = _renglon(fila, orden, _marcas(db))
+    plan = _plan(fila, orden, db)
+    renglon = vista(fila, orden, plan)
     if not renglon["puede_abrir"] or renglon["pedido"] != "sin_oficio":
         raise HTTPException(status_code=409, detail=renglon["motivo"] or "El oficio todavía no se puede enviar")
-    if fila.programa == "PSA":
+    if periodo_de(fila.programa).fiduciaria:
         medio_limpio = "cheque"
     else:
         medio_limpio = medio.strip()
@@ -317,9 +265,9 @@ def enviar_oficio(solicitud_id: int, orden_texto: str, medio: str, emisor: str, 
     marcar(fila, quien)
     db.flush()
     db.expire(fila, ["documentos", "pedidos"])
-    fila = _cargar(db, solicitud_id)
+    fila = fila_de(db, solicitud_id)
     uniformar_nombres(fila)
-    cuerpo = _renglon(fila, orden, _marcas(db))
+    cuerpo = vista(fila, orden, plan)
     db.commit()
     return cuerpo
 
@@ -327,7 +275,7 @@ def enviar_oficio(solicitud_id: int, orden_texto: str, medio: str, emisor: str, 
 def turnar(solicitud_id: int, orden_texto: str, db: Session, quien: dict) -> dict:
     _acceso(quien, "area_tecnica")
     orden = _orden(orden_texto)
-    fila = _cargar(db, solicitud_id, bloquear=True)
+    fila = fila_de(db, solicitud_id, bloquear=True)
     if fila is None or not _de_esta(fila, quien, "area_tecnica"):
         raise HTTPException(status_code=404, detail="La solicitud no existe")
     pedido = _pedido(fila, orden)
@@ -335,14 +283,15 @@ def turnar(solicitud_id: int, orden_texto: str, db: Session, quien: dict) -> dic
         raise HTTPException(status_code=404, detail="La solicitud no existe")
     if pedido.estado != "oficio":
         raise HTTPException(status_code=409, detail="El oficio ya se turnó")
+    plan = _plan(fila, orden, db)
     pedido.estado = "turnado"
     pedido.turno_usuario_id = quien["id"]
     marcar(fila, quien)
     db.flush()
     db.expire(fila, ["pedidos"])
-    fila = _cargar(db, solicitud_id)
+    fila = fila_de(db, solicitud_id)
     uniformar_nombres(fila)
-    cuerpo = _renglon(fila, orden, _marcas(db))
+    cuerpo = vista(fila, orden, plan)
     db.commit()
     return cuerpo
 
@@ -365,7 +314,7 @@ def avisar(puesto: str, solicitud_id: int, orden_texto: str, fecha_texto: str, a
     pdf = leer_pdf(archivo)
     if pdf is None:
         raise HTTPException(status_code=422, detail="El comprobante debe ser un PDF válido")
-    fila = _cargar(db, solicitud_id, bloquear=True)
+    fila = fila_de(db, solicitud_id, bloquear=True)
     if fila is None or not _de_esta(fila, quien, puesto):
         raise HTTPException(status_code=404, detail="La solicitud no existe")
     pedido = _pedido(fila, orden)
@@ -375,6 +324,7 @@ def avisar(puesto: str, solicitud_id: int, orden_texto: str, fecha_texto: str, a
         raise HTTPException(status_code=409, detail="El aviso ya está en el expediente")
     if _destino(fila) != ("fiduciaria" if puesto == "fiduciaria" else "finanzas"):
         raise HTTPException(status_code=404, detail="La solicitud no existe")
+    plan = _plan(fila, orden, db)
     titulo = "Póliza del cheque" if pedido.medio in {"cheque", "cheque_excepcional"} else "Comprobante de la transferencia"
     documento = guardar_archivo(solicitud_id, pdf[0], pdf[1], "comprobante_entrega", titulo, quien["id"], db)
     pedido.estado = "avisado"
@@ -393,9 +343,9 @@ def avisar(puesto: str, solicitud_id: int, orden_texto: str, fecha_texto: str, a
     marcar(fila, quien)
     db.flush()
     db.expire(fila, ["documentos", "pedidos", "entregas"])
-    fila = _cargar(db, solicitud_id)
+    fila = fila_de(db, solicitud_id)
     uniformar_nombres(fila)
-    cuerpo = _renglon(fila, orden, _marcas(db))
+    cuerpo = vista(fila, orden, plan)
     db.commit()
     return cuerpo
 
