@@ -1,5 +1,3 @@
-from datetime import date
-
 import httpx
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -7,7 +5,8 @@ from fastapi.responses import JSONResponse
 from redis import Redis
 from redis.exceptions import RedisError
 
-from app.config import settings
+from app.config import fecha_operacion, settings
+from app.reenvio import trazar
 from app.convocatorias_proxy import router as convocatorias_router
 from app.solicitudes_proxy import router as solicitudes_router
 from app.tramite import router as tramite_router
@@ -22,7 +21,9 @@ app.add_middleware(
     allow_origins=["*"],
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Request-ID"],
 )
+app.middleware("http")(trazar)
 
 
 class ServicioRemoto:
@@ -72,12 +73,6 @@ def servicios() -> list[ServicioRemoto]:
             url_base=settings.visor_url,
         ),
     ]
-
-
-def fecha_operacion() -> dict[str, str]:
-    if settings.fecha_operacion is not None:
-        return {"valor": settings.fecha_operacion.isoformat(), "origen": "configuracion"}
-    return {"valor": date.today().isoformat(), "origen": "reloj"}
 
 
 @app.get("/health", tags=["sistema"])

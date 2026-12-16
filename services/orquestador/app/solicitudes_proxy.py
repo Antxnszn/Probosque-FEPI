@@ -2,10 +2,9 @@ import json
 
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse
 
-from app.config import settings
-from app.convocatorias_proxy import cabeceras, empaquetar, poner_nombres, reenviar
+from app.reenvio import Servicio, datos_json, empaquetar, pedir, reenviar
 from app.modelos import Cuenta
 from app.seguridad import cuenta_actual, exigir
 
@@ -17,50 +16,23 @@ def _solicitante(cuenta: Cuenta) -> None:
         raise HTTPException(status_code=403, detail="Solo quien solicita puede modificar su solicitud")
 
 
-async def pedir(
-    method: str,
-    ruta: str,
-    cuenta: Cuenta | None,
-    cuerpo: dict | None = None,
-    archivos: list[tuple] | None = None,
-) -> Response:
+async def obtener_convocatoria(convocatoria_id: int, cuenta: Cuenta, ausencia: str) -> dict:
     try:
-        async with httpx.AsyncClient(timeout=60) as cliente:
-            opciones: dict = {"headers": cabeceras(cuenta)}
-            if cuerpo is not None:
-                opciones["json"] = cuerpo
-            if archivos is not None:
-                opciones["files"] = archivos
-            respuesta = await cliente.request(method, f"{settings.expediente_digital_url}{ruta}", **opciones)
-    except httpx.HTTPError as exc:
-        return JSONResponse(status_code=503, content={"detail": f"Expediente digital no responde: {exc.__class__.__name__}"})
-    tipo = respuesta.headers.get("content-type", "")
-    if "application/json" in tipo:
-        datos = respuesta.json()
-        if respuesta.status_code < 300:
-            datos = poner_nombres(datos)
-        return JSONResponse(status_code=respuesta.status_code, content=datos)
-    cabecera = {}
-    if respuesta.headers.get("content-disposition"):
-        cabecera["content-disposition"] = respuesta.headers["content-disposition"]
-    return Response(content=respuesta.content, status_code=respuesta.status_code, media_type=tipo, headers=cabecera)
-
-
-async def convocatoria_abierta(convocatoria_id: int, programa: str, cuenta: Cuenta) -> list[str]:
-    try:
-        async with httpx.AsyncClient(timeout=30) as cliente:
-            respuesta = await cliente.get(
-                f"{settings.convocatorias_url}/interno/v1/convocatorias/{convocatoria_id}",
-                headers=cabeceras(cuenta),
-            )
+        respuesta = await Servicio.CONVOCATORIAS.solicitar(
+            "GET", f"/interno/v1/convocatorias/{convocatoria_id}", cuenta, espera=30,
+        )
     except httpx.HTTPError as exc:
         raise HTTPException(status_code=503, detail="Convocatorias no responde") from exc
     if respuesta.status_code != 200:
-        raise HTTPException(status_code=404, detail="La convocatoria no está publicada")
-    fila = respuesta.json()
-    from app.convocatorias_proxy import aplicar_lectura
+        raise HTTPException(status_code=404, detail=ausencia)
+    fila = datos_json(respuesta)
+    if not isinstance(fila, dict) or "lectura" not in fila:
+        raise HTTPException(502, "Convocatorias no devolvió la lectura de vigencia")
+    return fila
 
-    aplicar_lectura(fila)
+
+async def convocatoria_abierta(convocatoria_id: int, programa: str, cuenta: Cuenta) -> list[str]:
+    fila = await obtener_convocatoria(convocatoria_id, cuenta, "La convocatoria no está publicada")
     if fila.get("estado") != "publicada" or fila.get("lectura") != "Recepción abierta":
         raise HTTPException(status_code=422, detail="La recepción de esta convocatoria no está abierta")
     claves = {item["clave"] for item in fila.get("programas", [])}
@@ -106,6 +78,11 @@ async def programar_visita(solicitud_id: int, cuerpo: dict, cuenta: Cuenta = Dep
     exigir(cuenta, {'area_tecnica'})
     datos = {**cuerpo, 'responsable_nombre': cuenta.nombre}
     return await pedir('PUT', f'/interno/v1/solicitudes/{solicitud_id}/visita', cuenta, datos)
+
+
+@router.post("/solicitudes/{solicitud_id}/parametros")
+async def parametros_visita(solicitud_id: int, cuerpo: dict, cuenta: Cuenta = Depends(cuenta_actual)):
+    return await pedir("POST", f"/interno/v1/solicitudes/{solicitud_id}/parametros", cuenta, cuerpo)
 
 
 @router.get('/solicitudes/{solicitud_id}/informe-visita')
@@ -163,6 +140,13 @@ async def evidencia_visita(solicitud_id: int, archivo: UploadFile = File(...), c
     return await pedir("POST", f"/interno/v1/solicitudes/{solicitud_id}/validacion-superficie/evidencia", cuenta, archivos=[(campo, carga)])
 
 
+@router.get("/listas/propuesta")
+async def propuesta_listas(convocatoria_id: int | None = None, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"area_tecnica", "comite"})
+    filtro = f"?convocatoria_id={convocatoria_id}" if convocatoria_id is not None else ""
+    return await pedir("GET", "/interno/v1/listas/propuesta" + filtro, cuenta)
+
+
 @router.get("/listas/solicitudes")
 async def listar_listas(cuenta: Cuenta = Depends(cuenta_actual)):
     exigir(cuenta, {"area_tecnica", "comite"})
@@ -218,39 +202,34 @@ async def publicar_listas_convocatoria(convocatoria_id: int, cuerpo: dict, cuent
     exigir(cuenta, {"comite"})
     programa = str((cuerpo or {}).get("programa") or "").strip().upper()
     try:
-        async with httpx.AsyncClient(timeout=60) as cliente:
-            consulta = await cliente.get(
-                f"{settings.convocatorias_url}/interno/v1/convocatorias/{convocatoria_id}",
-                headers=cabeceras(cuenta),
-            )
+        consulta = await Servicio.CONVOCATORIAS.solicitar(
+            "GET", f"/interno/v1/convocatorias/{convocatoria_id}", cuenta,
+        )
     except httpx.HTTPError:
         return JSONResponse(status_code=503, content={"detail": "Convocatorias no responde"})
     if consulta.status_code != 200:
         detalle = "La convocatoria no existe"
         if "application/json" in consulta.headers.get("content-type", ""):
-            detalle = consulta.json().get("detail") or detalle
+            detalle = datos_json(consulta).get("detail") or detalle
         return JSONResponse(status_code=consulta.status_code, content={"detail": detalle})
-    fila = consulta.json()
+    fila = datos_json(consulta)
     if fila.get("estado") != "publicada":
         return JSONResponse(status_code=409, content={"detail": "La convocatoria todavía no está publicada"})
     claves = {item.get("clave") for item in fila.get("programas") or []}
     if programa not in claves:
         return JSONResponse(status_code=422, content={"detail": "Ese programa no está en la convocatoria"})
     try:
-        async with httpx.AsyncClient(timeout=60) as cliente:
-            hecha = await cliente.post(
-                f"{settings.expediente_digital_url}/interno/v1/comite/convocatorias/{convocatoria_id}/publicar-listas",
-                headers=cabeceras(cuenta),
-                json=cuerpo,
-            )
+        hecha = await Servicio.EXPEDIENTE.solicitar(
+            "POST", f"/interno/v1/comite/convocatorias/{convocatoria_id}/publicar-listas", cuenta, cuerpo,
+        )
     except httpx.HTTPError:
         return JSONResponse(status_code=503, content={"detail": "Expediente digital no responde"})
     if hecha.status_code >= 300:
         detalle = "No se pudo publicar la lista"
         if "application/json" in hecha.headers.get("content-type", ""):
-            detalle = hecha.json().get("detail") or detalle
+            detalle = datos_json(hecha).get("detail") or detalle
         return JSONResponse(status_code=hecha.status_code, content={"detail": detalle})
-    return await reenviar("POST", f"/interno/v1/convocatorias/{convocatoria_id}/listas", cuenta, hecha.json())
+    return await reenviar("POST", f"/interno/v1/convocatorias/{convocatoria_id}/listas", cuenta, datos_json(hecha))
 
 
 @router.post("/comite/convocatorias/{convocatoria_id}/publicar")
@@ -842,17 +821,8 @@ async def comprobante(solicitud_id: int, cuerpo: dict, cuenta: Cuenta = Depends(
 
 
 async def plazo_convocatoria(convocatoria_id: int, cuenta: Cuenta) -> str:
-    try:
-        async with httpx.AsyncClient(timeout=30) as cliente:
-            respuesta = await cliente.get(
-                f"{settings.convocatorias_url}/interno/v1/convocatorias/{convocatoria_id}",
-                headers=cabeceras(cuenta),
-            )
-    except httpx.HTTPError as exc:
-        raise HTTPException(status_code=503, detail="Convocatorias no responde") from exc
-    if respuesta.status_code != 200:
-        raise HTTPException(status_code=404, detail="La convocatoria no está disponible")
-    fin = (respuesta.json() or {}).get("vigencia_fin")
+    fila = await obtener_convocatoria(convocatoria_id, cuenta, "La convocatoria no está disponible")
+    fin = fila.get("vigencia_fin")
     if not fin:
         raise HTTPException(status_code=422, detail="La convocatoria no tiene fecha de cierre")
     return fin

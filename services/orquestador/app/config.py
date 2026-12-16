@@ -31,3 +31,9 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+
+def fecha_operacion() -> dict[str, str]:
+    if settings.fecha_operacion is not None:
+        return {"valor": settings.fecha_operacion.isoformat(), "origen": "configuracion"}
+    return {"valor": date.today().isoformat(), "origen": "reloj"}
