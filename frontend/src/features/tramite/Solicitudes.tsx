@@ -2249,7 +2249,7 @@ export function Lectura({ solicitud, convocatoria, marcas, onMarca, onNota, onCa
   const grupo = (solicitud.grupo || '').split(',').filter(Boolean).map((id) => GRUPOS.find((item) => item.id === id)?.nombre || id).join(', ');
   const personas = solicitud.personas.filter((persona) => persona.nombre.trim());
   const juridico = alcance === 'juridico';
-  const marcarPredio = Boolean(onMarca) && !juridico;
+  const marcarPredio = onMarca !== undefined && !juridico;
   if (alcance === 'tecnico') {
     const informe = solicitud.informe_visita;
     const datos = informe?.datos || {};
@@ -2462,7 +2462,7 @@ export function Lectura({ solicitud, convocatoria, marcas, onMarca, onNota, onCa
                 const marca = marcas?.[archivo.id];
                 const delegacion = (solicitud.revision_delegacion || []).find((item) => item.archivo_id === archivo.id);
                 const juridica = (solicitud.revision_juridica || []).find((item) => item.archivo_id === archivo.id);
-                const conMarca = Boolean(onMarca) && (!juridico || CLASES_JURIDICAS.has(archivo.clase));
+                const conMarca = onMarca !== undefined && (!juridico || CLASES_JURIDICAS.has(archivo.clase));
                 return (
                   <li key={archivo.id} className="doc-fila">
                     <p className="nombre-doc">{archivo.titulo || archivo.clase}</p>

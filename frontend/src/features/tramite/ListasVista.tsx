@@ -87,13 +87,6 @@ function fechaDe(fila: Fila) {
   return fila.entregado_en || fila.creado_en || '';
 }
 
-function textoFecha(valor: string) {
-  if (!valor) return 'Sin fecha de registro';
-  const fecha = new Date(valor);
-  if (Number.isNaN(fecha.getTime())) return valor;
-  return fecha.toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' });
-}
-
 function gruposDe(valor?: string) {
   return (valor || '').split(',').map((item) => item.trim()).filter((item) => item && item !== 'ninguno').map((item) => GRUPOS[item] || item);
 }
@@ -1262,4 +1255,3 @@ export function PublicacionListas() {
     </>
   );
 }
-

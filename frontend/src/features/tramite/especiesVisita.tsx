@@ -54,7 +54,7 @@ export function filasDesdeTexto(texto: string | undefined, modo: 'carbono' | 'pl
 }
 
 export function inventarioLimpio(filas: FilaEspecie[], modo: 'carbono' | 'plantas'): FilaEspecie[] {
-  return filas.flatMap((fila) => {
+  return filas.flatMap<FilaEspecie>((fila) => {
     const especie = fila.especie.trim();
     if (!especie) return [];
     if (modo === 'carbono') return [{ especie, arboles_ha: fila.arboles_ha || '0', diametro: fila.diametro || '0', altura: fila.altura || '0' }];
