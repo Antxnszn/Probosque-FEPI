@@ -288,3 +288,34 @@ EXT-10: se agregó `.github/workflows/validacion.yml` con suites de servicios, a
 - La saga reanuda desde el estado persistido: no repite Expediente si ya confirmó y no duplica listas si Convocatorias ya aplicó.
 - Pruebas nuevas: cinco en Orquestador (fallo antes de Expediente, fallo entre servicios, respuesta perdida, concurrencia y reinicio) y una en Expediente (operación repetida sin duplicar actos, libro ni archivos). La prueba de Convocatorias ahora verifica la deduplicación por operación con un PDF distinto.
 - Migraciones aplicadas y servicios reiniciados en el entorno aislado: Expediente `20261216_0039 (head)`, Orquestador `20261216_0005 (head)`, salud 200.
+
+### MIG-01 · Transferencia del dictamen jurídico a Dictaminación
+
+Se transfirió la propiedad funcional y de persistencia del dictamen jurídico desde Expediente Digital hacia Dictaminación, sin implementar todavía el dictamen técnico ni la resolución financiera. Rama `epic/refactorizacion-dominios-programas`, sin publicar.
+
+**Propietario efectivo.** Dictaminación decide la marca y la transición `recibida -> dictaminada_juridico`, valida la revisión documental y persiste el acto en su propia base:
+
+- `dictamen_juridico` conserva el acto vigente por solicitud con marca, estado, criterio, revisión finalizada, emisor, versión monótona, referencia documental, estado previo y origen.
+- `dictamen_juridico_evento` registra emisiones, documentos, reversiones e importaciones con `X-Operacion-ID` único. La repetición de una operación devuelve el resultado original; reutilizarla para otro expediente o responsable se rechaza con 409.
+- Invariantes: una sola marca `procedente` o `no_procedente`; solo desde `recibida`; cobertura exacta de la documentación legal; versiones de borrador coincidentes; nota obligatoria en documentos rechazados; un dictamen procedente no admite taches; el acto vigente no se duplica.
+- Migración `20261216_0003` en Dictaminación. Reversión con `downgrade` probada.
+
+**Custodia y proyección.** Expediente Digital conserva los documentos y el FO-PB-505. No decide la marca ni el estado: aplica el acto confirmado en `dictamen_juridico_proyeccion`, genera el PDF, mantiene la copia de lectura de la solicitud y permite restaurar el estado anterior. Su endpoint anterior de dictamen responde 410 y no escribe. Migración `20261216_0040`. No hay escritura dual.
+
+**Orquestador.** La ruta pública `POST /api/tramite/v1/solicitudes/{id}/dictamen-juridico` se conserva con los mismos campos y forma de respuesta. Ejecuta la saga: contexto del custodio, acto idempotente en Dictaminación, materialización en Expediente y confirmación documental. Un reintento reutiliza la misma operación y no duplica actos ni documentos. Si la materialización falla, el acto queda registrado y el reintento lo reanuda.
+
+**Exportación e importación.** Expediente exporta en solo lectura el histórico jurídico con marca, revisión, versión, documento y hash. Dictaminación importa por lote y huella sin pisar actos vigentes del nuevo escritor, reconcilia identificadores, marcas, conteos y documentos, y revierte únicamente los lotes intactos. `infra/migracion/dictamen_juridico.py` ejecuta el manifiesto con opciones de ensayo, reconciliación y reversión.
+
+**Validación local.** Línea base 412 pruebas. Se agregaron 22 pruebas de servicios: 7 en Dictaminación (invariantes, persistencia, idempotencia, concurrencia, migración, importación y reversión), 6 en Expediente (contexto, proyección, custodia, permisos, escritor anterior, exportación y migración) y 9 en Orquestador (saga, reintento, permisos, rechazo y manifiesto). Servicios: 429 aprobadas. Auditoría: 6 aprobadas con el inventario regenerado. Total 435. La regresión de Convocatorias (30), Formalización (42) y Métricas (15) se mantuvo.
+
+**Validación en el entorno aislado `fepi-ref-67201f3-fgdm2ste`.** Imágenes de Orquestador, Expediente y Dictaminación construidas de nuevo; cabeceras Alembic `20261216_0005`, `20261216_0040` y `20261216_0003`; salud 200 en los tres servicios. Con expedientes sintéticos nuevos de los cinco programas se verificaron:
+
+- Dictamen procedente en CC, PSA, RHF, PS y MFS, con acto persistido en Dictaminación, FO-PB-505 custodiado en Expediente y escritor anterior en 410.
+- Dictamen no procedente en PSA con nota jurídica persistida.
+- Permisos: el área técnica recibe 403.
+- Idempotencia: dos envíos con la misma operación devuelven el mismo acto y el mismo documento.
+- Concurrencia: dos envíos simultáneos producen un solo acto y un solo documento.
+- Reversión: estado `recibida`, marca vacía y FO-PB-505 retirado; un nuevo dictamen posterior funciona.
+- Migración: cinco actos históricos exportados, importados, reconciliados, revertidos (la reconciliación detecta la reversión) y reimportados hasta cuadrar.
+
+**Siguiente bloque pendiente.** MIG-02, dictamen técnico. No se inició. La resolución del Comité y los actos financieros siguen en Expediente hasta su bloque propio.

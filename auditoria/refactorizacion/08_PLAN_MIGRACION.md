@@ -30,7 +30,8 @@ No se migró ningún agregado en esta fase. La matriz fija quién escribe hoy y 
 |---|---|---|---|
 | Solicitud, personas, documentos, predio | Expediente Digital | Expediente Digital | Ninguno: permanece |
 | Convocatoria, anexos, versiones de listas | Convocatorias | Convocatorias | Ejercicio explícito y decisión sobre unicidad por programa |
-| Dictámenes y resolución vigente | Expediente Digital | Dictaminación | Contrato de acto versionado, referencias documentales y reconciliación histórica |
+| Dictamen jurídico | Expediente Digital | Dictaminación | MIG-01 completado: acto versionado e idempotente, proyección de lectura en Expediente y migración reconciliada |
+| Dictamen técnico y resolución vigente | Expediente Digital | Dictaminación | MIG-02 pendiente: contrato de acto técnico, referencias documentales y reconciliación histórica |
 | Contrato, compromisos, entregas, pedidos | Expediente Digital | Formalización y Seguimiento | Reconciliar ID, versión, importes en centavos y especie |
 | Libro presupuestal y movimientos | Expediente Digital | Formalización y Seguimiento | Columna de ejercicio, liberaciones y conciliación de saldos |
 | Cierre, archivo y quejas | Expediente Digital | Métricas y Cierre | Referencias, contenido, permisos y trazabilidad por acto |
