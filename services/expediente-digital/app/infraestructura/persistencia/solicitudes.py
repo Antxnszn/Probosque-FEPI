@@ -108,6 +108,8 @@ CAMPOS_PERSONA = (
 def siguiente_folio(db: Session, fila: Solicitud) -> str:
     programa = (fila.programa or "PROG").upper()
     encontrado = re.search(r"(20\d{2})", fila.prefolio or "")
+    # Sin año en el prefolio se conserva el valor histórico 2026. No se usa el reloj
+    # para elegir ejercicio (EXT-02).
     anio = encontrado.group(1) if encontrado else "2026"
     prefijo = f"{programa}-{anio}-"
     usados = db.scalars(select(Solicitud.folio).where(Solicitud.folio.like(f"{prefijo}%"))).all()

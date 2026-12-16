@@ -322,3 +322,12 @@ def responder_queja(db: Session, queja_id: int, respuesta: str, quien: dict) -> 
     cuerpo = _pieza_queja(fila)
     db.commit()
     return cuerpo
+
+
+def pasar_archivo(db: Session, solicitud_id: int, quien: dict) -> dict:
+    return pasar(fila_de(db, solicitud_id, bloquear=True), None, db, quien)
+
+
+def registrar_cierre(db: Session, solicitud_id: int, tipo: str, quien: dict) -> tuple[Solicitud, dict]:
+    pieza = pasar(fila_de(db, solicitud_id, bloquear=True), tipo, db, quien)
+    return fila_de(db, solicitud_id), pieza

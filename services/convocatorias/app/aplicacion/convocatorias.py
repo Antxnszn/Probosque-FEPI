@@ -41,6 +41,12 @@ def _marcar(fila: Convocatoria, quien: dict, alta: bool = False) -> None:
 
 
 def _exigir_libre(db: Session, claves: list[str], excepto: int | None = None) -> None:
+    """Un programa con convocatoria no admite otra.
+
+    Es la regla global heredada del modelo de una convocatoria por programa. La
+    migración 0009 la retiró de la base para admitir historia; la decisión de
+    sustituirla por una regla por ejercicio sigue pendiente (EXT-01).
+    """
     ocupado = repositorio.programa_ocupado(db, claves, excepto)
     if ocupado:
         raise ConvocatoriaInvalida(f"Ya existe una convocatoria de {programa_de(ocupado).nombre}")

@@ -10,7 +10,6 @@ from app.api.dependencias import acceso_archivo, acceso_seguimiento, actor, exig
 from app.api.rutas.solicitudes import serializar
 from app.aplicacion import cierre as casos
 from app.infraestructura.base_datos import sesion
-from app.infraestructura.persistencia.solicitudes import fila_de
 
 router = APIRouter(prefix="/interno/v1", tags=["cierre"])
 
@@ -30,15 +29,15 @@ def detalle_pase(solicitud_id: int, db: Session = Depends(sesion), quien: dict =
 @router.post("/seguimiento/archivo/{solicitud_id}")
 def pasar_archivo(solicitud_id: int, db: Session = Depends(sesion), quien: dict = Depends(actor)):
     acceso_seguimiento(quien)
-    return casos.pasar(fila_de(db, solicitud_id, bloquear=True), None, db, quien)
+    return casos.pasar_archivo(db, solicitud_id, quien)
 
 
 @router.post("/seguimiento/solicitudes/{solicitud_id}/cierre")
 def registrar_cierre(solicitud_id: int, tipo: str = Form(...), db: Session = Depends(sesion), quien: dict = Depends(actor)):
     acceso_seguimiento(quien)
-    pieza = casos.pasar(fila_de(db, solicitud_id, bloquear=True), tipo, db, quien)
+    fila, pieza = casos.registrar_cierre(db, solicitud_id, tipo, quien)
     return {
-        **serializar(fila_de(db, solicitud_id), quien),
+        **serializar(fila, quien),
         "nombre_solicitante": pieza["nombre_solicitante"],
         "cierre": pieza["cierre"],
     }

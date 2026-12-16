@@ -7,6 +7,7 @@ El adaptador HTTP aporta la identidad y traduce los errores de dominio.
 import json
 import re
 from datetime import date, datetime, timezone
+from pathlib import Path
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -1034,3 +1035,36 @@ def enviar(db: Session, solicitud_id: int, cuerpo, quien: dict) -> Solicitud:
     marcar_enviada(db, fila, quien)
     db.commit()
     return carga(db, fila.id)
+
+
+def propuesta_listas(db: Session, convocatoria_id: int | None) -> dict:
+    from app.infraestructura.clientes.propuestas import propuestas
+    from app.infraestructura.persistencia.presupuesto import saldos_disponibles
+    from app.infraestructura.persistencia.solicitudes import para_propuesta
+
+    return propuestas(para_propuesta(db, convocatoria_id), saldos_disponibles(db))
+
+
+def parametros_visita(db: Session, solicitud_id: int, cuerpo, quien: dict) -> dict:
+    from app.infraestructura.clientes import dictaminacion
+    from app.infraestructura.persistencia.solicitudes import para_parametros
+
+    fila = vista(para_parametros(db, solicitud_id), quien)
+    return dictaminacion.parametros(fila, cuerpo.medicion)
+
+
+def archivo_descargable(db: Session, solicitud_id: int, archivo_id: int, quien: dict) -> tuple[Path, str]:
+    from app.general.acceso_documentos import puede_bajar
+    from app.infraestructura.geometria import carpeta_solicitud
+
+    fila = carga(db, solicitud_id)
+    if fila is None:
+        raise NoEncontrado("La solicitud no existe")
+    archivo = next((item for item in fila.documentos if item.id == archivo_id), None)
+    if archivo is None or not puede_bajar(fila, archivo, quien):
+        raise NoEncontrado("El archivo no está")
+    return carpeta_solicitud(fila.id) / archivo.ruta, archivo.nombre or "documento.pdf"
+
+
+def consultar_informe(db: Session, solicitud_id: int, quien: dict) -> dict:
+    return leer_informe(vista(carga(db, solicitud_id), quien))

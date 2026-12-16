@@ -35,6 +35,10 @@ class Convocatoria(Base):
 
 class ConvocatoriaPrograma(Base):
     __tablename__ = "convocatoria_programa"
+    # La migración 20261212_0009 retiró uq_programa_una_convocatoria de la base
+    # para admitir convocatorias históricas. Se conserva en el ORM y en la
+    # validación de la aplicación hasta que se defina la regla por ejercicio
+    # (auditoría 10, EXT-01). No eliminarla sin esa decisión.
     __table_args__ = (
         UniqueConstraint("convocatoria_id", "programa"),
         UniqueConstraint("programa", name="uq_programa_una_convocatoria"),

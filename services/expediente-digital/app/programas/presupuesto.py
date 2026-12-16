@@ -20,7 +20,8 @@ class Partida:
         return f"{base} {self.aclaracion}".strip()
 
 
-# Son referencias iniciales del corte anterior. Una bolsa registrada reemplaza la base.
+# Son referencias iniciales del ejercicio 2026. Una bolsa registrada reemplaza la base.
+# El ejercicio no se infiere de la fecha actual (EXT-02).
 PARTIDAS_2026 = {
     "CC": Partida("Capturando Carbono", "Carbono", 7_941_680),
     "PSA": Partida("PSAHEM", "PSAHEM", 148_901_391, recurso="fideicomiso"),

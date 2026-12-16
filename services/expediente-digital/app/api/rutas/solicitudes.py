@@ -20,14 +20,8 @@ from app.contratos.solicitudes import (
     SuperficieAsignadaEntrada,
     ValidacionSuperficieEntrada,
 )
-from app.general.acceso_documentos import puede_bajar
 from app.infraestructura.base_datos import sesion
-from app.infraestructura.clientes import dictaminacion
-from app.infraestructura.clientes.propuestas import propuestas
 from app.infraestructura.documentos.shapefile import paquete as paquete_shapefile
-from app.infraestructura.geometria import carpeta_solicitud
-from app.infraestructura.persistencia.presupuesto import saldos_disponibles
-from app.infraestructura.persistencia.solicitudes import carga, para_parametros, para_propuesta
 
 router = APIRouter(prefix="/interno/v1", tags=["solicitudes"])
 
@@ -45,9 +39,7 @@ def listar(db: Session = Depends(sesion), quien: dict = Depends(actor)):
 @router.get("/listas/propuesta", response_model=dict[str, VistaPrograma])
 def propuesta_listas(convocatoria_id: int | None = None, db: Session = Depends(sesion), quien: dict = Depends(actor)):
     exige_lista(quien)
-    return propuestas(para_propuesta(db, convocatoria_id), saldos_disponibles(db))
-
-
+    return casos.propuesta_listas(db, convocatoria_id)
 @router.get("/listas/solicitudes")
 def listar_listas(db: Session = Depends(sesion), quien: dict = Depends(actor)):
     exige_lista(quien)
@@ -92,15 +84,8 @@ def subir(
     return serializar(casos.subir(db, solicitud_id, clase, nombre, persona_id, archivo, quien), quien)
 @router.get("/solicitudes/{solicitud_id}/archivos/{archivo_id}")
 def bajar(solicitud_id: int, archivo_id: int, db: Session = Depends(sesion), quien: dict = Depends(actor)):
-    fila = carga(db, solicitud_id)
-    if fila is None:
-        raise HTTPException(status_code=404, detail="La solicitud no existe")
-    archivo = next((item for item in fila.documentos if item.id == archivo_id), None)
-    if archivo is None or not puede_bajar(fila, archivo, quien):
-        raise HTTPException(status_code=404, detail="El archivo no está")
-    return FileResponse(carpeta_solicitud(fila.id) / archivo.ruta, filename=archivo.nombre or "documento.pdf")
-
-
+    ruta, nombre = casos.archivo_descargable(db, solicitud_id, archivo_id, quien)
+    return FileResponse(ruta, filename=nombre)
 @router.post("/solicitudes/{solicitud_id}/fo-pb-501-preliminar")
 def generar_501_preliminar(solicitud_id: int, db: Session = Depends(sesion), quien: dict = Depends(actor)):
     return casos.generar_501_preliminar(db, solicitud_id, quien)
@@ -153,15 +138,11 @@ def dictamen_juridico(
 def parametros_visita(
     solicitud_id: int, cuerpo: ConsultaParametros, db: Session = Depends(sesion), quien: dict = Depends(actor),
 ):
-    fila = exigir_vista(para_parametros(db, solicitud_id), quien)
-    return dictaminacion.parametros(fila, cuerpo.medicion)
-
-
-
+    return casos.parametros_visita(db, solicitud_id, cuerpo, quien)
 @router.get('/solicitudes/{solicitud_id}/informe-visita')
 def consultar_informe_visita(solicitud_id: int, db: Session = Depends(sesion), quien: dict = Depends(actor)):
     exige(quien, {'delegacion', 'area_tecnica', 'coordinacion_delegaciones', 'unidad_juridica', 'comite', 'super_admin'})
-    return casos.leer_informe(casos.vista(carga(db, solicitud_id), quien))
+    return casos.consultar_informe(db, solicitud_id, quien)
 @router.put('/solicitudes/{solicitud_id}/informe-visita')
 def guardar_informe_visita(solicitud_id: int, cuerpo: InformeVisitaEntrada, db: Session = Depends(sesion), quien: dict = Depends(actor)):
     exige_identidad(quien, {"delegacion"})
