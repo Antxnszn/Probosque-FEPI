@@ -1,3 +1,5 @@
+from hmac import compare_digest
+
 from fastapi import Header, HTTPException
 
 from app.infraestructura.configuracion import settings
@@ -10,7 +12,7 @@ def actor(
     x_puesto: str = Header(default=""),
     x_delegacion: str = Header(default=""),
 ) -> dict:
-    if x_interno != settings.interno_token:
+    if not compare_digest(x_interno, settings.interno_token):
         raise HTTPException(status_code=401, detail="Llamada interna rechazada")
     return {
         "id": int(x_usuario_id or 0),

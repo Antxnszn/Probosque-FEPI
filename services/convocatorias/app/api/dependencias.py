@@ -1,5 +1,7 @@
 from datetime import date
 
+from hmac import compare_digest
+
 from fastapi import Header, HTTPException
 
 from app.infraestructura.configuracion import settings
@@ -13,7 +15,7 @@ def actor(
     x_delegacion: str = Header(default=""),
     x_fecha_operacion: date | None = Header(default=None),
 ) -> dict:
-    if x_interno != settings.interno_token:
+    if not compare_digest(x_interno, settings.interno_token):
         raise HTTPException(status_code=401, detail="Llamada interna rechazada")
     return {
         "id": int(x_usuario_id or 0),
