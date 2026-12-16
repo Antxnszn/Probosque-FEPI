@@ -308,13 +308,17 @@ function evaluarCarbono(ctx: ContextoParametros): FilaParametro[] {
   return filas;
 }
 
+function porcentajeDe(valor: number | null) {
+  return valor != null && valor >= 0 && valor <= 100;
+}
+
 function evaluarPsa(ctx: ContextoParametros): FilaParametro[] {
   const formaciones = formacionesDe(ctx.medicion);
   const alta = numero(ctx.medicion.cuenca_alta);
   const media = numero(ctx.medicion.cuenca_media);
-  const prioridad = alta != null && alta > 50 ? 1 : media != null && media > 50 ? 2 : null;
+  const altaDomina = porcentajeDe(alta) && (alta as number) > 50;
+  const mediaDomina = !altaDomina && porcentajeDe(media) && (media as number) > 50;
   const superficie = declarado(ctx.datosTecnicos, 'superficie_estatal');
-  const maximo = prioridad === 2 ? 300 : ctx.certificado ? 450 : 400;
   const filas: FilaParametro[] = [];
   if (!formaciones.length) filas.push(pendiente('Formación forestal', 'De 50 a 100 % en bosque templado. En tropical o semiárida, de 40 a 100 %'));
   formaciones.forEach((formacion) => {
@@ -323,9 +327,13 @@ function evaluarPsa(ctx: ContextoParametros): FilaParametro[] {
     const umbral = info ? `De ${info.minimo} a 100 % en ${info.texto}` : 'De 50 a 100 % en bosque templado. En tropical o semiárida, de 40 a 100 %';
     filas.push(cobertura == null || !info ? pendiente(`Cobertura en ${info?.texto || formacion}`, umbral) : fila(`Cobertura en ${info.texto}`, `${cobertura} %`, umbral, cobertura >= info.minimo && cobertura <= 100 ? 'cumple' : 'no_cumple'));
   });
-  const umbralSuperficie = `Mínimo 20 ha. Máximo ${maximo} ha${prioridad === 2 ? ' en cuenca media o baja' : ctx.certificado ? ' en cuenca alta con certificado' : ' en cuenca alta'}`;
-  filas.push(superficie == null ? pendiente('Superficie', umbralSuperficie) : fila('Superficie', `${superficie} ha`, umbralSuperficie, superficie >= 20 && superficie <= maximo ? 'cumple' : 'no_cumple'));
-  filas.push(alta == null || media == null ? pendiente('Cuenca', 'Si una parte supera 50 %, esa prioridad domina') : fila('Cuenca', `${alta} % alta y ${media} % media o baja`, 'Si una parte supera 50 %, esa prioridad domina', prioridad ? 'prioridad' : 'registra', prioridad ? `Prioridad ${prioridad}` : 'Sin parte dominante'));
+  filas.push(superficiePsa(superficie, alta, media, Boolean(ctx.certificado)));
+  const partesFuera = (alta != null && !porcentajeDe(alta)) || (media != null && !porcentajeDe(media));
+  const sumaDeMas = porcentajeDe(alta) && porcentajeDe(media) && (alta as number) + (media as number) > 100;
+  const umbralCuenca = 'Cada parte va de 0 a 100 % y entre las dos no pasan de 100 %. Si una supera 50 %, esa prioridad domina';
+  if (alta == null || media == null) filas.push(pendiente('Cuenca', umbralCuenca));
+  else if (partesFuera || sumaDeMas) filas.push(fila('Cuenca', `${alta} % alta y ${media} % media o baja`, umbralCuenca, 'no_cumple'));
+  else filas.push(fila('Cuenca', `${alta} % alta y ${media} % media o baja`, umbralCuenca, altaDomina || mediaDomina ? 'prioridad' : 'registra', altaDomina ? 'Prioridad 1, cuenca alta' : mediaDomina ? 'Prioridad 2, cuenca media o baja' : 'Sin parte dominante'));
   const incendio = siNo(ctx.medicion.incendio);
   filas.push(!incendio ? pendiente('Incendio', 'Inelegible si hubo incendio esta temporada o la anterior') : fila('Incendio', incendio, 'Inelegible si hubo incendio esta temporada o la anterior', ctx.medicion.incendio === 'no' ? 'cumple' : 'no_cumple'));
   const marcas: [string, string, string][] = [
@@ -340,7 +348,34 @@ function evaluarPsa(ctx: ContextoParametros): FilaParametro[] {
   const agua = ctx.medicion.clase_agua;
   const nombreAgua = agua === 'permanente' ? 'Río o arroyo permanente' : agua === 'intermitente' ? 'Presa, lago, laguna, bordo o corriente intermitente' : agua === 'ninguno' ? 'Ninguno' : '';
   filas.push(!nombreAgua ? pendiente('Cuerpo de agua', 'No excluye. Río permanente suma 10, cuerpo o corriente intermitente suma 7, ninguno suma 5') : fila('Cuerpo de agua', nombreAgua, 'No excluye. Río permanente suma 10, cuerpo o corriente intermitente suma 7, ninguno suma 5', 'registra'));
+  filas.push(medidaVolumen('Lluvia del periodo', ctx.medicion.lluvia, 'mm', 'Alimenta el volumen infiltrado. No se escribe el metro cúbico'));
+  filas.push(medidaVolumen('Infiltración del suelo', ctx.medicion.infiltracion, 'mm/h', 'Alimenta el volumen infiltrado. No se escribe el metro cúbico'));
+  const pendienteCampo = numero(ctx.medicion.pendiente);
+  filas.push(pendienteCampo == null ? pendiente('Pendiente', 'De 0 a 100 %. Alimenta el volumen infiltrado') : fila('Pendiente', `${pendienteCampo} %`, 'De 0 a 100 %. Alimenta el volumen infiltrado', porcentajeDe(pendienteCampo) ? 'registra' : 'no_cumple'));
   return filas;
+}
+
+function superficiePsa(superficie: number | null, alta: number | null, media: number | null, certificado: boolean): FilaParametro {
+  const altaDomina = porcentajeDe(alta) && (alta as number) > 50;
+  const mediaDomina = !altaDomina && porcentajeDe(media) && (media as number) > 50;
+  const topeAlta = certificado ? '450 ha en cuenca alta con certificado' : '400 ha en cuenca alta';
+  if (!altaDomina && !mediaDomina) {
+    const umbral = `Mínimo 20 ha. ${topeAlta} o 300 ha en cuenca media o baja solo si esa parte del campo supera 50 %`;
+    if (superficie == null || alta == null || media == null) return pendiente('Superficie', umbral);
+    return fila('Superficie', `${superficie} ha. Cuenca alta ${alta} %. Cuenca media o baja ${media} %`, umbral, superficie >= 20 ? 'cumple' : 'no_cumple');
+  }
+  const maximo = mediaDomina ? 300 : certificado ? 450 : 400;
+  const donde = mediaDomina ? 'en cuenca media o baja' : certificado ? 'en cuenca alta con certificado' : 'en cuenca alta';
+  const parte = mediaDomina ? media : alta;
+  const umbral = `Mínimo 20 ha. Máximo ${maximo} ha ${donde}, porque el campo marca ${parte} %`;
+  if (superficie == null) return pendiente('Superficie', umbral);
+  return fila('Superficie', `${superficie} ha, con ${parte} % ${donde}`, umbral, superficie >= 20 && superficie <= maximo ? 'cumple' : 'no_cumple');
+}
+
+function medidaVolumen(titulo: string, valor: string | undefined, unidad: string, umbral: string): FilaParametro {
+  const medida = numero(valor);
+  if (medida == null) return pendiente(titulo, umbral);
+  return fila(titulo, `${medida} ${unidad}`, umbral, medida >= 0 ? 'registra' : 'no_cumple');
 }
 
 function evaluarRestauracion(ctx: ContextoParametros): FilaParametro[] {
