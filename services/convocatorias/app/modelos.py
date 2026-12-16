@@ -5,14 +5,6 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
 
-PROGRAMAS = {
-    "CC": "Capturando Carbono",
-    "PSA": "Pago por Servicios Ambientales Hidrológicos",
-    "RHF": "Restauración Hidrológico-Forestal",
-    "PS": "Plantaciones Sustentables",
-    "MFS": "Manejo Forestal Sustentable",
-}
-
 TIPOS_ANEXO = {"material", "resultado"}
 
 

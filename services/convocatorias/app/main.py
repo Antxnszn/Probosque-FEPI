@@ -4,6 +4,7 @@ from redis import Redis
 from redis.exceptions import RedisError
 
 from app.config import settings
+from app.programas import ConvocatoriaInvalida
 from app.negocio import router as negocio_router
 
 app = FastAPI(
@@ -12,6 +13,11 @@ app = FastAPI(
     description="REQ-01. Publicación y consulta de convocatorias.",
 )
 app.include_router(negocio_router)
+
+
+@app.exception_handler(ConvocatoriaInvalida)
+async def dato_invalido(_request, exc: ConvocatoriaInvalida):
+    return JSONResponse(status_code=422, content={"detail": str(exc)})
 
 
 def estado_bus() -> str:
