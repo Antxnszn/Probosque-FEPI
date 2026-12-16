@@ -143,3 +143,19 @@ Comprobaciones adicionales:
 - Integración entre servicios: las pruebas de Expediente levantan Dictaminación, Formalización y Métricas como procesos ASGI independientes.
 - Frontend y E2E: no ejecutados en esta continuación porque no hay un entorno aislado levantado; no se contabilizan como aprobados.
 - La prueba de humo de auditoría sigue requiriendo frontend y navegador; no forma parte del recuento aprobado.
+
+## Revisión EXT · Resultados
+
+| Bloque | Resultado | Alcance |
+|---|---|---|
+| Pruebas arquitectónicas reforzadas | 2 por servicio en los cinco | Capas, pureza, imports relativos, ciclos, registros, coordinación en routers, motores y detección negativa |
+| Pruebas negativas | 6 violaciones controladas detectadas en cada servicio | Se inyectan en una copia temporal: dominio a infraestructura, import relativo, registro incompleto, ciclo, escritura en router, motor duplicado |
+| Servicios | 382 aprobadas, 0 fallidas | Seis servicios |
+| Auditoría arquitectónica | 5 aprobadas | Inventario reproducible |
+| Frontend | 4 ejecutores aprobados y compilación correcta | `npm test` y `npm run build` |
+| Visor Forestal | 74 aprobadas, 5 fallidas | Las fallas dependen de datos externos (503); no se tocó el Visor |
+| OpenAPI | Idéntico en los cinco servicios | `PYTHONHASHSEED=0` |
+| Alembic | Heads correctos en los seis servicios | Sin conexión a base de datos |
+| Docker | Configuración válida y dos imágenes construidas | `convocatorias` y `expediente-digital` |
+| Integración entre servicios | Aprobada en Expediente | Procesos ASGI independientes de Dictaminación, Formalización y Métricas |
+| E2E y cuentas múltiples | No ejecutadas | Sin entorno aislado levantado |

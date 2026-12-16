@@ -236,3 +236,18 @@ Tamaño de `api/rutas/solicitudes.py`: 1561 líneas al iniciar esta continuació
 | Persistencia, clientes HTTP, archivos, PDF | `infraestructura/` | No aplica |
 
 Ninguna regla particular activa quedó fuera de `programas/`. Los cuatro `negocio.py` sin montar de Dictaminación, Formalización, Métricas y Expediente permanecen como código histórico importable y sin consumidores, pendientes de ARQ-11.
+
+### Revisión EXT-01 a EXT-10
+
+- **EXT-01.** No hay diferencias acreditadas entre programas en Convocatorias; no se crearon carpetas. `uq_programa_una_convocatoria` quedó clasificada como restricción técnica heredada: la base la retiró en la migración 0009 para admitir historia, pero el ORM y la aplicación la conservan. No se eliminó; falta la decisión por ejercicio.
+- **EXT-02.** La prueba arquitectónica ahora prohíbe inferir el ejercicio con `.year` sobre el reloj. Persisten sin columna de ejercicio las bolsas, movimientos, resoluciones y pagos; requiere migración y decisión (ARQ-09).
+- **EXT-03.** `infra/pruebas/arquitectura.py` detecta imports relativos, dominio hacia infraestructura, registros por comprensión, ciclos, escrituras de sesión en routers, motores duplicados y clientes internos en routers. Se agregaron pruebas negativas que inyectan seis violaciones y comprueban su detección.
+- **EXT-04.** No se migró ningún agregado. La matriz de propietarios y el checklist de ocho pasos están en `08_PLAN_MIGRACION.md`.
+- **EXT-05.** Los tokens internos se comparan con `hmac.compare_digest`. La identidad la construye el Orquestador desde la cuenta autenticada. Riesgo abierto: puertos de servicio publicados en el host y token interno compartido.
+- **EXT-06.** El Visor activo es `modules/probosque/backend`; `platform-api` es el esqueleto anterior. No se modificó el Visor, Nginx ni sus dependencias. Sus pruebas dieron 74 aprobadas y 5 fallidas por datos externos.
+- **EXT-07.** H01–H07 quedaron clasificados en `10_RIESGOS_Y_DECISIONES.md`. H03 está confirmado en código: el cierre calcula sin marcas de publicación y los pedidos con ellas. No se cambiaron importes.
+- **EXT-08.** La trazabilidad `X-Request-ID` está verificada. La publicación de listas sigue siendo una escritura en dos servicios sin idempotencia ni reanudación; queda para ARQ-10.
+- **EXT-09.** OpenAPI idéntico, pruebas y compilación del frontend aprobadas. La verificación con cuentas y sesiones distintas no se ejecutó.
+- **EXT-10.** No hay workflows de GitHub Actions. Los comandos verificados quedan documentados para cuando exista ejecutor.
+
+No se iniciaron ARQ-05 a ARQ-15.

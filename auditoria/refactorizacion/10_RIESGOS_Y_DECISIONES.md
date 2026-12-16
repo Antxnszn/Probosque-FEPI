@@ -77,3 +77,86 @@ Las respuestas internas etiquetadas como JSON e ilegibles, o sin lectura en la c
 - **Históricos.** Los cuatro `negocio.py` no montados quedan como código histórico importable y sin consumidores. Se retiran en ARQ-11 tras revisar dependencias. Convocatorias no tiene histórico porque su `negocio.py` era el router activo.
 - **Pruebas arquitectónicas.** Se ampliaron para detectar `main.py` con rutas, routers declarados sin montar, dominio que importa API o aplicación, infraestructura que importa aplicación, FastAPI en aplicación y `HTTPException` en aplicación.
 - **Cobertura no ejecutada.** Frontend, E2E y prueba de humo de auditoría no se ejecutaron por falta de entorno aislado; no se declaran aprobados.
+
+## Revisión EXT-01 a EXT-10
+
+### EXT-01 · Convocatorias y programas
+
+No se crearon carpetas particulares: los cinco programas no tienen diferencias acreditadas en Convocatorias. El catálogo de `programas/__init__.py` declara clave y nombre, y los requisitos de publicación, anexos, modalidades, vigencia y recepción son comunes en `general/publicacion.py` y `general/listas.py`.
+
+Sobre `uq_programa_una_convocatoria`:
+
+- La migración `20261208_0008` la creó como guarda técnica del modelo de una convocatoria por programa.
+- La migración `20261212_0009` la retiró de la base "sin modificar convocatorias" para admitir convocatorias históricas.
+- El modelo ORM y `aplicacion/convocatorias.py` todavía la aplican. La base y la aplicación difieren.
+- No se acreditó que sea una regla normativa. Es una restricción técnica heredada del ejercicio único. Sustituirla por una regla por ejercicio requiere decisión de negocio.
+- No se eliminó. Se documentó en el modelo y en el caso de uso. La restricción `UniqueConstraint("convocatoria_id", "programa")` sigue evitando duplicados dentro de una convocatoria.
+
+### EXT-02 · Ejercicios fiscales
+
+La prueba arquitectónica ahora rechaza inferir el ejercicio con `.year` sobre `date.today()`, `datetime.now()` o `utcnow()`. El código actual no lo hace. Persisten límites reales que no se pueden corregir sin migración y decisión:
+
+- `PARTIDAS_2026` y el saldo del libro no tienen columna de ejercicio. `_consolidar` suma todos los movimientos por fecha e identificador. Un movimiento de otro año afectaría el saldo actual.
+- `siguiente_folio` y el nombre de archivos usan "2026" cuando el prefolio no trae año. No usan el reloj, pero fijan un ejercicio.
+- La convocatoria no guarda un ejercicio explícito; la referencia histórica está en su vigencia y en su PDF.
+- Los importes publicados se conservan en el detalle de cada movimiento y en las resoluciones; no se reinterpretan.
+
+Decisión pendiente: agregar `ejercicio` a bolsas, movimientos, resoluciones y pagos, con migración reconciliada. Corresponde a ARQ-09 y EXT-04.
+
+### EXT-05 · Seguridad entre microservicios
+
+| Comprobación | Resultado |
+|---|---|
+| Token interno en los seis procesos | Se exige `X-Interno`; ahora se compara en tiempo constante con `hmac.compare_digest`. |
+| Identidad del actor | El Orquestador la deriva de la cuenta autenticada y la sobrescribe al reenviar; no copia cabeceras del navegador. |
+| Sesión del Orquestador | HMAC con `compare_digest`, caducidad de 12 h y cuenta recargada de la base; el puesto no se toma del token. |
+| Acceso a expedientes ajenos | `puede_ver` y `puede_bajar` por titularidad, puesto, delegación y etapa; cubierto por pruebas de 401/403/404. |
+| Puertos internos | El Compose principal publica los puertos de los servicios en el host. Es una exposición de desarrollo. Los endpoints internos exigen token, pero se recomienda enlazarlos a 127.0.0.1 o retirarlos en producción. |
+| Permisos PostgreSQL | Cada servicio tiene rol y base propios; `PUBLIC` sin acceso y roles cruzados revocados del base compartida. |
+| Registros | Solo se registra petición, operación y estado. No se registran cuerpos, documentos, cuentas ni CLABE. |
+| Llamadas directas | Un cliente con el token interno puede suplantar cabeceras de actor. El token compartido estático es la frontera actual; un modelo por servicio o mTLS queda pendiente. |
+
+### EXT-06 · Visor Forestal
+
+- `services/platform-api` es el esqueleto anterior: solo contiene README de módulos y no tiene proceso en Compose.
+- El Visor activo es `modules/probosque/backend`, con su API `/api/v1` y sus servicios cartográficos.
+- Nginx dirige `/api/tramite` al Orquestador y `/api/`, `/api/v1/forest/` y `/health` al Visor o a su interfaz.
+- `git diff --name-status 08ae3c4..HEAD -- modules/probosque services/platform-api infra/nginx` está vacío: la refactorización no tocó el Visor, su configuración ni sus dependencias.
+- Pruebas del Visor ejecutadas: 74 aprobadas y 5 fallidas. Las cinco fallas son de datos externos (respuesta 503 en capas Hansen/incendios), ajenas a los archivos modificados. No se declaran como regresión ni como éxito.
+
+### EXT-07 · Incidentes históricos
+
+| ID | Estado | Evidencia | Conclusión |
+|---|---|---|---|
+| H01 | Analizado, no reconciliado | La propuesta y la consulta de Finanzas usan `_consolidar`; el cierre usa un cálculo distinto | Falta reconciliación con datos reales por programa y ejercicio |
+| H02 | No reproducido | `publicar_listas` desactiva la resolución previa y es idempotente si el resultado no cambia; el segundo commit del Orquestador puede fallar | Requiere el caso exacto y un mecanismo de reanudación |
+| H03 | Confirmado en código | `aplicacion/cierre.py` calcula planes con `{}`; `aplicacion/pedidos.py` y `entregas.py` usan `marcas_publicadas(db)` | No se modificaron importes; falta decisión sobre la marca histórica |
+| H04 | No reproducido en pruebas | La ruta de contrato de Finanzas existe y las pruebas de formalización pasan | Verificar con cuentas y sesiones reales |
+| H05 | Clasificado | 33 rutas históricas sin montar: 12 Expediente, 8 Métricas, 7 Formalización, 6 Dictaminación; `platform-api` sin proceso | Retirar en ARQ-11 tras revisar consumidores |
+| H06 | No reproducido | El seed cargó cinco anexos; el 422 no se repitió | Falta el archivo y el cuerpo exactos |
+| H07 | Causa identificada | Unicidad global por programa en la aplicación; la base ya no la impone | Falta decidir la regla por ejercicio |
+
+Un caso sintético aprobado no cierra ninguno de estos incidentes.
+
+### EXT-08 · Observabilidad y recuperación
+
+`X-Request-ID` se genera en el borde del Orquestador y se propaga a los servicios; las pruebas de traza verifican una creación y tres llamadas de una propuesta, incluidos identificadores no confiables. No se registran datos personales.
+
+| Escenario | Estado actual | Pendiente |
+|---|---|---|
+| Fallo antes de escribir | La validación previa rechaza y no deja cambios; probado en publicación y presupuesto | Conservar |
+| Fallo después de confirmar | La publicación escribe en Expediente y después en Convocatorias | Sin saga ni outbox; riesgo abierto |
+| Respuesta perdida | Un reintento de resolución recibe 409; la lista en Convocatorias se duplicaría | Clave idempotente en los dos extremos |
+| Solicitud duplicada | Bloqueos y rechazos en depósito, resolución y libro | Publicación de listas sin idempotencia |
+| Eventos repetidos o desordenados | Solo existe el bus de prueba; no hay consumidores de eventos | No aplica todavía |
+| Reinicio de contenedores | Las bases y archivos viven en volúmenes | Falta comprobar operaciones pendientes |
+| Recuperación | No hay reanudación automática | Diseñar en ARQ-10 |
+
+### EXT-09 · Frontend
+
+Los contratos públicos no cambiaron (OpenAPI idéntico), por lo que no se requiere transición. `npm --prefix frontend test` pasó los cuatro ejecutores y `npm --prefix frontend run build` terminó correctamente. No se levantó el entorno aislado, así que no se probaron cuentas ni sesiones distintas ni la propagación de una modificación de Finanzas a Comité, Área Técnica, pedidos, ministraciones y cierre. Esa validación queda pendiente y no se declara aprobada.
+
+### EXT-10 · Integración continua
+
+El repositorio no tiene workflows de GitHub Actions. Los comandos verificados localmente son: seis suites de servicios, auditoría arquitectónica, OpenAPI, `alembic heads`, `docker compose config`, construcción de imágenes y frontend. No se agregó un workflow no verificable sin ejecutor; queda propuesto para cuando exista entorno de CI.
+

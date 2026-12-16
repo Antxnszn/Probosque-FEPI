@@ -21,3 +21,31 @@
 - Para cambiar de escritor, congelar comandos de esa unidad, drenar eventos, repetir conciliación y cerrar el permiso del escritor saliente antes de habilitar el entrante. Correlacionar comandos, registrar el resultado y probar reintentos sin dobles cargos. No se propone escritura dual.
 - Para volver atrás, detener primero el destino y exportar sus actos nuevos por la misma clave. Reaplicar mediante el escritor original de forma idempotente y validar de nuevo saldos y documentos antes de reabrir. Si no se puede demostrar la reversión, mantener el escritor actual.
 - Este corte físico requiere datos reconciliados y decisiones sobre el ejercicio y las liberaciones. Permanece pendiente. La batería sobre bases nuevas no simula la migración de datos del usuario.
+
+## EXT-04 · Propietarios de escritura y requisitos de traslado
+
+No se migró ningún agregado en esta fase. La matriz fija quién escribe hoy y qué falta antes de cambiar de propietario.
+
+| Agregado | Escritor actual | Destino futuro | Requisitos pendientes |
+|---|---|---|---|
+| Solicitud, personas, documentos, predio | Expediente Digital | Expediente Digital | Ninguno: permanece |
+| Convocatoria, anexos, versiones de listas | Convocatorias | Convocatorias | Ejercicio explícito y decisión sobre unicidad por programa |
+| Dictámenes y resolución vigente | Expediente Digital | Dictaminación | Contrato de acto versionado, referencias documentales y reconciliación histórica |
+| Contrato, compromisos, entregas, pedidos | Expediente Digital | Formalización y Seguimiento | Reconciliar ID, versión, importes en centavos y especie |
+| Libro presupuestal y movimientos | Expediente Digital | Formalización y Seguimiento | Columna de ejercicio, liberaciones y conciliación de saldos |
+| Cierre, archivo y quejas | Expediente Digital | Métricas y Cierre | Referencias, contenido, permisos y trazabilidad por acto |
+| Cuentas y avisos | Orquestador | Orquestador | Ninguno: permanece |
+| Publicación de listas | Expediente y Convocatorias en dos pasos | Un solo flujo idempotente | Clave de idempotencia, reanudación y confirmación |
+
+Checklist obligatorio antes de cada traslado:
+
+1. Inventariar claves foráneas, documentos, dependencias y consumidores.
+2. Definir propietario de escritura y contrato de intercambio.
+3. Preparar migraciones compatibles y versionadas.
+4. Migrar datos sintéticos representativos del estado histórico.
+5. Conciliar cantidades, identificadores, versiones, importes y documentos.
+6. Verificar que no haya registros huérfanos.
+7. Deshabilitar el escritor anterior antes de habilitar el nuevo.
+8. Probar recuperación y reversión.
+
+No se usan escrituras duales. No se reescriben migraciones aplicadas. Mientras el agregado conserve su integridad local, permanece en Expediente con la razón documentada arriba.
