@@ -279,3 +279,12 @@ Hallazgos funcionales atendidos:
 - **BUG-005, CORREGIDO sin validación normativa.** El documento `certificado_manejo` de PSA se perdió en `1cc365d`. Se restauró como opcional y pendiente normativo mediante `Documento.clase`, sin exigirlo a todos. Su obligatoriedad o condicionalidad requiere la auditoría de la RO.
 
 EXT-10: se agregó `.github/workflows/validacion.yml` con suites de servicios, arquitectura, frontend, Compose, heads de Alembic y construcción de dos imágenes. Su sintaxis YAML se validó; no se ejecutó en un runner remoto.
+
+### ARQ-10 · Recuperación persistente de la publicación
+
+- Operación persistente en `orquestador.operacion_publicacion` (migración `20261216_0005`), identificada por huella del cuerpo y con estado `pendiente`, `expediente_confirmado` o `completado`.
+- Expediente registra la respuesta confirmada en `publicacion_operacion` (migración `20261216_0039`) y devuelve la misma respuesta ante un reintento con el mismo `X-Operacion-ID`.
+- Convocatorias deduplica por `X-Operacion-ID` además de por huella del PDF.
+- La saga reanuda desde el estado persistido: no repite Expediente si ya confirmó y no duplica listas si Convocatorias ya aplicó.
+- Pruebas nuevas: cinco en Orquestador (fallo antes de Expediente, fallo entre servicios, respuesta perdida, concurrencia y reinicio) y una en Expediente (operación repetida sin duplicar actos, libro ni archivos). La prueba de Convocatorias ahora verifica la deduplicación por operación con un PDF distinto.
+- Migraciones aplicadas y servicios reiniciados en el entorno aislado: Expediente `20261216_0039 (head)`, Orquestador `20261216_0005 (head)`, salud 200.

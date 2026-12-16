@@ -177,3 +177,13 @@ Comprobaciones adicionales:
 - La prueba nueva de Convocatorias comprueba que la misma publicación repetida no crea otro anexo ni historial.
 - Frontend: cuatro ejecutores aprobados y compilación correcta tras los cambios de BUG-001 y BUG-003.
 - No ejecutadas: E2E en entorno aislado, pruebas multisesión y validación remota del workflow de CI.
+
+## ARQ-10 · Recuperación de publicación
+
+| Servicio | Aprobadas | Nuevas |
+|---|---:|---:|
+| Expediente Digital | 228 | 1 (operación repetida sin duplicar actos, libro ni archivos) |
+| Orquestador | 36 | 5 (fallo previo, fallo intermedio, respuesta perdida, concurrencia, reinicio) |
+| Convocatorias | 30 | 0 (se amplió la prueba de deduplicación por operación) |
+
+Total de servicios: 407. Con la auditoría arquitectónica: 412. Todas aprobadas.
