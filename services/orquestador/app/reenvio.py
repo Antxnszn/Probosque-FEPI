@@ -48,6 +48,7 @@ def datos_json(respuesta: httpx.Response):
 class Servicio(Enum):
     CONVOCATORIAS = "Convocatorias"
     EXPEDIENTE = "Expediente digital"
+    DICTAMINACION = "Dictaminación"
 
     async def solicitar(
         self,
@@ -60,13 +61,20 @@ class Servicio(Enum):
         *,
         espera: int = 60,
         operacion_id: str = "",
+        servicio: bool = False,
     ) -> httpx.Response:
         headers = cabeceras(cuenta)
+        if servicio:
+            headers.update(
+                {"X-Usuario-Id": "0", "X-Clase": "servicio", "X-Puesto": "orquestador", "X-Delegacion": ""}
+            )
         if operacion_id:
             headers["X-Operacion-ID"] = operacion_id
         if self is Servicio.CONVOCATORIAS:
             origen = settings.convocatorias_url
             headers["X-Fecha-Operacion"] = fecha_operacion()["valor"]
+        elif self is Servicio.DICTAMINACION:
+            origen = settings.dictaminacion_url
         else:
             origen = settings.expediente_digital_url
         opciones = {"json": cuerpo, "files": archivos, "params": params}
