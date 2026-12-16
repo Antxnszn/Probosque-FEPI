@@ -2,6 +2,7 @@ from decimal import Decimal
 
 from app.general.requisitos import Documento, Postulacion, positivo
 
+MINIMO_PREDIO = Decimal("0.5")
 MINIMO_POLIGONO = Decimal("0.25")
 ERROR_POLIGONO = "En Restauración un polígono no puede ser menor de 0.25 ha"
 
@@ -15,7 +16,7 @@ def documentos(datos: dict) -> tuple[Documento, ...]:
 
 
 def limite(predio: Decimal | None, comprobada: Decimal | None) -> str | None:
-    if predio is not None and predio < Decimal("0.5"):
+    if predio is not None and predio < MINIMO_PREDIO:
         return "Restauración pide un predio de al menos 0.5 ha"
     if comprobada is not None and comprobada < MINIMO_POLIGONO:
         return ERROR_POLIGONO

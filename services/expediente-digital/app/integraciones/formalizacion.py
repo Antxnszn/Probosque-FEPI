@@ -1,12 +1,14 @@
 """Proyecciones de pago y de seguimiento. Se excluyen las cuentas, archivos e identidades."""
 
 from decimal import Decimal
+from math import isfinite
 from typing import Literal
 
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, TypeAdapter, model_validator
 
 from app.config import settings
+from app.contratos.propuestas import Cotizacion
 from app.general.periodo import es_incumplimiento
 from app.general.superficie import hectareas, numero_superficie
 from app.integraciones.http import evaluar, verificar_referencias
@@ -58,6 +60,7 @@ class Resultado(BaseModel):
     reintegro: Decimal | None
 
 
+COTIZACIONES = TypeAdapter(list[Cotizacion])
 PLANES = TypeAdapter(list[PlanPago])
 CONDICIONES = TypeAdapter(list[Condiciones])
 RESULTADO = TypeAdapter(Resultado)
@@ -66,6 +69,47 @@ COMPROMISOS = TypeAdapter(list[str])
 
 def _texto(numero):
     return None if numero is None else str(numero)
+
+
+def _marcas(datos: dict) -> list[str]:
+    return [clave for clave, valor in datos.items() if clave.startswith(("etf_", "fsc_")) and valor == "si"]
+
+
+def _cantidad_lista(valor) -> float | None:
+    # Compatibilidad con numeroCampo de la lista. También admitía coma decimal.
+    if isinstance(valor, bool) or not isinstance(valor, (int, float, str)):
+        return None
+    try:
+        numero = float(str(valor).strip().replace(",", "."))
+    except ValueError:
+        return None
+    return numero if isfinite(numero) else None
+
+
+def datos_cotizacion(fila) -> dict:
+    dictamen = (fila.validacion_superficie or {}).get("dictamen_superficie") or {}
+    superficie = _cantidad_lista(dictamen.get("superficie_asignada"))
+    if superficie is None:
+        superficie = _cantidad_lista(dictamen.get("superficie_factible"))
+    datos = fila.datos_tecnicos or {}
+    visita = (fila.informe_visita or {}).get("datos") or {}
+    cantidades = {k: n for k in CANTIDADES | {"reforestacion", "superficie_navidad"}
+                  if (n := _cantidad_lista(datos.get(k))) is not None}
+    return {
+        "referencia": fila.id, "programa": fila.programa, "hectareas": superficie,
+        "cantidades": cantidades, "marcas": _marcas(datos),
+        "tiene_certificado": bool(fila.tiene_certificado),
+        "cuenca_alta": _cantidad_lista(visita.get("cuenca_alta")) if isinstance(visita.get("cuenca_alta"), str) else None,
+        "cuenca_media": _cantidad_lista(visita.get("cuenca_media")) if isinstance(visita.get("cuenca_media"), str) else None,
+    }
+
+
+def cotizaciones(datos: list[dict]) -> dict[int, Cotizacion]:
+    if not datos:
+        return {}
+    importes = evaluar(settings.formalizacion_seguimiento_url, "/cotizaciones", datos, COTIZACIONES)
+    verificar_referencias([i.referencia for i in importes], [d["referencia"] for d in datos])
+    return {i.referencia: i for i in importes}
 
 
 def datos_pago(fila, marcas: dict[str, dict]) -> dict:
@@ -78,7 +122,7 @@ def datos_pago(fila, marcas: dict[str, dict]) -> dict:
         "referencia": fila.id, "programa": fila.programa, "hectareas": _texto(hectareas(fila)),
         "publicado": int(guardado) if guardado else None,
         "cantidades": {k: str(valor) for k in CANTIDADES if (valor := numero_superficie(datos.get(k))) is not None},
-        "marcas": [k for k, v in datos.items() if k.startswith(("etf_", "fsc_")) and v == "si"],
+        "marcas": _marcas(datos),
         "tiene_certificado": bool(fila.tiene_certificado),
         "cuenca_alta": _texto(numero_superficie(visita.get("cuenca_alta"))),
         "cuenca_media": _texto(numero_superficie(visita.get("cuenca_media"))),

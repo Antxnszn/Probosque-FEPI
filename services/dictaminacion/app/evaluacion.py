@@ -3,12 +3,42 @@
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.actor import expediente
-from app.contratos import Asignada, Asistencia, DecisionLista, Juridico, Resuelta, Situacion, Tecnico
+from app.contratos import (
+    Asignada,
+    Asistencia,
+    DecisionLista,
+    Juridico,
+    LecturaParametros,
+    Resuelta,
+    Situacion,
+    Tablero,
+    Tecnico,
+)
 from app.general.comite import Sesion, asistencia
-from app.general.dictamen import Ausente, Conflicto, Revision, Tecnica, juridico, tecnico
-from app.general.listas import Asignacion, Par, Publicacion, Resolucion, asignar, publicar, resolver, situacion
+from app.general.dictamen import (
+    Ausente,
+    Conflicto,
+    Revision,
+    Tecnica,
+    juridico,
+    tecnico,
+)
+from app.general.listas import (
+    Asignacion,
+    Par,
+    Publicacion,
+    Resolucion,
+    asignar,
+    publicar,
+    resolver,
+    situacion,
+)
+from app.general.parametros import Contexto
+from app.general.propuestas import Propuesta, proponer
 from app.programas.comite import COMITE, comite_de
 from app.programas.dictamen import dictamen_de
+from app.programas.parametros import parametros_de
+from app.programas.priorizacion import PREFERENCIA
 
 router = APIRouter(prefix="/interno/v1", tags=["evaluacion"], dependencies=[Depends(expediente)])
 
@@ -61,3 +91,18 @@ def sesion(cuerpo: Sesion):
     if cuerpo.programa not in COMITE:
         raise HTTPException(422, "El programa no tiene sesión de comité")
     return decidir(asistencia, cuerpo, comite_de(cuerpo.programa))
+
+
+@router.post("/propuestas", response_model=dict[str, Tablero])
+def propuestas(cuerpo: Propuesta):
+    return decidir(proponer, cuerpo, PREFERENCIA, COMITE)
+
+
+@router.post("/parametros", response_model=LecturaParametros)
+def parametros(contexto: Contexto):
+    evaluar_parametros = decidir(parametros_de, contexto.programa)
+    return LecturaParametros(
+        referencia=contexto.referencia,
+        programa=contexto.programa,
+        filas=decidir(evaluar_parametros, contexto),
+    )

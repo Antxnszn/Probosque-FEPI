@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.general.parametros import Parametro
+
 Resultado = Literal["aprobada", "lista_espera", "no_aprobada"]
 
 
@@ -74,3 +76,50 @@ class Asistencia(BaseModel):
     abstenciones: int
     votos: list[Voto]
     voz: list[Presencia]
+
+
+class Puesto(BaseModel):
+    id: str
+    nombre: str
+
+
+class Integracion(BaseModel):
+    votos: list[Puesto]
+    voz: list[Puesto]
+    reglamento: bool
+    audiencia: bool
+    organo: str
+    quorum: int = Field(ge=0)
+    obligatorios: list[str]
+
+
+class Exclusion(BaseModel):
+    referencia: int
+    motivo: str
+
+
+class Ordenada(BaseModel):
+    referencia: int
+    motivo: str
+    factores: str
+    hectareas: float | None = Field(allow_inf_nan=False)
+    monto: float | None = Field(allow_inf_nan=False)
+    detalle: str
+    modalidad: str
+    corte: Literal["beneficiario", "espera", "sin_cuota"]
+    motivo_espera: str
+
+
+class Tablero(BaseModel):
+    ordenadas: list[Ordenada]
+    no_factibles: list[Exclusion]
+    pendientes: list[int]
+    bolsa: int = Field(ge=0)
+    queda: float = Field(ge=0, allow_inf_nan=False)
+    comite: Integracion
+
+
+class LecturaParametros(BaseModel):
+    referencia: int
+    programa: str
+    filas: list[Parametro] = Field(min_length=1)

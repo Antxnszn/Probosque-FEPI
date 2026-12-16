@@ -5,7 +5,7 @@ from datetime import date
 from sqlalchemy import func, null, select, text
 from sqlalchemy.orm import Session
 
-from app.general.presupuesto import incremento_lista, resumen, validar_saldo
+from app.general.presupuesto import disponibilidad, incremento_lista, resumen, validar_saldo
 from app.modelos import MovimientoPresupuesto
 from app.programas.presupuesto import PARTIDAS_2026, partida_de
 
@@ -18,9 +18,17 @@ def bloquear_partida(db: Session, programa: str) -> None:
                    {"clave": f"fepi:presupuesto:{programa}"})
 
 
-def lectura(db: Session, programa: str) -> dict:
+def _movimientos(db: Session) -> list[MovimientoPresupuesto]:
     consulta = select(MovimientoPresupuesto).order_by(MovimientoPresupuesto.fecha, MovimientoPresupuesto.id)
-    return resumen(programa, list(db.scalars(consulta)))
+    return list(db.scalars(consulta))
+
+
+def saldos_disponibles(db: Session) -> dict[str, int]:
+    return disponibilidad(_movimientos(db))
+
+
+def lectura(db: Session, programa: str) -> dict:
+    return resumen(programa, _movimientos(db))
 
 
 def marcas_publicadas(db: Session) -> dict[str, dict]:

@@ -1,27 +1,65 @@
-from decimal import Decimal
+from app.general.cotizaciones import (
+    Concepto,
+    Cotizacion,
+    SolicitudCotizacion,
+    escalar,
+    modalidad,
+)
+from app.general.ministraciones import BaseCalculo, PoliticaPago, SolicitudPago
 
-from app.general.ministraciones import PoliticaPago, SolicitudPago, dato, escalar
+ESTABLECIMIENTO = (
+    "maderable",
+    "navideno",
+    "agave",
+    "celulosico",
+    "dendroenergeticos",
+    "follaje",
+    "biocombustible",
+    "agroforestal",
+    "otros",
+)
 
 
-def monto(fila: SolicitudPago) -> Decimal | None:
+def cotizar(fila: BaseCalculo) -> Cotizacion:
     datos = fila.cantidades
-    hectareas = fila.hectareas
-    comercial = sum((dato(datos, clave) for clave in ("maderable", "navideno", "agave", "celulosico", "dendroenergeticos", "follaje", "biocombustible", "agroforestal", "otros")), Decimal(0))
+    comercial = 0
+    for clave in ESTABLECIMIENTO:
+        comercial += datos.get(clave, 0)
     if comercial <= 0:
-        comercial = dato(datos, "comercial")
+        comercial = datos.get("comercial", 0)
+    mantenimiento = (
+        datos.get("mantenimiento_2023", 0)
+        + datos.get("mantenimiento_2024", 0)
+        + datos.get("mantenimiento_2025", 0)
+    )
+    navidad = datos.get("superficie_navidad", 0)
     partes = [
-        (comercial, Decimal("10000")),
-        (dato(datos, "mantenimiento_2023") + dato(datos, "mantenimiento_2024") + dato(datos, "mantenimiento_2025"), Decimal("5000")),
+        Concepto("Establecimiento", comercial, 10000),
+        Concepto("Mantenimiento", mantenimiento, 5000),
     ]
-    return escalar([(hectareas, cuota) for hectareas, cuota in partes if hectareas > 0], hectareas)
+    # ListasVista prorrateaba también la superficie en especie. El pago sin
+    # marca publicada solo considera establecimiento y mantenimiento.
+    if isinstance(fila, SolicitudCotizacion):
+        partes.append(Concepto("Navidad", navidad, 0))
+    etiqueta = modalidad(
+        [
+            ("Establecimiento", any(datos.get(k, 0) > 0 for k in (*ESTABLECIMIENTO, "comercial"))),
+            ("Mantenimiento", mantenimiento > 0),
+            ("Navidad", bool(navidad)),
+        ]
+    )
+    return escalar(partes, fila.hectareas, "La solicitud no trae hectáreas por concepto.", etiqueta)
 
 
 def corte(_fila: SolicitudPago) -> tuple[int | None, str]:
-    return 70, "La primera ministración es del 70 % del monto de la lista, por transferencia. El vale de planta se entrega aparte. El concepto III no tiene esta ministración."
+    return (
+        70,
+        "La primera ministración es del 70 % del monto de la lista, por transferencia. El vale de planta se entrega aparte. El concepto III no tiene esta ministración.",
+    )
 
 
 PAGO = PoliticaPago(
-    monto=monto,
+    cotizar=cotizar,
     corte=corte,
     espera_informe="La segunda ministración espera el documento de verificación en campo y la marca de seguimiento.",
 )

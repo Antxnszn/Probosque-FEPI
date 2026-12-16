@@ -5,7 +5,7 @@ from functools import partial
 from app.general.visita import Tramos, Visita, conteo, numero, opcion, porcentaje, texto
 from app.general.errores import DatoInvalido
 from app.general.geometria import anillo_dentro, punto_dentro, segmento_dentro, superficie_ha, vertices_de
-from app.programas.rhf.postulacion import ERROR_POLIGONO, MINIMO_POLIGONO
+from app.programas.rhf.postulacion import ERROR_POLIGONO, MINIMO_POLIGONO, MINIMO_PREDIO, TECNICOS
 
 
 def poligonos(valor):
@@ -82,7 +82,13 @@ def comprobar(fila, resultado, finalizado):
         raise DatoInvalido(ERROR_POLIGONO)
 
 
+PRESERVACION = tuple(k for k, _ in TECNICOS if k.startswith("preservacion_"))
+
 VISITA = Visita(
+    declaracion=tuple(k for k, _ in TECNICOS),
+    parametros=("cambio_suelo", "cobertura_copa", "sobrevivencia", "tipo_vegetacion", "zona_climatica",
+                *(f"rhf_{k.removeprefix('preservacion_')}_{campo}" for k in PRESERVACION for campo in ("zona", "sobrevivencia"))),
+    limites_predio=(MINIMO_PREDIO, MINIMO_POLIGONO),
     campos={
         "cambio_suelo": opcion,
         "cobertura_copa": porcentaje,
@@ -95,8 +101,10 @@ VISITA = Visita(
         "tipo_vegetacion": texto,
         "zona_climatica": partial(opcion, opciones=('calida', 'templada')),
     },
+    campos_lista=("cobertura_copa", "sobrevivencia"),
     tramos=Tramos(
-        conceptos=('preservacion_2023', 'preservacion_2024', 'preservacion_2025'),
+        campo_lista=lambda concepto: ("sobrevivencia", f"rhf_{concepto.removeprefix('preservacion_')}_sobrevivencia"),
+        conceptos=PRESERVACION,
         medidas=(('sobrevivencia', 100),),
         zonas=('calida', 'templada'),
         exige_superficie=True,

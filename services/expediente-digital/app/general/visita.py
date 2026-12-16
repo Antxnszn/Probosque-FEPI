@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
+import re
 from decimal import Decimal, InvalidOperation
 from functools import partial
 
@@ -15,6 +16,8 @@ class Tramos:
     zonas: tuple[str, ...] = ()
     zona_obligatoria: bool = False
     exige_superficie: bool = False
+    campo_lista: Callable[[str], tuple[str, str]] | None = None
+    agrupar_en: str | None = None
 
     @property
     def claves(self):
@@ -30,6 +33,58 @@ class Visita:
     tramos: Tramos | None = None
     gabinete: bool = False
     comprobar: Callable | None = None
+    campos_lista: tuple[str, ...] = ()
+
+    declaracion: tuple[str, ...] = ()
+    parametros: tuple[str, ...] = ()
+    certificacion_solicitada: Callable[[dict], bool] | None = None
+    limites_predio: tuple[Decimal, Decimal] | None = None
+
+    def para_parametros(self, fila, medicion: dict[str, str]) -> dict:
+        """Proyecta los controles de la vista previa sin enviar la identidad, archivos ni geometrías."""
+        datos = fila.datos_tecnicos or {}
+        campos = set(self.parametros)
+        limites = None
+        if self.limites_predio is not None:
+            predio, poligono = self.limites_predio
+            limites = {"predio": float(predio), "poligono": float(poligono)}
+            campos.update(k for k in medicion if re.fullmatch(r"poligono_[0-9]+", k))
+        return {
+            "referencia": fila.id,
+            "programa": fila.programa,
+            "tipo": fila.tipo,
+            "declaracion": {k: str(datos[k]) for k in self.declaracion if datos.get(k) is not None},
+            "medicion": {k: v for k, v in medicion.items() if k in campos},
+            "certificado": self.certificacion_solicitada(datos) if self.certificacion_solicitada else bool(fila.tiene_certificado),
+            "limites": limites,
+        }
+
+    def para_lista(self, datos: dict) -> dict[str, str]:
+        """Proyecta medidas simples y los tramos del propio programa, sin adjuntos."""
+        campos = set(self.campos_lista)
+        tramos = self.tramos
+        equivalencias = {}
+        if tramos and tramos.campo_lista:
+            equivalencias = {c: tramos.campo_lista(c) for c in tramos.conceptos}
+            campos.update(campo for _, campo in equivalencias.values())
+        salida = {}
+        for clave, valor in datos.items():
+            if clave in campos and isinstance(valor, (str, int, float)):
+                salida[clave] = str(valor)
+            elif clave == "tramos" and equivalencias and isinstance(valor, list):
+                presentes = []
+                for parte in valor:
+                    concepto = parte.get("concepto") if isinstance(parte, dict) else None
+                    if not isinstance(concepto, str) or concepto not in equivalencias:
+                        continue
+                    presentes.append(concepto)
+                    origen, destino = equivalencias[concepto]
+                    medida = parte.get(origen)
+                    if medida is not None and str(medida).strip():
+                        salida[destino] = str(medida)
+                if presentes and tramos.agrupar_en:
+                    salida[tramos.agrupar_en] = ",".join(presentes)
+        return salida
 
 
 def numero(valor, maximo=None, entero=False):

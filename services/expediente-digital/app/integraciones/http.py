@@ -1,16 +1,35 @@
 """Cliente de decisiones internas. Las solicitudes usan un origen configurado y nunca siguen redirecciones."""
 
 import json
-from http.client import HTTPConnection, HTTPException as ErrorHTTP, HTTPSConnection
+import logging
+import re
+from contextvars import ContextVar
+from http.client import HTTPConnection, HTTPSConnection
+from http.client import HTTPException as ErrorHTTP
 from typing import TypeVar
 from urllib.parse import urlsplit
-
-from fastapi import HTTPException
-from pydantic import TypeAdapter, ValidationError
+from uuid import uuid4
 
 from app.config import settings
+from fastapi import HTTPException, Request
+from pydantic import TypeAdapter, ValidationError
 
 T = TypeVar("T")
+_traza: ContextVar[str | None] = ContextVar("traza", default=None)
+_log = logging.getLogger(__name__)
+
+
+async def trazar(request: Request, call_next):
+    identificador = request.headers.get("X-Request-ID", "")
+    if not re.fullmatch("[0-9a-f]{32}", identificador):
+        identificador = uuid4().hex
+    token = _traza.set(identificador)
+    try:
+        respuesta = await call_next(request)
+        respuesta.headers["X-Request-ID"] = identificador
+        return respuesta
+    finally:
+        _traza.reset(token)
 
 
 def enviar(origen: str, ruta: str, cuerpo: bytes, cabeceras: dict[str, str]) -> tuple[int, bytes]:
@@ -31,6 +50,7 @@ def evaluar(origen: str, ruta: str, datos: list | dict, contrato: TypeAdapter[T]
     cabeceras = {
         "Content-Type": "application/json",
         "X-Interno": settings.interno_token,
+        "X-Request-ID": _traza.get() or uuid4().hex,
         "X-Clase": "servicio",
         "X-Puesto": "expediente-digital",
     }
@@ -42,6 +62,7 @@ def evaluar(origen: str, ruta: str, datos: list | dict, contrato: TypeAdapter[T]
         estado, respuesta = enviar(origen, "/interno/v1" + ruta, cuerpo, cabeceras)
     except (OSError, ErrorHTTP) as exc:
         raise HTTPException(503, "El servicio de evaluación no responde") from exc
+    _log.info("peticion=%s operacion=%s estado=%d", cabeceras["X-Request-ID"], ruta, estado)
     if estado == 503:
         raise HTTPException(503, "Servicio de evaluación no disponible")
     if estado in {400, 401, 403, 404, 409, 422}:

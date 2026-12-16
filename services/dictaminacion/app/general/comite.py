@@ -5,20 +5,20 @@ from datetime import date
 
 Asientos = tuple[tuple[str, str], ...]
 VOZ_COMUN = (
-    ('contraloria', 'Contraloría'),
-    ('finanzas', 'Finanzas'),
-    ('juridica', 'Unidad Jurídica'),
-    ('coordinacion', 'Coordinación de delegaciones'),
-    ('area', 'Área del programa'),
+    ("contraloria", "Contraloría"),
+    ("finanzas", "Finanzas"),
+    ("juridica", "Unidad Jurídica"),
+    ("coordinacion", "Coordinación de delegaciones"),
+    ("area", "Área del programa"),
 )
 VOTOS_RESTAURACION_PLANTACIONES = (
-    ('presidencia', 'Presidencia'),
-    ('secretaria', 'Secretaría técnica'),
-    ('conafor', 'CONAFOR'),
-    ('semarnat', 'SEMARNAT'),
-    ('chapingo', 'Universidad Autónoma Chapingo'),
-    ('uaemex', 'Universidad Autónoma del Estado de México'),
-    ('ejidos', 'Ejidos, comunes y productores forestales'),
+    ("presidencia", "Presidencia"),
+    ("secretaria", "Secretaría técnica"),
+    ("conafor", "CONAFOR"),
+    ("semarnat", "SEMARNAT"),
+    ("chapingo", "Universidad Autónoma Chapingo"),
+    ("uaemex", "Universidad Autónoma del Estado de México"),
+    ("ejidos", "Ejidos, comunes y productores forestales"),
 )
 VOTOS_ACUSE = {"aprueba": "Aprueba", "no_aprueba": "No aprueba", "abstencion": "Abstención"}
 
@@ -30,6 +30,26 @@ class Comite:
     reglamento: bool = False
     audiencia: bool = False
     nota_reasignacion: str = ""
+    organo: str = "Comité de Admisión"
+
+    @property
+    def quorum(self) -> int:
+        return 0 if self.reglamento else len(self.votos) // 2 + 1
+
+    @property
+    def obligatorios(self) -> tuple[str, ...]:
+        return ("reglamento",) if self.reglamento else ("presidencia", "secretaria", "contraloria")
+
+    def integracion(self) -> dict:
+        return {
+            "votos": [{"id": k, "nombre": t} for k, t in self.votos],
+            "voz": [{"id": k, "nombre": t} for k, t in self.voz],
+            "reglamento": self.reglamento,
+            "audiencia": self.audiencia,
+            "organo": self.organo,
+            "quorum": self.quorum,
+            "obligatorios": list(self.obligatorios),
+        }
 
 
 @dataclass(frozen=True)
@@ -68,27 +88,37 @@ def asistencia(cuerpo: Sesion, comite: Comite) -> dict:
         raise ValueError("La fecha del acta no es válida") from exc
     marcas = _marcas_acuse(cuerpo)
     resultado = {
-        "fecha": dia.strftime("%d/%m/%Y"), "reglamento": comite.reglamento,
-        "minimo": 0, "presentes": 0, "aprueban": 0, "en_contra": 0, "abstenciones": 0,
-        "votos": [], "voz": [],
+        "fecha": dia.strftime("%d/%m/%Y"),
+        "reglamento": comite.reglamento,
+        "minimo": 0,
+        "presentes": 0,
+        "aprueban": 0,
+        "en_contra": 0,
+        "abstenciones": 0,
+        "votos": [],
+        "voz": [],
     }
+    obligados = all(marcas.get(clave, ("", ""))[0] == "estuvo" for clave in comite.obligatorios)
     if comite.reglamento:
-        if marcas.get("reglamento", ("", ""))[0] != "estuvo":
+        if not obligados:
             raise ValueError("El acuse exige el quórum del reglamento interno")
         return resultado
     votos = comite.votos
-    minimo = len(votos) // 2 + 1
+    minimo = comite.quorum
     presentes = sum(1 for clave, _ in votos if marcas.get(clave, ("", ""))[0] == "estuvo")
     aprueban = sum(1 for clave, _ in votos if marcas.get(clave) == ("estuvo", "aprueba"))
     en_contra = sum(1 for clave, _ in votos if marcas.get(clave) == ("estuvo", "no_aprueba"))
     abstenciones = sum(1 for clave, _ in votos if marcas.get(clave) == ("estuvo", "abstencion"))
-    obligados = all(marcas.get(clave, ("", ""))[0] == "estuvo" for clave in ("presidencia", "secretaria", "contraloria"))
     if presentes < minimo or not obligados or aprueban < minimo:
         raise ValueError("La sesión no tiene las aprobaciones para el acuse")
-    resultado.update(minimo=minimo, presentes=presentes, aprueban=aprueban, en_contra=en_contra, abstenciones=abstenciones)
+    resultado.update(
+        minimo=minimo, presentes=presentes, aprueban=aprueban, en_contra=en_contra, abstenciones=abstenciones
+    )
     for clave, titulo in votos:
         presencia, voto = marcas.get(clave, ("", ""))
-        resultado["votos"].append({"titulo": titulo, "presencia": presencia, "voto": VOTOS_ACUSE.get(voto, "Sin voto")})
+        resultado["votos"].append(
+            {"titulo": titulo, "presencia": presencia, "voto": VOTOS_ACUSE.get(voto, "Sin voto")}
+        )
     for clave, titulo in comite.voz:
         presencia = marcas.get(clave, ("", ""))[0]
         resultado["voz"].append({"titulo": titulo, "presencia": presencia})

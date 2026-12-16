@@ -10,8 +10,12 @@ DOCUMENTOS = (
 )
 
 
+def solicita_certificacion(datos: dict) -> bool:
+    return any(datos.get(clave) == "si" for clave in CERTIFICACIONES)
+
+
 def documentos(datos: dict) -> tuple[Documento, ...]:
-    certificacion = any(datos.get(clave) == "si" for clave in CERTIFICACIONES)
+    certificacion = solicita_certificacion(datos)
     resultado = []
     for clave, nombre in DOCUMENTOS:
         obligatorio = certificacion and clave in {"oficio_autorizacion", "certificado_fsc"}

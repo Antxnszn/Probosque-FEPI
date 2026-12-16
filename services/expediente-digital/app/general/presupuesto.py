@@ -128,20 +128,10 @@ def _nombre(tipo: str) -> str:
     }[tipo]
 
 
-def resumen(programa: str, movimientos: list[Movimiento]) -> dict:
-    partida_de(programa)
+def _consolidar(movimientos: list[Movimiento], programa: str | None = None) -> tuple[list[dict], list[dict]]:
+    """Un mismo cálculo para la consulta de Finanzas y la propuesta sin historial."""
     saldos = {clave: Saldo(partida.inicial) for clave, partida in PARTIDAS_2026.items()}
-    base = saldos[programa].base
-    filas = [{
-        "id": 0,
-        "fecha": "2026-01-27",
-        "tipo": "inicio",
-        "nombre": "Inicio",
-        "origen": TEXTO_INICIO,
-        "monto": base,
-        "signo": "+",
-        "queda": base,
-    }]
+    filas = []
     for mov in movimientos:
         if mov.programa not in saldos:
             # Un movimiento histórico sin partida conocida no se carga a otra bolsa.
@@ -173,6 +163,28 @@ def resumen(programa: str, movimientos: list[Movimiento]) -> dict:
             "recurso": partida.recurso,
             "nota": partida.nota(saldo.asignada),
         })
+    return programas, filas
+
+
+def disponibilidad(movimientos: list[Movimiento]) -> dict[str, int]:
+    programas, _ = _consolidar(movimientos)
+    return {fila["programa"]: fila["queda"] for fila in programas}
+
+
+def resumen(programa: str, movimientos: list[Movimiento]) -> dict:
+    base = partida_de(programa).inicial
+    filas = [{
+        "id": 0,
+        "fecha": "2026-01-27",
+        "tipo": "inicio",
+        "nombre": "Inicio",
+        "origen": TEXTO_INICIO,
+        "monto": base,
+        "signo": "+",
+        "queda": base,
+    }]
+    programas, movimientos_visibles = _consolidar(movimientos, programa)
+    filas.extend(movimientos_visibles)
     elegido = next(item for item in programas if item["programa"] == programa)
     return {
         "programa": programa,

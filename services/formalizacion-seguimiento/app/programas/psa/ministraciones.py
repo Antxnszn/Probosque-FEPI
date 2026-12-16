@@ -1,30 +1,40 @@
-from decimal import Decimal
+from app.general.cotizaciones import Cotizacion
+from app.general.ministraciones import BaseCalculo, PoliticaPago, SolicitudPago
 
-from app.general.ministraciones import PoliticaPago, SolicitudPago, dinero
+# Cada par conserva cuota por hectárea y máximo pagable del cálculo anterior.
+CUENCAS = {
+    "Cuenca alta": {False: (3500, 400), True: (3600, 450)},
+    "Cuenca media o baja": {False: (1500, 300), True: (1700, 300)},
+}
 
 
-def monto(fila: SolicitudPago) -> Decimal | None:
-    hectareas = fila.hectareas
+def cotizar(fila: BaseCalculo) -> Cotizacion:
     alta, media = fila.cuenca_alta, fila.cuenca_media
-    alta_domina = alta is not None and alta > 50
-    media_domina = not alta_domina and media is not None and media > 50
-    if hectareas is None or not (alta_domina or media_domina):
-        return None
-    if alta_domina:
-        cuota = Decimal("3600") if fila.tiene_certificado else Decimal("3500")
-        maximo = Decimal("450") if fila.tiene_certificado else Decimal("400")
+    if alta is not None and alta > 50:
+        nombre = "Cuenca alta"
+    elif media is not None and media > 50:
+        nombre = "Cuenca media o baja"
     else:
-        cuota = Decimal("1700") if fila.tiene_certificado else Decimal("1500")
-        maximo = Decimal("300")
-    return dinero(min(hectareas, maximo) * cuota)
+        return Cotizacion(
+            None,
+            "Falta la cuenca de la visita para elegir entre $3,500, $3,600, $1,500 y $1,700 por hectárea.",
+        )
+    if fila.hectareas is None:
+        return Cotizacion(None, "Falta la superficie para aplicar la cuota de la cuenca.")
+    cuota, maximo = CUENCAS[nombre][fila.tiene_certificado]
+    certificado = " con certificado" if fila.tiene_certificado else ""
+    return Cotizacion(min(fila.hectareas, maximo) * cuota, f"{nombre}{certificado}: ${cuota:,} por hectárea.")
 
 
 def corte(_fila: SolicitudPago) -> tuple[int | None, str]:
-    return 70, "El cheque nominativo es del 70 % del monto de la lista. El cobro tiene tres meses. No se pide CLABE."
+    return (
+        70,
+        "El cheque nominativo es del 70 % del monto de la lista. El cobro tiene tres meses. No se pide CLABE.",
+    )
 
 
 PAGO = PoliticaPago(
-    monto=monto,
+    cotizar=cotizar,
     corte=corte,
     espera_informe="La segunda ministración espera el informe con la comprobación de gastos, una minuta de verificación y la marca de seguimiento.",
 )

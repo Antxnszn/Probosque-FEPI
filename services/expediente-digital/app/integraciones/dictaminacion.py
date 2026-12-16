@@ -1,16 +1,23 @@
 """Evaluación de actos por el servicio propietario antes de persistir el expediente."""
 
-from fastapi import HTTPException
-from pydantic import TypeAdapter
-
 from app.config import settings
 from app.contratos.comite import AcuseEntrada, PublicarListasEntrada
 from app.contratos.dictaminacion import (
-    Asignada, Asistencia, DecisionLista, Juridico, Resuelta, Situacion, Tecnico,
+    Asignada,
+    Asistencia,
+    DecisionLista,
+    Juridico,
+    Resuelta,
+    Situacion,
+    Tecnico,
 )
+from app.contratos.parametros import LecturaParametros
 from app.general.superficie import numero_superficie
 from app.integraciones.http import evaluar, verificar_referencias
+from app.programas.visita import visita_de
 from app.superficie import resumen_superficie
+from fastapi import HTTPException
+from pydantic import TypeAdapter
 
 JURIDICO = TypeAdapter(Juridico)
 TECNICO = TypeAdapter(Tecnico)
@@ -44,16 +51,37 @@ def juridico(fila, procede: str) -> Juridico:
     return decision
 
 
-def tecnico(fila, *, marca: str, superficie_factible: str, justificacion: str, puntuacion: str,
-            conceptos: str, arbolada: str, anp: str, aprovechamiento: str, sobreposicion: str) -> Tecnico:
+def tecnico(
+    fila,
+    *,
+    marca: str,
+    superficie_factible: str,
+    justificacion: str,
+    puntuacion: str,
+    conceptos: str,
+    arbolada: str,
+    anp: str,
+    aprovechamiento: str,
+    sobreposicion: str,
+) -> Tecnico:
     comparacion = resumen_superficie(fila)
     datos = {
-        "programa": fila.programa, "estado": fila.estado, "juridico": fila.dictamen_juridico or "",
-        "marca": marca, "superficie": _numero(superficie_factible), "capturada": bool(superficie_factible.strip()),
-        "declarada": comparacion["declarada"], "comprobada": comparacion["comprobada"],
-        "justificada": bool(justificacion.strip()), "puntuacion": puntuacion, "conceptos": conceptos,
-        "arbolada": _numero(arbolada), "arbolada_capturada": bool(arbolada.strip()),
-        "anp_federal": anp, "aprovechamiento_permitido": aprovechamiento, "sobreposicion": sobreposicion,
+        "programa": fila.programa,
+        "estado": fila.estado,
+        "juridico": fila.dictamen_juridico or "",
+        "marca": marca,
+        "superficie": _numero(superficie_factible),
+        "capturada": bool(superficie_factible.strip()),
+        "declarada": comparacion["declarada"],
+        "comprobada": comparacion["comprobada"],
+        "justificada": bool(justificacion.strip()),
+        "puntuacion": puntuacion,
+        "conceptos": conceptos,
+        "arbolada": _numero(arbolada),
+        "arbolada_capturada": bool(arbolada.strip()),
+        "anp_federal": anp,
+        "aprovechamiento_permitido": aprovechamiento,
+        "sobreposicion": sobreposicion,
     }
     decision = evaluar(settings.dictaminacion_url, "/tecnico", datos, TECNICO)
     if decision.marca != marca.strip().lower() or decision.superficie != datos["superficie"]:
@@ -62,8 +90,12 @@ def tecnico(fila, *, marca: str, superficie_factible: str, justificacion: str, p
 
 
 def par(fila) -> dict:
-    return {"referencia": fila.id, "estado": fila.estado,
-            "juridico": fila.dictamen_juridico or "", "tecnico": fila.dictamen_tecnico or ""}
+    return {
+        "referencia": fila.id,
+        "estado": fila.estado,
+        "juridico": fila.dictamen_juridico or "",
+        "tecnico": fila.dictamen_tecnico or "",
+    }
 
 
 def _consultar(pares: list[dict]) -> dict[int, Situacion]:
@@ -86,7 +118,12 @@ def resultados_permitidos(juridico: str, tecnico: str) -> set[str]:
 
 def asignar(fila, superficie: str) -> str | None:
     texto = (superficie or "").strip()
-    datos = {"dictamenes": par(fila), "capturada": bool(texto), "superficie": numero_lista(texto), "tope": _tope(fila)}
+    datos = {
+        "dictamenes": par(fila),
+        "capturada": bool(texto),
+        "superficie": numero_lista(texto),
+        "tope": _tope(fila),
+    }
     respuesta = evaluar(settings.dictaminacion_url, "/asignacion", datos, ASIGNADA)
     verificar_referencias([respuesta.referencia], [fila.id])
     if respuesta.asignada != datos["superficie"]:
@@ -101,33 +138,78 @@ def asistencia(cuerpo: AcuseEntrada) -> Asistencia:
 
 
 def resolver(fila, resultado, sesion, acuerdo, motivo) -> Resuelta:
-    datos = {"dictamenes": par(fila), "resultado": resultado, "sesion": sesion,
-             "acuerdo": acuerdo, "motivada": bool(motivo.strip())}
+    datos = {
+        "dictamenes": par(fila),
+        "resultado": resultado,
+        "sesion": sesion,
+        "acuerdo": acuerdo,
+        "motivada": bool(motivo.strip()),
+    }
     decision = evaluar(settings.dictaminacion_url, "/resolucion", datos, RESUELTA)
     verificar_referencias([decision.referencia], [fila.id])
-    if (decision.resultado, decision.sesion, decision.acuerdo) != (resultado, sesion.strip(), acuerdo.strip()):
+    if (decision.resultado, decision.sesion, decision.acuerdo) != (
+        resultado,
+        sesion.strip(),
+        acuerdo.strip(),
+    ):
         raise HTTPException(502, "La resolución no corresponde al acuerdo solicitado")
     return decision
 
 
-def publicar(convocatoria_id: int, programa: str, nombre: str, cuerpo: PublicarListasEntrada,
-             filas: dict, previas: dict, motivo: str, motivos: list[str]) -> list[DecisionLista]:
+def publicar(
+    convocatoria_id: int,
+    programa: str,
+    nombre: str,
+    cuerpo: PublicarListasEntrada,
+    filas: dict,
+    previas: dict,
+    motivo: str,
+    motivos: list[str],
+) -> list[DecisionLista]:
     registros = []
     for renglon, nota in zip(cuerpo.renglones, motivos, strict=True):
         fila = filas.get(renglon.solicitud_id)
         previa = previas.get(renglon.solicitud_id)
-        registros.append({
-            "dictamenes": par(fila) if fila else {"referencia": renglon.solicitud_id, "estado": "", "juridico": "", "tecnico": ""},
-            "existe": fila is not None, "corte": renglon.corte, "convocatoria_id": fila.convocatoria_id if fila else None,
-            "programa": (fila.programa or "") if fila else "", "superficie": numero_lista(renglon.superficie),
-            "tope": _tope(fila) if fila else None, "previa": previa.resultado if previa else None,
-            "acuerdo_previo": previa.acuerdo if previa else None, "motivo": nota,
-        })
+        registros.append(
+            {
+                "dictamenes": par(fila)
+                if fila
+                else {"referencia": renglon.solicitud_id, "estado": "", "juridico": "", "tecnico": ""},
+                "existe": fila is not None,
+                "corte": renglon.corte,
+                "convocatoria_id": fila.convocatoria_id if fila else None,
+                "programa": (fila.programa or "") if fila else "",
+                "superficie": numero_lista(renglon.superficie),
+                "tope": _tope(fila) if fila else None,
+                "previa": previa.resultado if previa else None,
+                "acuerdo_previo": previa.acuerdo if previa else None,
+                "motivo": nota,
+            }
+        )
     datos = {
-        "convocatoria_id": convocatoria_id, "programa": programa, "nombre": nombre, "tipo": cuerpo.tipo,
-        "sesion": cuerpo.sesion, "acuerdo": cuerpo.acuerdo, "fecha": cuerpo.fecha.isoformat() if cuerpo.fecha else None,
-        "motivo": motivo, "audiencia": cuerpo.audiencia, "renglones": registros,
+        "convocatoria_id": convocatoria_id,
+        "programa": programa,
+        "nombre": nombre,
+        "tipo": cuerpo.tipo,
+        "sesion": cuerpo.sesion,
+        "acuerdo": cuerpo.acuerdo,
+        "fecha": cuerpo.fecha.isoformat() if cuerpo.fecha else None,
+        "motivo": motivo,
+        "audiencia": cuerpo.audiencia,
+        "renglones": registros,
     }
     decisiones = evaluar(settings.dictaminacion_url, "/publicacion", datos, LISTA)
     verificar_referencias([p.referencia for p in decisiones], [r.solicitud_id for r in cuerpo.renglones])
     return decisiones
+
+
+PARAMETROS = TypeAdapter(LecturaParametros)
+
+
+def parametros(fila, medicion: dict[str, str]) -> LecturaParametros:
+    datos = visita_de(fila.programa).para_parametros(fila, medicion)
+    resultado = evaluar(settings.dictaminacion_url, "/parametros", datos, PARAMETROS)
+    verificar_referencias([resultado.referencia], [fila.id])
+    if resultado.programa != fila.programa:
+        raise HTTPException(502, "Los parámetros no corresponden al programa del expediente")
+    return resultado

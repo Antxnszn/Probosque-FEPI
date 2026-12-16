@@ -2,7 +2,9 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
+
+from app.general.cotizaciones import Cotizacion, SolicitudCotizacion
 
 
 @dataclass(frozen=True)
@@ -23,27 +25,18 @@ class SolicitudPago:
     informe_listo: bool
 
 
+BaseCalculo = SolicitudCotizacion | SolicitudPago
+
+
 @dataclass(frozen=True)
 class PoliticaPago:
-    monto: Callable[[SolicitudPago], Decimal | None]
+    cotizar: Callable[[BaseCalculo], Cotizacion]
     corte: Callable[[SolicitudPago], tuple[int | None, str]]
     espera_informe: str
 
 
 def dinero(numero: Decimal) -> Decimal:
     return numero.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-
-
-def dato(datos: dict[str, Decimal], clave: str) -> Decimal:
-    return datos.get(clave, Decimal(0))
-
-
-def escalar(partes: list[tuple[Decimal, Decimal]], tope: Decimal | None) -> Decimal | None:
-    suma = sum((hectareas for hectareas, _cuota in partes), Decimal(0))
-    if suma <= 0:
-        return None
-    factor = tope / suma if tope is not None and tope < suma else Decimal(1)
-    return dinero(sum((hectareas * factor * cuota for hectareas, cuota in partes), Decimal(0)))
 
 
 def monto_segunda(fila: SolicitudPago, monto: Decimal, inicial: Decimal) -> Decimal:
@@ -68,7 +61,8 @@ def paso_segunda(fila: SolicitudPago, politica: PoliticaPago, resto: Decimal) ->
 
 
 def plan(fila: SolicitudPago, politica: PoliticaPago) -> dict:
-    monto = dinero(Decimal(fila.publicado)) if fila.publicado is not None else politica.monto(fila)
+    importe = fila.publicado if fila.publicado is not None else politica.cotizar(fila).monto
+    monto = dinero(Decimal(importe)) if importe is not None else None
     porcentaje, texto = politica.corte(fila)
     inicial = segunda = None
     estado, motivo = "", ""
@@ -78,7 +72,13 @@ def plan(fila: SolicitudPago, politica: PoliticaPago) -> dict:
             segunda = monto_segunda(fila, monto, inicial)
             estado, motivo = paso_segunda(fila, politica, segunda)
     return {
-        "referencia": fila.referencia, "monto": monto, "porcentaje": porcentaje,
-        "inicial": inicial, "segunda": segunda, "estado_segunda": estado,
-        "motivo": motivo, "texto": texto, "requiere_segunda": segunda is not None and segunda > 0,
+        "referencia": fila.referencia,
+        "monto": monto,
+        "porcentaje": porcentaje,
+        "inicial": inicial,
+        "segunda": segunda,
+        "estado_segunda": estado,
+        "motivo": motivo,
+        "texto": texto,
+        "requiere_segunda": segunda is not None and segunda > 0,
     }

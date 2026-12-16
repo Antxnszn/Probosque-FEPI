@@ -4,6 +4,7 @@ from redis import Redis
 from redis.exceptions import RedisError
 
 from app.config import settings
+from app.integraciones.http import trazar
 from app.general.errores import Conflicto, DatoInvalido
 from app.solicitudes import router as solicitudes_router
 from app.comite import router as comite_router
@@ -20,6 +21,7 @@ app = FastAPI(
     version="0.1.0",
     description="REQ-02. Postulación, registro de solicitud y expediente digital.",
 )
+app.middleware("http")(trazar)
 app.include_router(solicitudes_router)
 app.include_router(comite_router)
 app.include_router(formalizacion_router)

@@ -28,7 +28,11 @@ from app.contratos.solicitudes import (
 )
 from app.actor import actor, exige
 from app.acuse import asignar_prefolio, completar_acuse, escribir_acuse, escribir_acuse_recepcion, texto_fecha, pdf_de_lineas, PROGRAMAS
-from app.persistencia.solicitudes import carga, expedientes
+from app.contratos.parametros import ConsultaParametros, LecturaParametros
+from app.contratos.propuestas import VistaPrograma
+from app.integraciones.propuestas import propuestas
+from app.persistencia.presupuesto import saldos_disponibles
+from app.persistencia.solicitudes import carga, expedientes, para_parametros, para_propuesta
 from app.nombres import titulo_de, uniformar_nombres
 from app.formato_501 import extraer_datos, renderizar_501
 from app.formato_llenado import CLASES as CLASES_LLENADO, actualizar_501, escribir_formatos
@@ -580,6 +584,12 @@ def listar(db: Session = Depends(sesion), quien: dict = Depends(actor)):
         db.commit()
         visibles = [carga(db, fila.id) for fila in visibles]
     return [serializar(fila, quien) for fila in visibles if fila]
+
+
+@router.get("/listas/propuesta", response_model=dict[str, VistaPrograma])
+def propuesta_listas(convocatoria_id: int | None = None, db: Session = Depends(sesion), quien: dict = Depends(actor)):
+    exige_lista(quien)
+    return propuestas(para_propuesta(db, convocatoria_id), saldos_disponibles(db))
 
 
 @router.get("/listas/solicitudes")
@@ -1171,6 +1181,14 @@ def _solicitud_para_validar_superficie(solicitud_id: int, db: Session, quien: di
     if fila.delegacion != quien["delegacion"] or fila.estado != "recibida":
         raise HTTPException(status_code=403, detail="Solo la delegación correspondiente puede validar una solicitud recibida")
     return fila
+
+
+@router.post("/solicitudes/{solicitud_id}/parametros", response_model=LecturaParametros)
+def parametros_visita(
+    solicitud_id: int, cuerpo: ConsultaParametros, db: Session = Depends(sesion), quien: dict = Depends(actor),
+):
+    fila = exigir_vista(para_parametros(db, solicitud_id), quien)
+    return dictaminacion.parametros(fila, cuerpo.medicion)
 
 
 def _consulta_informe_visita(solicitud_id: int, db: Session, quien: dict):

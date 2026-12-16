@@ -1,7 +1,15 @@
 from functools import partial
 
-from app.general.visita import Tramos, Visita, inventario, numero, opcion, porcentaje, texto
 from app.general.errores import DatoInvalido
+from app.general.visita import (
+    Tramos,
+    Visita,
+    inventario,
+    numero,
+    opcion,
+    porcentaje,
+    texto,
+)
 
 ARBOLES = (
     "Pino ocote",
@@ -41,7 +49,22 @@ def pieza(especie, fila):
     }
 
 
+CONCEPTOS = ("maderable", "navideno", "reforestacion")
+ZONAS = ("semiarida", "templada", "tropical")
+
 VISITA = Visita(
+    declaracion=CONCEPTOS,
+    parametros=(
+        "zona_forestal",
+        "densidad",
+        "edad",
+        "cobertura_comercial",
+        "cobertura_natural",
+        "incendio",
+        "compensacion_carbono",
+        *(f"tramo_{c}_zonas" for c in CONCEPTOS),
+        *(f"tramo_{c}_{z}_{k}" for c in CONCEPTOS for z in ZONAS for k in ("densidad", "edad", "cobertura")),
+    ),
     campos={
         "cobertura_bosque": texto,
         "cobertura_comercial": porcentaje,
@@ -55,9 +78,9 @@ VISITA = Visita(
         "zona_forestal": texto,
     },
     tramos=Tramos(
-        conceptos=('maderable', 'navideno', 'reforestacion'),
-        medidas=(('densidad', 100), ('edad', None), ('cobertura', 100)),
-        zonas=('semiarida', 'templada', 'tropical'),
+        conceptos=CONCEPTOS,
+        medidas=(("densidad", 100), ("edad", None), ("cobertura", 100)),
+        zonas=ZONAS,
         zona_obligatoria=True,
     ),
 )

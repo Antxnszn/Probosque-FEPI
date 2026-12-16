@@ -3,8 +3,9 @@
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.actor import expediente
-from app.contratos import Condiciones, PlanPago, Resultado
+from app.contratos import Condiciones, ImportePropuesto, PlanPago, Resultado
 from app.general.adhesion import ConsultaAdhesion, renglones
+from app.general.cotizaciones import SolicitudCotizacion
 from app.general.ministraciones import SolicitudPago, plan
 from app.general.seguimiento import ResultadoRegistrado, Verificacion, resolver
 from app.programas.adhesion import adhesion_de
@@ -13,7 +14,9 @@ from app.programas.ministraciones import pago_de
 router = APIRouter(prefix="/interno/v1", tags=["evaluacion"], dependencies=[Depends(expediente)])
 
 
-def verificar_referencias(filas: list[SolicitudPago] | list[ConsultaAdhesion]) -> None:
+def verificar_referencias(
+    filas: list[SolicitudPago] | list[ConsultaAdhesion] | list[SolicitudCotizacion],
+) -> None:
     if len({fila.referencia for fila in filas}) != len(filas):
         raise HTTPException(422, "La referencia de expediente está repetida")
 
@@ -52,3 +55,23 @@ def seguimiento(visita: Verificacion):
         raise HTTPException(409, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+@router.post("/cotizaciones", response_model=list[ImportePropuesto])
+def cotizaciones(filas: list[SolicitudCotizacion]):
+    verificar_referencias(filas)
+    resultados = []
+    try:
+        for fila in filas:
+            importe = pago_de(fila.programa).cotizar(fila)
+            resultados.append(
+                ImportePropuesto(
+                    referencia=fila.referencia,
+                    monto=importe.monto,
+                    detalle=importe.detalle,
+                    modalidad=importe.modalidad,
+                )
+            )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return resultados

@@ -29,3 +29,10 @@ class Resultado(BaseModel):
     resultado: Literal["cumplio", "proporcional", "incumplimiento"]
     acreditada: float | None
     reintegro: Decimal | None
+
+
+class ImportePropuesto(BaseModel):
+    referencia: int
+    monto: float | None = Field(allow_inf_nan=False)
+    detalle: str
+    modalidad: str
