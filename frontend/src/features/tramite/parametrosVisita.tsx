@@ -3,23 +3,6 @@ import { TablaEspecies, esEntero, filasDesdeTexto, filasEspecie, inventarioLimpi
 import { MapaRestauracion } from './MapaRestauracion';
 import { cabeEnPredio, hectareasDe, leerAnillo, leerAnillos, type Vertice } from './restauracionGeometria';
 
-export type TonoParametro = 'cumple' | 'no_cumple' | 'registra' | 'no_aplica' | 'prioridad';
-export type FilaParametro = { parametro: string; medido: string; umbral: string; tono: TonoParametro; etiqueta: string };
-export type ContextoParametros = {
-  programa: string;
-  tipo: string;
-  datosTecnicos: Record<string, string>;
-  medicion: Record<string, string>;
-  certificado?: boolean;
-};
-
-const ETIQUETA: Record<TonoParametro, string> = {
-  cumple: 'Cumple', no_cumple: 'No cumple', registra: 'Se registra', no_aplica: 'No aplica', prioridad: 'Prioridad',
-};
-const CLASE: Record<TonoParametro, string> = {
-  cumple: 'estado', no_cumple: 'estado no', registra: 'estado espera', no_aplica: 'estado vacio', prioridad: 'estado espera',
-};
-
 function numero(valor: string | undefined) {
   const limpio = (valor || '').trim().replace(',', '.');
   if (!limpio) return null;
@@ -44,20 +27,6 @@ function hectarea(valor: number | null) {
   return `${valor} ha`;
 }
 
-function fila(parametro: string, medido: string, umbral: string, tono: TonoParametro, etiqueta = ETIQUETA[tono]): FilaParametro {
-  return { parametro, medido, umbral, tono, etiqueta };
-}
-
-function pendiente(parametro: string, umbral: string): FilaParametro {
-  return fila(parametro, 'Sin registrar', umbral, 'no_aplica', 'Sin registrar');
-}
-
-function siNo(valor: string | undefined) {
-  if (valor === 'si') return 'Sí';
-  if (valor === 'no') return 'No';
-  return '';
-}
-
 type Tramo = { concepto?: string; zona?: string; densidad?: string; edad?: string; cobertura?: string; sobrevivencia?: string };
 
 const CONCEPTOS_CARBONO = [
@@ -66,14 +35,14 @@ const CONCEPTOS_CARBONO = [
   { clave: 'reforestacion', nombre: 'Reforestación', campo: 'reforestacion' },
 ];
 const ZONAS_CARBONO = [
-  { valor: 'templada', nombre: 'Templada', texto: 'zona templada' },
-  { valor: 'semiarida', nombre: 'Semiárida', texto: 'zona semiárida' },
-  { valor: 'tropical', nombre: 'Bosque tropical caducifolio', texto: 'bosque tropical caducifolio' },
+  { valor: 'templada', nombre: 'Templada' },
+  { valor: 'semiarida', nombre: 'Semiárida' },
+  { valor: 'tropical', nombre: 'Bosque tropical caducifolio' },
 ];
 const FORMACIONES = [
-  { valor: 'templado', nombre: 'Bosque templado', texto: 'bosque templado', minimo: 50 },
-  { valor: 'tropical', nombre: 'Bosque tropical caducifolio', texto: 'bosque tropical caducifolio', minimo: 40 },
-  { valor: 'semiarida', nombre: 'Vegetación semiárida', texto: 'vegetación semiárida', minimo: 40 },
+  { valor: 'templado', nombre: 'Bosque templado' },
+  { valor: 'tropical', nombre: 'Bosque tropical caducifolio' },
+  { valor: 'semiarida', nombre: 'Vegetación semiárida' },
 ];
 const ZONAS_CLIMA = [{ valor: 'templada', nombre: 'Templada' }, { valor: 'calida', nombre: 'Cálida' }];
 const ANIOS = ['2023', '2024', '2025'];
@@ -270,245 +239,6 @@ export function datosInforme(programa: string, medicion: Record<string, string>,
     if (activo.length) salida.dibujo_activo = activo;
   }
   return salida;
-}
-
-function evaluarCarbono(ctx: ContextoParametros): FilaParametro[] {
-  const filas: FilaParametro[] = [];
-  const conceptos = conceptosDeclarados(ctx.datosTecnicos);
-  conceptos.forEach((concepto) => {
-    const hectareas = declarado(ctx.datosTecnicos, concepto.campo);
-    const titulo = `${concepto.nombre} (${hectareas} ha)`;
-    const zonas = zonasDelConcepto(ctx.medicion, concepto.clave);
-    if (!zonas.length) {
-      filas.push(pendiente(`Zona en ${titulo}`, 'Templada, semiárida o bosque tropical caducifolio'));
-      return;
-    }
-    zonas.forEach((zona) => {
-      const texto = ZONAS_CARBONO.find((item) => item.valor === zona)?.texto || zona;
-      const minima = zona === 'templada' ? 60 : 50;
-      const densidad = numero(medidaTramo(ctx.medicion, concepto.clave, zona, 'densidad'));
-      const edad = numero(medidaTramo(ctx.medicion, concepto.clave, zona, 'edad'));
-      const cobertura = numero(medidaTramo(ctx.medicion, concepto.clave, zona, 'cobertura'));
-      const umbralDensidad = `Mínimo ${minima} % en ${texto}`;
-      filas.push(densidad == null ? pendiente(`Densidad en ${titulo}, ${texto}`, umbralDensidad) : fila(`Densidad en ${titulo}, ${texto}`, `${densidad} %`, umbralDensidad, densidad >= minima && densidad <= 100 ? 'cumple' : 'no_cumple'));
-      filas.push(edad == null ? pendiente(`Edad en ${titulo}, ${texto}`, 'Mínimo 4 años') : fila(`Edad en ${titulo}, ${texto}`, `${edad} años`, 'Mínimo 4 años', edad >= 4 ? 'cumple' : 'no_cumple'));
-      if (concepto.clave === 'reforestacion') {
-        const tope = zona === 'templada' ? 30 : 20;
-        const umbral = `Menor que ${tope} % en ${texto}`;
-        filas.push(cobertura == null ? pendiente(`Cobertura en ${titulo}, ${texto}`, umbral) : fila(`Cobertura en ${titulo}, ${texto}`, `${cobertura} %`, umbral, cobertura < tope ? 'cumple' : 'no_cumple'));
-      } else {
-        filas.push(cobertura == null ? pendiente(`Cobertura en ${titulo}, ${texto}`, '0 % de bosque natural') : fila(`Cobertura en ${titulo}, ${texto}`, `${cobertura} %`, '0 % de bosque natural', cobertura === 0 ? 'cumple' : 'no_cumple'));
-      }
-    });
-  });
-  const incendio = siNo(ctx.medicion.incendio);
-  filas.push(!incendio ? pendiente('Incendio', 'Inelegible si hubo incendio esta temporada o la anterior') : fila('Incendio', incendio, 'Inelegible si hubo incendio esta temporada o la anterior', ctx.medicion.incendio === 'no' ? 'cumple' : 'no_cumple'));
-  const otro = siNo(ctx.medicion.compensacion_carbono);
-  filas.push(!otro ? pendiente('Otro pago de carbono', 'El polígono no debe estar en otro pago por captura de carbono') : fila('Otro pago de carbono', otro, 'El polígono no debe estar en otro pago por captura de carbono', ctx.medicion.compensacion_carbono === 'no' ? 'cumple' : 'no_cumple'));
-  return filas;
-}
-
-function porcentajeDe(valor: number | null) {
-  return valor != null && valor >= 0 && valor <= 100;
-}
-
-function evaluarPsa(ctx: ContextoParametros): FilaParametro[] {
-  const formaciones = formacionesDe(ctx.medicion);
-  const alta = numero(ctx.medicion.cuenca_alta);
-  const media = numero(ctx.medicion.cuenca_media);
-  const altaDomina = porcentajeDe(alta) && (alta as number) > 50;
-  const mediaDomina = !altaDomina && porcentajeDe(media) && (media as number) > 50;
-  const superficie = declarado(ctx.datosTecnicos, 'superficie_estatal');
-  const filas: FilaParametro[] = [];
-  if (!formaciones.length) filas.push(pendiente('Formación forestal', 'De 50 a 100 % en bosque templado. En tropical o semiárida, de 40 a 100 %'));
-  formaciones.forEach((formacion) => {
-    const info = FORMACIONES.find((item) => item.valor === formacion);
-    const cobertura = numero(coberturaFormacion(ctx.medicion, formacion));
-    const umbral = info ? `De ${info.minimo} a 100 % en ${info.texto}` : 'De 50 a 100 % en bosque templado. En tropical o semiárida, de 40 a 100 %';
-    filas.push(cobertura == null || !info ? pendiente(`Cobertura en ${info?.texto || formacion}`, umbral) : fila(`Cobertura en ${info.texto}`, `${cobertura} %`, umbral, cobertura >= info.minimo && cobertura <= 100 ? 'cumple' : 'no_cumple'));
-  });
-  filas.push(superficiePsa(superficie, alta, media, Boolean(ctx.certificado)));
-  const partesFuera = (alta != null && !porcentajeDe(alta)) || (media != null && !porcentajeDe(media));
-  const sumaDeMas = porcentajeDe(alta) && porcentajeDe(media) && (alta as number) + (media as number) > 100;
-  const umbralCuenca = 'Cada parte va de 0 a 100 % y entre las dos no pasan de 100 %. Si una supera 50 %, esa prioridad domina';
-  if (alta == null || media == null) filas.push(pendiente('Cuenca', umbralCuenca));
-  else if (partesFuera || sumaDeMas) filas.push(fila('Cuenca', `${alta} % alta y ${media} % media o baja`, umbralCuenca, 'no_cumple'));
-  else filas.push(fila('Cuenca', `${alta} % alta y ${media} % media o baja`, umbralCuenca, altaDomina || mediaDomina ? 'prioridad' : 'registra', altaDomina ? 'Prioridad 1, cuenca alta' : mediaDomina ? 'Prioridad 2, cuenca media o baja' : 'Sin parte dominante'));
-  const incendio = siNo(ctx.medicion.incendio);
-  filas.push(!incendio ? pendiente('Incendio', 'Inelegible si hubo incendio esta temporada o la anterior') : fila('Incendio', incendio, 'Inelegible si hubo incendio esta temporada o la anterior', ctx.medicion.incendio === 'no' ? 'cumple' : 'no_cumple'));
-  const marcas: [string, string, string][] = [
-    ['tala', 'Tala clandestina', 'No excluye. Sin tala suma 8 puntos y con tala suma 5'],
-    ['plagas', 'Plagas o enfermedades', 'No excluye. Sin plaga suma 5 puntos y con plaga suma 3'],
-    ['cambio_suelo', 'Cambio de uso de suelo', 'No excluye. Sirve para priorizar, junto con el análisis cartográfico'],
-  ];
-  marcas.forEach(([clave, titulo, umbral]) => {
-    const texto = siNo(ctx.medicion[clave]);
-    filas.push(!texto ? pendiente(titulo, umbral) : fila(titulo, texto, umbral, 'registra'));
-  });
-  const agua = ctx.medicion.clase_agua;
-  const nombreAgua = agua === 'permanente' ? 'Río o arroyo permanente' : agua === 'intermitente' ? 'Presa, lago, laguna, bordo o corriente intermitente' : agua === 'ninguno' ? 'Ninguno' : '';
-  filas.push(!nombreAgua ? pendiente('Cuerpo de agua', 'No excluye. Río permanente suma 10, cuerpo o corriente intermitente suma 7, ninguno suma 5') : fila('Cuerpo de agua', nombreAgua, 'No excluye. Río permanente suma 10, cuerpo o corriente intermitente suma 7, ninguno suma 5', 'registra'));
-  filas.push(medidaVolumen('Lluvia del periodo', ctx.medicion.lluvia, 'mm', 'Alimenta el volumen infiltrado. No se escribe el metro cúbico'));
-  filas.push(medidaVolumen('Infiltración del suelo', ctx.medicion.infiltracion, 'mm/h', 'Alimenta el volumen infiltrado. No se escribe el metro cúbico'));
-  const pendienteCampo = numero(ctx.medicion.pendiente);
-  filas.push(pendienteCampo == null ? pendiente('Pendiente', 'De 0 a 100 %. Alimenta el volumen infiltrado') : fila('Pendiente', `${pendienteCampo} %`, 'De 0 a 100 %. Alimenta el volumen infiltrado', porcentajeDe(pendienteCampo) ? 'registra' : 'no_cumple'));
-  return filas;
-}
-
-function superficiePsa(superficie: number | null, alta: number | null, media: number | null, certificado: boolean): FilaParametro {
-  const altaDomina = porcentajeDe(alta) && (alta as number) > 50;
-  const mediaDomina = !altaDomina && porcentajeDe(media) && (media as number) > 50;
-  const topeAlta = certificado ? '450 ha en cuenca alta con certificado' : '400 ha en cuenca alta';
-  if (!altaDomina && !mediaDomina) {
-    const umbral = `Mínimo 20 ha. ${topeAlta} o 300 ha en cuenca media o baja solo si esa parte del campo supera 50 %`;
-    if (superficie == null || alta == null || media == null) return pendiente('Superficie', umbral);
-    return fila('Superficie', `${superficie} ha. Cuenca alta ${alta} %. Cuenca media o baja ${media} %`, umbral, superficie >= 20 ? 'cumple' : 'no_cumple');
-  }
-  const maximo = mediaDomina ? 300 : certificado ? 450 : 400;
-  const donde = mediaDomina ? 'en cuenca media o baja' : certificado ? 'en cuenca alta con certificado' : 'en cuenca alta';
-  const parte = mediaDomina ? media : alta;
-  const umbral = `Mínimo 20 ha. Máximo ${maximo} ha ${donde}, porque el campo marca ${parte} %`;
-  if (superficie == null) return pendiente('Superficie', umbral);
-  return fila('Superficie', `${superficie} ha, con ${parte} % ${donde}`, umbral, superficie >= 20 && superficie <= maximo ? 'cumple' : 'no_cumple');
-}
-
-function medidaVolumen(titulo: string, valor: string | undefined, unidad: string, umbral: string): FilaParametro {
-  const medida = numero(valor);
-  if (medida == null) return pendiente(titulo, umbral);
-  return fila(titulo, `${medida} ${unidad}`, umbral, medida >= 0 ? 'registra' : 'no_cumple');
-}
-
-function evaluarRestauracion(ctx: ContextoParametros): FilaParametro[] {
-  const cobertura = numero(ctx.medicion.cobertura_copa);
-  const superficie = declarado(ctx.datosTecnicos, 'superficie_total');
-  const cambio = siNo(ctx.medicion.cambio_suelo);
-  const filas: FilaParametro[] = [];
-  filas.push(cobertura == null ? pendiente('Cobertura arbórea', 'Máximo 49 %') : fila('Cobertura arbórea', `${cobertura} %`, 'Máximo 49 %', cobertura <= 49 ? 'cumple' : 'no_cumple'));
-  filas.push(!cambio ? pendiente('Cambio de uso de suelo', 'El predio no debe haber pasado de uso forestal a otra actividad') : fila('Cambio de uso de suelo', cambio, 'El predio no debe haber pasado de uso forestal a otra actividad', ctx.medicion.cambio_suelo === 'no' ? 'cumple' : 'no_cumple'));
-  filas.push(superficie == null ? pendiente('Superficie solicitada', 'Mínimo 0.5 ha') : fila('Superficie solicitada', `${superficie} ha`, 'Mínimo 0.5 ha', superficie >= 0.5 ? 'cumple' : 'no_cumple'));
-  const poligonos = Object.keys(ctx.medicion).filter((clave) => /^poligono_\d+$/.test(clave)).sort((a, b) => Number(a.split('_')[1]) - Number(b.split('_')[1]));
-  (poligonos.length ? poligonos : ['poligono_1']).forEach((clave, indice) => {
-    const valor = numero(ctx.medicion[clave]);
-    const titulo = `Polígono ${indice + 1}`;
-    filas.push(valor == null ? pendiente(titulo, 'Cada polígono mínimo 0.25 ha') : fila(titulo, `${valor} ha`, 'Cada polígono mínimo 0.25 ha', valor >= 0.25 ? 'cumple' : 'no_cumple'));
-  });
-  const modalidadDos = (declarado(ctx.datosTecnicos, 'modalidad_dos') || 0) > 0 || (declarado(ctx.datosTecnicos, 'bosques_agua') || 0) > 0;
-  if (modalidadDos) {
-    const vegetacion = (ctx.medicion.tipo_vegetacion || '').trim();
-    filas.push(!vegetacion ? pendiente('Tipo de vegetación', 'En modalidad dos y Bosques de agua define la planta del diagnóstico') : fila('Tipo de vegetación', vegetacion, 'En modalidad dos y Bosques de agua define la planta del diagnóstico', 'registra'));
-  }
-  aniosDeclarados(ctx.datosTecnicos, 'preservacion').forEach((anio) => {
-    const hectareas = declarado(ctx.datosTecnicos, `preservacion_${anio}`);
-    const zona = zonaPreservacion(ctx.medicion, anio);
-    const sobrevivencia = numero(sobrevivenciaAnio(ctx.medicion, 'rhf', anio));
-    const minimo = zona === 'templada' ? 70 : zona === 'calida' ? 40 : null;
-    const umbral = minimo == null ? 'Mínimo 70 % en zona templada y 40 % en zona cálida' : `Mínimo ${minimo} % en zona ${zona === 'templada' ? 'templada' : 'cálida'}`;
-    const titulo = `Sobrevivencia de la preservación ${anio} (${hectareas} ha)`;
-    filas.push(sobrevivencia == null || minimo == null ? pendiente(titulo, umbral) : fila(titulo, `${sobrevivencia} %`, umbral, sobrevivencia >= minimo ? 'cumple' : 'no_cumple'));
-  });
-  const modalidadUno = declarado(ctx.datosTecnicos, 'modalidad_uno') || 0;
-  filas.push(fila('Modalidad uno', modalidadUno > 0 ? `${modalidadUno} ha` : '0 ha', 'La visita valida el PTRFI solo cuando se solicita. No hay lista publicada de obras de suelo', modalidadUno > 0 ? 'registra' : 'no_aplica', modalidadUno > 0 ? 'Se valida el PTRFI' : 'No aplica'));
-  return filas;
-}
-
-function evaluarPlantaciones(ctx: ContextoParametros): FilaParametro[] {
-  const tipos = ['maderable', 'navideno', 'agave', 'celulosico', 'dendroenergeticos', 'follaje', 'biocombustible', 'agroforestal', 'otros'];
-  const comercial = declarado(ctx.datosTecnicos, 'comercial');
-  const desglose = suma(ctx.datosTecnicos, tipos);
-  const conceptoI = comercial != null && comercial > 0 ? comercial : desglose;
-  const conceptoII = suma(ctx.datosTecnicos, ['mantenimiento_2023', 'mantenimiento_2024', 'mantenimiento_2025']);
-  const navidad = declarado(ctx.datosTecnicos, 'superficie_navidad') || 0;
-  const exento = ctx.tipo === 'nucleo_agrario' || ctx.tipo === 'persona_juridica';
-  const filas: FilaParametro[] = [];
-  if (conceptoI > 0) {
-    filas.push(fila('Superficie del concepto I', `${conceptoI} ha`, 'De 1 a 150 ha', conceptoI >= 1 && conceptoI <= 150 ? 'cumple' : 'no_cumple'));
-    const poligonos = numero(ctx.medicion.numero_poligonos);
-    const tope = conceptoI <= 1 ? 2 : 5;
-    if (exento) filas.push(poligonos == null ? pendiente('Polígonos del concepto I', 'El tope no aplica a núcleos, sociedades, asociaciones u organizaciones') : fila('Polígonos del concepto I', `${poligonos} polígonos`, 'El tope no aplica a núcleos, sociedades, asociaciones u organizaciones', 'no_aplica', 'No aplica'));
-    else filas.push(poligonos == null ? pendiente('Polígonos del concepto I', `En 1 ha, máximo 2. En más de 1 ha, máximo 5`) : fila('Polígonos del concepto I', `${poligonos} polígonos`, `En 1 ha, máximo 2. En más de 1 ha, máximo 5`, poligonos <= tope ? 'cumple' : 'no_cumple'));
-    const preparacion = siNo(ctx.medicion.preparacion_terreno);
-    filas.push(!preparacion ? pendiente('Preparación del terreno', 'Si se prepara el terreno del concepto I, debe hacerse antes de establecer la plantación') : fila('Preparación del terreno', preparacion, 'Si se prepara el terreno del concepto I, debe hacerse antes de establecer la plantación', 'registra'));
-    const anp = siNo(ctx.medicion.area_natural);
-    const pino = siNo(ctx.medicion.pinus_patula);
-    filas.push(!anp || !pino ? pendiente('Pinus patula en ANP federal', 'En un ANP federal no se establece Pinus patula') : fila('Pinus patula en ANP federal', anp === 'Sí' && pino === 'Sí' ? 'ANP federal y Pinus patula' : 'La prohibición no aplica', 'En un ANP federal no se establece Pinus patula', ctx.medicion.area_natural === 'si' && ctx.medicion.pinus_patula === 'si' ? 'no_cumple' : 'cumple'));
-  }
-  if (conceptoII > 0) {
-    filas.push(fila('Superficie del concepto II', `${conceptoII} ha`, 'De 0.5 a 150 ha', conceptoII >= 0.5 && conceptoII <= 150 ? 'cumple' : 'no_cumple'));
-    aniosDeclarados(ctx.datosTecnicos, 'mantenimiento').forEach((anio) => {
-      const hectareas = declarado(ctx.datosTecnicos, `mantenimiento_${anio}`);
-      const sobrevivencia = numero(sobrevivenciaAnio(ctx.medicion, 'ps', anio));
-      const titulo = `Sobrevivencia del mantenimiento ${anio} (${hectareas} ha)`;
-      filas.push(sobrevivencia == null ? pendiente(titulo, 'Mínimo 50 %') : fila(titulo, `${sobrevivencia} %`, 'Mínimo 50 %', sobrevivencia >= 50 ? 'cumple' : 'no_cumple'));
-    });
-  }
-  if (navidad > 0) {
-    filas.push(fila('Superficie navideña', `${navidad} ha`, 'Mínimo 0.5 ha. Este concepto no paga recurso económico', navidad >= 0.5 ? 'cumple' : 'no_cumple'));
-    const comercializacion = siNo(ctx.medicion.comercializacion);
-    const siniestro = siNo(ctx.medicion.siniestro);
-    const condicion = !comercializacion || !siniestro ? '' : ctx.medicion.comercializacion === 'si' ? 'En comercialización' : ctx.medicion.siniestro === 'si' ? 'Con siniestro' : 'Sin comercialización y sin siniestro';
-    filas.push(!condicion ? pendiente('Condición de la navideña', 'Debe estar en comercialización o haber tenido un siniestro que baje la densidad') : fila('Condición de la navideña', condicion, 'Debe estar en comercialización o haber tenido un siniestro que baje la densidad', ctx.medicion.comercializacion === 'si' || ctx.medicion.siniestro === 'si' ? 'cumple' : 'no_cumple'));
-    const especie = (ctx.medicion.especies || '').trim().toLowerCase();
-    const preferente = /abies religiosa|pseudotsuga|ayacahuite/.test(especie);
-    filas.push(!especie ? pendiente('Especie navideña', 'Preferentes: Abies religiosa, Pseudotsuga y Pinus ayacahuite') : fila('Especie navideña', ctx.medicion.especies.trim(), 'Preferentes: Abies religiosa, Pseudotsuga y Pinus ayacahuite', preferente ? 'cumple' : 'registra', preferente ? 'Preferente' : 'No es preferente'));
-  }
-  return filas.length ? filas : [fila('Conceptos de la solicitud', 'Sin hectáreas de plantación', 'La visita revisa el concepto que ya trae la solicitud', 'no_aplica')];
-}
-
-export function evaluarManejo(superficie: string, anp: string, permitido: string, sobreposicion: string, certificado: boolean): FilaParametro[] {
-  const arbolada = numero(superficie);
-  const filas: FilaParametro[] = [];
-  filas.push(arbolada == null ? pendiente('Superficie arbolada factible', 'Debe existir superficie arbolada factible para el aprovechamiento') : fila('Superficie arbolada factible', `${arbolada} ha`, 'Debe existir superficie arbolada factible para el aprovechamiento', arbolada > 0 ? 'cumple' : 'no_cumple'));
-  const anpTexto = siNo(anp);
-  const permitidoTexto = siNo(permitido);
-  filas.push(!anpTexto || (anp === 'si' && !permitidoTexto) ? pendiente('ANP federal', 'Si el predio está en un ANP federal, el aprovechamiento debe estar permitido') : fila('ANP federal', anp === 'no' ? 'No' : `Sí, y el aprovechamiento ${permitido === 'si' ? 'está permitido' : 'no está permitido'}`, 'Si el predio está en un ANP federal, el aprovechamiento debe estar permitido', anp === 'si' && permitido === 'no' ? 'no_cumple' : 'cumple'));
-  const encima = siNo(sobreposicion);
-  filas.push(!encima ? pendiente('Sobreposición', 'El polígono no debe encimarse con otro predio o con otro programa') : fila('Sobreposición', encima, 'El polígono no debe encimarse con otro predio o con otro programa', sobreposicion === 'no' ? 'cumple' : 'no_cumple'));
-  filas.push(fila('Certificación FSC', certificado ? 'Solicitada' : 'No solicitada', 'Si se solicita, el certificado se revisa como documento', certificado ? 'registra' : 'no_aplica', certificado ? 'Se revisa el documento' : 'No aplica'));
-  return filas;
-}
-
-export function evaluarParametros(ctx: ContextoParametros): FilaParametro[] {
-  if (ctx.programa === 'CC') return evaluarCarbono(ctx);
-  if (ctx.programa === 'PSA') return evaluarPsa(ctx);
-  if (ctx.programa === 'RHF') return evaluarRestauracion(ctx);
-  if (ctx.programa === 'PS') return evaluarPlantaciones(ctx);
-  return [];
-}
-
-export function fueraDeParametros(filas: FilaParametro[]) {
-  return filas.some((item) => item.tono === 'no_cumple');
-}
-
-const NOTAS: Record<string, string> = {
-  CC: 'Los umbrales salen de la convocatoria de Capturando Carbono. La delegación no escribe el 60 %, el 50 %, el 30 %, el 20 % ni los 4 años. Si un parámetro no cumple, esa parte queda fuera de la superficie factible.',
-  PSA: 'ANP, índice INECC, APCRMA, acuífero, certificado, vulnerabilidad, apoyos del año anterior y otro pago por servicios ambientales se califican en gabinete. No se capturan en esta visita.',
-  RHF: 'La modalidad uno solo valida el proyecto técnico cuando se solicita. Las reglas no publican una lista de obras de suelo.',
-  PS: 'Cada año de mantenimiento tiene su sobrevivencia. La especie navideña preferente no está prohibida.',
-  MFS: 'Los rangos de puntaje, la primera cosecha, la zona de alto potencial, la comunidad indígena y la sanción de PROFEPA se califican en gabinete con el expediente. No forman un recorrido de campo.',
-};
-
-export function TablaParametros({ filas, programa }: { filas: FilaParametro[]; programa: string }) {
-  if (!filas.length) return null;
-  return (
-    <div className="parametros-visita">
-      <div className="part-heading"><strong>Parámetros de la convocatoria</strong></div>
-      {fueraDeParametros(filas) ? <p><span className="estado no">Fuera de los parámetros</span></p> : filas.some((item) => item.tono === 'cumple' || item.tono === 'prioridad') ? <p><span className="estado">Dentro de los parámetros registrados</span></p> : null}
-      <table className="parametros">
-        <thead><tr><th>Parámetro</th><th>Medido</th><th>Umbral</th><th>Resultado</th></tr></thead>
-        <tbody>
-          {filas.map((item) => (
-            <tr key={item.parametro}>
-              <td>{item.parametro}</td>
-              <td>{item.medido}</td>
-              <td>{item.umbral}</td>
-              <td><span className={CLASE[item.tono]}>{item.etiqueta}</span></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {NOTAS[programa] ? <p className="nota">{NOTAS[programa]}</p> : null}
-    </div>
-  );
 }
 
 function textoHa(datos: Record<string, string>, clave: string) {
