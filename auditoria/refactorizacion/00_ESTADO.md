@@ -89,3 +89,68 @@ Pasaron 21 pruebas del propietario y 181 de Expediente con procesos ASGI indepen
 Pasaron 13 pruebas de publicación y presupuesto en conjunto. El primer intento de prueba positiva tenía tope cero y pedía una hectárea. Se conservó el rechazo y se ajustó el dato de la prueba positiva a una hectárea factible. Se comprobó que las cinco claves conservan historial y no aplican doble cargo. Un rechazo antes de la escritura, un fallo al registrar el movimiento y una caída del proveedor dejan intactos el libro, las resoluciones y los archivos. Las seis estructuras de persistencia no cambiaron. Coincidencia completa de OpenAPI en Expediente, Convocatorias y Orquestador. Los otros tres servicios añaden métodos internos.
 
 El bloque siguiente resuelve los once errores de compilación previos sin cambiar la configuración TypeScript. Después se extraerán la priorización y el cálculo previo a la publicación que solo se ejecutaban en `ListasVista.tsx`.
+
+### Reanudación de la fase 6
+
+El árbol al reanudar ya contiene los commits `9e0809a`, `b90669f`, `3bae41c` y `c86b94f`. HEAD y su referencia local de seguimiento apuntan a `c86b94f58a0f49609d51a5e53c83305d5f31d173`. Se conserva ese trabajo. La huella de las 51 bajas preexistentes en el índice y los hashes de los archivos originales de auditoría coinciden con el punto de partida. Los nuevos cambios se realizan en la misma rama y sin publicar.
+
+El build TypeScript y Vite terminó correctamente tras las correcciones locales y pasaron los cuatro ejecutores del frontend. Se confirmó que la base aislada de Expediente seguía sin solicitudes ni movimientos antes de repetir las pruebas de navegador. Se recargaron únicamente los seis servicios de esa red. Sigue la comparación de la propuesta de listas y la retirada de los cálculos duplicados del navegador.
+
+### Caracterización de listas antes del traslado
+
+La repetición de Playwright en la red de demostración aislada devolvió 36 de 39 y las tres incidencias de la base. En un directorio temporal se transpilaron las funciones originales de `ListasVista.tsx` y `medicionInicial` de `parametrosVisita.tsx` para conservar 101 lotes de hasta cien filas antes del cambio. La siguiente unidad extrae las cotizaciones por programa en Formalización, valida pagos y después traslada orden, corte y motivos a Dictaminación. Continúa la fase 6 para verificar la compatibilidad del consumidor.
+
+### Propuesta de listas · Cotización
+
+Se añadió `POST /interno/v1/cotizaciones` en Formalización y se compartieron las cuotas y la selección de conceptos con el plan de pago. Pasaron 40 pruebas incluidas 14 de cotización y se repitió la equivalencia de los 1500 pagos con `67201f3`. Archivos del bloque en `formalizacion-seguimiento/app/general/{cotizaciones,ministraciones}.py`, `programas/*/ministraciones.py`, `contratos.py`, `evaluacion.py` y `tests/test_cotizaciones.py`. Sigue el orden y el corte por partida en Dictaminación.
+
+### Propuesta de listas · Dictaminación
+
+Pasaron 37 pruebas de Dictaminación. Coincidieron los 326 resultados anteriores al compartir los datos de quórum y asientos. Se agregaron `general/{priorizacion,propuestas}.py`, `programas/*/priorizacion.py`, el registro explícito, la salida de `contratos.py` y el método protegido `POST /interno/v1/propuestas` en `evaluacion.py`. Se conserva el vector de MFS con o sin puntaje y el desempate por día específico de RHF. Continúa el adaptador de lectura del expediente y del libro.
+
+### Propuesta de listas · Lectura y control de acceso
+
+Se incorporó la lectura específica en los módulos de persistencia de Expediente, el adaptador `integraciones/propuestas.py`, la proyección `Visita.para_lista` de cada política y el GET `/listas/propuesta` en Expediente y Orquestador. Se reutiliza `_consolidar` para los saldos. Pasaron los 13 casos anteriores del libro y de publicación, 187 pruebas de Expediente y 18 del proxy antes de agregar las nuevas pruebas, 20 de informe en la segunda iteración y 14 y 4 nuevas del adaptador y del proxy respectivamente. En dos recorridos independientes coincidieron las 505 propuestas de 101 lotes con 5050 filas frente a las funciones de React en `67201f3`. Queda sustituir al consumidor sin modificar el envío de publicación, eliminar el cálculo de React y probarlo con datos en el proyecto de demostración aislado.
+
+### Propuesta de listas · Consumidor web
+
+Se retiraron las copias de catálogos, asientos, orden y cuotas en `ListasVista.tsx`. `propuestas.ts` transforma el resultado al cuerpo histórico de publicación. `usePropuestas.ts` selecciona convocatoria, descarta respuestas obsoletas y serializa ediciones. Se añadió `scripts/run-propuestas-tests.mjs` al comando de prueba del frontend. Compilaron TypeScript y Vite. Tras separar las inicializaciones de estado por programa, Oxlint no produjo avisos en los tres archivos de la vista. El adaptador de envío real coincidió en las 505 propuestas. Sigue la validación en el proyecto Compose de ensayo.
+
+### Red aislada · De recepción a publicación
+
+Los cinco ejecutores de frontend pasaron. El Playwright de demo repitió los tres fallos sin precarga. Con la base propia vacía de solicitudes y movimientos se incorporaron `infra/pruebas/{recorrido_aislado.py,listas_aisladas.cjs}`. Se verificaron 201 y 409 concurrentes en la misma partida, con una sola escritura, autorización, lectura triple de saldos y cinco solicitudes completas hasta ambos dictámenes. Playwright guardó dos ajustes rápidos y se verificó el saldo, composición del Comité, actas, publicación por convocatoria y los cinco movimientos posteriores. Dos intentos del lector de PDF se detallan en 09. Sigue ensayar el paso a formalización, pedidos, seguimiento y pase al archivo.
+
+### Red aislada · De formalización a cierre y siguiente bloque
+
+Quedaron cinco casos cerrados tras `--expedientes CC PSA RHF PS MFS --completar`. Se pudieron abrir los cinco contratos con el rol de Finanzas. La segunda ejecución de Playwright con los datos de prueba tramitados pasó los 39 casos. Se documentan en 09 los importes cotejados y en 10 los límites de los hallazgos. La huella del índice sigue intacta.
+
+En el recorrido de compatibilidad se reprodujo el 500 previo de `GET /api/tramite/v1/programas`. El Orquestador aplica la lectura de vigencia sobre elementos sin fechas. Se continúa con la extracción de vigencia en Convocatorias y con la consolidación de transporte, conservando autorización, archivos y fecha operativa del proxy. Se comprobaron referencias en el árbol antes de recuperar el nombre `app/reenvio.py` para el transporte común. La versión anterior de ese archivo carece de importadores.
+
+### Catálogo y transferencia de vigencia
+
+Se reprodujo H10 con `test_catalogo.py`, que devolvía 500 antes de separar el tratamiento de las filas del catálogo. Tras la corrección pasaron 23 pruebas del Orquestador. El siguiente corte conserva la fecha de operación definida por la plataforma y mueve el cálculo de la lectura al propietario de las convocatorias.
+
+### Transporte de solicitudes y convocatorias
+
+Las 27 pruebas de Convocatorias cubren los cuatro límites de fecha trasladados desde el proxy, el borrador y la omisión de la cabecera opcional. En el Orquestador se concentraron la fecha de operación en `app/config.py`, el directorio de nombres en `app/identidades.py` y HTTP en `app/reenvio.py`. La fecha entregada a Convocatorias procede de configuración o reloj. El proxy lee la decisión y mantiene los permisos. Se inicia la verificación del identificador de petición a través de los proveedores.
+
+### Trazabilidad y entrada en la extracción de parámetros
+
+Pasaron 30 pruebas del Orquestador y 202 de Expediente Digital. Se verificó `X-Request-ID` en una creación y en las tres llamadas de una propuesta, incluidos identificadores no confiables. Se preservan contenido y nombre de PDF, rechazos y cabeceras de identidad. El transporte anterior de `reenvio.py` se sustituyó tras constatar su falta de importadores.
+
+La consulta de parámetros todavía se calcula en `parametrosVisita.tsx`. Se toma una muestra de las cinco variantes, incluidos gabinete MFS, segmentos antiguos, reglas de cuenca y supervivencia. La siguiente extracción pasará a Dictaminación las comparaciones informativas, sin sustituir el dictamen firmado ni dar al cliente control sobre programa, tipo de solicitante, declaración o certificación.
+
+### Parámetros de CC y RHF
+
+Se congelaron las salidas de 2500 evaluaciones del frontend del commit inicial (22 046 filas). El primer corte cotejó 1000 casos de CC y RHF, con 9498 filas idénticas. Las 37 pruebas previas de Dictaminación pasaron tras compartir conversiones numéricas con la priorización. Continúan PSA, MFS y PS y después los contratos de consulta.
+
+### Parámetros de los cinco programas
+Los 2500 casos del código de partida coinciden con las políticas especializadas en `dictaminacion/app/programas/*/parametros.py`, incluidas las 22 046 filas. Pasaron de nuevo las 37 pruebas previas del servicio. Se incorporan casos directos de límites, exclusiones, selección y control de llamada interna. Siguiente bloque, proyección desde la solicitud y prueba comparativa por HTTP.
+
+### Proyección de parámetros y contrato interno
+
+Las 54 pruebas de Dictaminación pasaron. El segundo cotejo con `Visita.para_parametros`, cliente de Expediente Digital y proveedor ASGI en otro proceso repitió las 22 046 filas sin diferencias. Solo se consultan los campos de visibilidad, tipo, certificación y declaración aplicable. Sigue verificar el aislamiento por cuenta y delegación y sustituir los cinco puntos de renderizado en React.
+
+### Integración de la vista previa
+
+Las pruebas nuevas del expediente (10) y del proxy (1) pasaron. Se mantiene la visibilidad de la consulta de solicitud, incluida la propia. Se sustituyeron las cinco llamadas en `Solicitudes.tsx` por `TablaParametros.tsx` y se retiraron los evaluadores en `parametrosVisita.tsx` tras revisar importadores. La petición de medición excluye inventario y dibujos. Se protege la vista frente a respuestas obsoletas y fallos de contrato. Siguen la compilación, los ejecutores de frontend y la comparación de los servicios.

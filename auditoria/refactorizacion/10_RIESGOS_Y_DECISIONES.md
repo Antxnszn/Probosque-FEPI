@@ -33,3 +33,25 @@ Los informes localizados son `auditoria/ANALISIS_ESTRUCTURAL.md`, `auditoria/inv
 - **F05, montos mal formados.** Los importes no finitos o que Decimal no puede cuantizar al registrar la lista se rechazan con 422. El caso de prueba `NaN` comprueba la reversión de documentos y movimientos. No se cambió el redondeo histórico de centavos ni se introdujo una nueva regla para liberar reservas.
 
 - **Compilación previa.** Se retiraron constantes y funciones sin consumidores en `Formalizacion.tsx` y `ListasVista.tsx`. Se especificó el tipo de las dos variantes del inventario en `especiesVisita.tsx` y se expresó la condición de existencia del controlador de revisión en `Solicitudes.tsx` para que TypeScript pueda estrechar el tipo. Sin desactivar comprobaciones ni cambiar las opciones del compilador.
+
+### Decisión de compatibilidad de las listas
+
+La pantalla calculaba el orden, el corte y el importe con `Number`, incluso cuando la fuente de saldo no contestaba y quedaban las bolsas iniciales en memoria. El cálculo de ministración monetaria usa `Decimal` y centavos. En PS la lista prorratea con Navidad a cuota cero y el cálculo de pago sin marca publicada la excluye. Se preservan ambas semánticas en la misma política. No se homologa esta diferencia sin una decisión de negocio. El límite del ajuste que se muestra al volver a consultar es la superficie asignada si existe, como en la vista original. El límite aceptado por el servicio sigue siendo el del dictamen.
+
+### F06 · Presentación del saldo y actualización de la propuesta
+
+Se retira el saldo sustitutivo de React y se rotula como disponible la cifra que representaba `queda`. Una consulta fallida deja la propuesta sin publicar y permite reintentar. El recálculo de una edición se presenta al confirmarse el ajuste en el servidor. Se mantiene la espera de 400 ms y se bloquea la firma mientras haya ajustes pendientes. Se conserva el acta en la sesión del navegador y el contrato de publicación. La nueva lectura no valida por sí sola la consistencia histórica de las asignaciones ni resuelve H01–H04.
+
+### Alcance de los escenarios de demostración
+
+Los casos de H01 y H03 son positivos en las cinco primeras listas con un beneficiario cada una. H02 sigue pendiente para cambios de lugar o fallos en el segundo servicio. H04 no se reprodujo con el rol Finanzas y las cinco resoluciones aprobadas. El resultado en la base de ensayo no cierra ninguno de estos hallazgos de la auditoría anterior.
+
+**H10, catálogo público.** Se obtuvo 500 al pedir `/api/tramite/v1/programas`. El rastro mostró `KeyError: vigencia_inicio` en `convocatorias_proxy.py`. La función `con_lectura` del commit inicial pasaba cualquier lista a `aplicar_lectura`, incluidos los objetos que solo tienen clave y nombre.
+
+### F07 · Catálogo sin fechas
+
+Se corrigió el fallo H10 para devolver la colección de cinco claves y nombres de Convocatorias. Se mantuvo el requisito de sesión activa cuando hay credenciales y el rechazo de las cuentas inactivas. No se asignan fechas ni estado artificiales a los programas.
+
+### F08 · Fallo de contrato entre servicios
+
+Las respuestas internas etiquetadas como JSON e ilegibles, o sin lectura en la consulta que decide la apertura, se identifican como error de pasarela 502. Los rechazos válidos del servicio, incluidos 409 y 422, conservan el estado y contenido del transporte habitual. El despliegue requiere actualizar Convocatorias antes del Orquestador. La traza se genera en el borde de la plataforma y se propaga sin reenviar identificadores arbitrarios del cliente.

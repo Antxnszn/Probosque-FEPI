@@ -53,3 +53,47 @@ Comparación del commit inicial con los servicios independientes mediante ASGI. 
 ### Publicación transaccional
 
 Pasaron 13 casos de `test_publicacion_listas.py` y `test_presupuesto.py`. El primer intento de la prueba de publicación usó una hectárea sin tope atribuido y recibió 422 en las cinco claves. Se mantuvo un caso negativo para el tope cero y se estableció superficie factible de una hectárea en el caso positivo. El segundo intento confirmó PDF, historial de vigencias, partida, audiencia, rol, repetición 409, rechazo 422, referencia inexistente 404 y servicio caído 503. Se compararon filas y archivos tras cada rechazo.
+
+### Compilación y compatibilidad de la interfaz
+
+`npm --prefix frontend run build` terminó con código 0 tras resolver los once diagnósticos previos. Permanece el aviso de Vite sobre el tamaño del bundle. `npm --prefix frontend test` volvió a pasar Home 3/3, visor 12/12, Convocatorias e Informe. Se conserva el resultado fallido del build de la base para distinguir esta corrección.
+
+### Repetición tras reanudar
+
+En el proyecto aislado de Compose, antes de agregar propuestas, `e2e` reprodujo el resultado de 36/39. Las últimas 22 líneas de ambos informes fueron iguales, incluidos los tres selectores agotados. La base seguía sin solicitudes. Se mantienen abiertos los hallazgos del entorno de demostración.
+
+### Propuestas de lista
+
+Formalización aprobó 40 casos, incluidos los extremos 7, 95 y 250 ha, empate de cuenca, modalidad mixta, Navidad con y sin componentes monetarios, importes sin redondear, emisor y duplicados. Las 1500 comparaciones de pagos siguen coincidiendo después de compartir la tabla de cuotas.
+
+Dictaminación aprobó 37 casos, con 16 de propuestas. Se probaron mínimos en el borde, cuota ausente, primer importe que no cabe, preferencia y desempate de los cinco programas, quórum y audiencia, contratos, estado y duplicación. Las 326 comparaciones de dictamen y acuse siguen coincidiendo.
+
+Se capturaron 101 lotes de 0 a 100 filas repartidas entre los cinco programas con semilla 67201. Al comparar 505 tableros y 5050 renglones con las funciones transpiladas del original no hubo diferencias en orden, explicaciones, montos, mínimos, cortes, saldo ni renglones de publicación. Los identificadores de asientos, mayorías y el indicador de reglamento coincidieron. Expediente pasó los 14 casos de propuestas y Orquestador los cuatro de autorización y filtro. Se comprobaron exclusión de datos de identidad en los envíos, 401, 403, errores de servicio, referencias, caso de saldo distinto del techo tras publicar y lectura sin escrituras.
+
+### Integración por red y navegador
+
+Antes de cada alta se confirmó el proyecto de Compose `fepi-ref-67201f3-fgdm2ste`. No se arrancó el entorno principal. Tras las cinco convocatorias creadas por el seed original, `infra/pruebas/recorrido_aislado.py --concurrencia` obtuvo 201 y 409 con dos altas concurrentes por la misma cantidad inicial de CC y una sola fila adicional. Se comprobaron identidades, 401 y 403, saldo y techo por rol, programa inexistente y los tres proveedores por HTTP. Con `--expedientes CC PSA RHF PS MFS` se tramitaron cinco casos con PDF de ensayo por la API. Se descargaron los dos formatos de cada expediente y se verificaron la recepción, el informe de campo o gabinete, los dos dictámenes y las propuestas con convocatoria.
+
+Playwright con `infra/pruebas/listas_aisladas.cjs --publicar` verificó los cinco programas en los dos roles, ajustes CC de 2.5 y 3 ha, firma local y el acuse de cada sesión. En el primer intento Playwright leyó cero bytes del cuerpo PDF. El segundo agotó la espera al cargar el visor sin pantalla. El tercero inspeccionó los primeros cuatro bytes del Blob real que recibió el visor, sin sustituir el contenido ni la respuesta HTTP. Los cinco eran PDF. Se publicaron las cinco primeras listas de demostración. El acuerdo y número de beneficiarios en Convocatorias y la cifra restante en Expediente coincidieron. SQL confirmó cinco resoluciones y un movimiento de lista por programa. Es una prueba de integración, sin valor de constancia normativa ni contable.
+
+### Cierre del recorrido de demostración
+
+El rol `administracion_finanzas` abrió los cinco formularios desde el enlace de cada fila. `recorrido_aislado.py --expedientes CC PSA RHF PS MFS --completar` registró adhesión, formalización, compromisos, órdenes, entregas, confirmaciones, formatos de seguimiento, pase e indicador UIPPE. Se usó la API en todos los pasos. Los importes son casos de prueba y no representan una validación de montos oficiales.
+
+| Programa | Lista | Órdenes avisadas | Entregas confirmadas | Padrón | Archivos de cierre |
+|---|---:|---|---:|---:|---:|
+| CC | 6000 | 6000 | 6000 | 6000 | 3 |
+| PSA | 70000 | 49000 + 21000 por Fiduciaria | 70000 | 70000 | 3 |
+| RHF | 56000 | 39200 + 16800 | 56000 | 56000 | 3 |
+| PS | 40000 | 28000 + 12000 | 40000 | 40000 | 3 |
+| MFS | 30000 | 21000 + 9000 | 30000 | 30000 | 3 |
+
+Se contrastaron por SQL las agrupaciones por solicitud de `pedido_pago`, `entrega_aviso` y `documento_solicitud` con la resolución vigente y un movimiento de lista por programa. Las cinco solicitudes estaban cerradas y las nueve entregas confirmadas. Se ejecutó de nuevo `infra/e2e_demo.cjs` sin modificaciones. Las 39 comprobaciones pasaron con esta precarga alternativa. Los tres fallos anteriores con la base sin solicitudes y el 422 de `seed_demo.py` permanecen en el registro.
+
+El caso de catálogo anónimo `test_catalogo_anonimo_no_es_una_lista_de_convocatorias` falló con 500 antes de F07. Tras distinguir el catálogo volvieron a pasar las 23 pruebas del proxy, incluido el caso de cuenta inactiva.
+
+### Vigencia y transporte
+
+- Convocatorias pasó 27 casos. Se trasladaron los límites de fechas originales sin modificar sus expectativas y se incluyó un borrador. La consulta sin fecha conserva el JSON interno anterior.
+- Orquestador pasó 23 pruebas tras mover la fecha y 30 tras añadir cobertura de errores, archivos, confianza de la identidad y trazas. Las pruebas del proxy usan respuestas HTTP controladas. La responsabilidad por el cálculo de vigencia se prueba en el servicio real.
+- Expediente Digital pasó 202 pruebas con trazas. En la nueva prueba `test_traza_unica_de_la_consulta_a_los_proveedores` los tres envíos conservan el identificador y descartan una cabecera mal formada.
