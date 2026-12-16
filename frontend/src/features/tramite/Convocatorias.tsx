@@ -427,7 +427,7 @@ export function FormularioConvocatoria() {
 
   function alternarPrograma(clave: string) {
     if (ocupados.includes(clave)) return;
-    setProgramas((actual) => (actual.length === 1 && actual[0] === clave ? [] : [clave]));
+    setProgramas([clave]);
   }
 
   function datosDe(formulario: HTMLFormElement) {
@@ -473,6 +473,10 @@ export function FormularioConvocatoria() {
     setError('');
     const formulario = evento.currentTarget;
     const publicar = (evento.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'publicar';
+    if (programas.length !== 1) {
+      setError('Elige un programa para la convocatoria.');
+      return;
+    }
     const cuerpo = datosDe(formulario);
     let creada: number | undefined;
     try {

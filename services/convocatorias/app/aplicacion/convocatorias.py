@@ -5,6 +5,7 @@ No dependen de FastAPI ni deciden estados HTTP.
 """
 
 import base64
+import hashlib
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -18,6 +19,7 @@ from app.general.listas import historico
 from app.general.publicacion import (
     validar_anexo,
     validar_fechas,
+    validar_programa_individual,
     validar_programas,
     validar_publicacion,
     validar_tipo,
@@ -72,7 +74,7 @@ def crear(db: Session, cuerpo, quien: dict) -> Convocatoria:
         raise ConvocatoriaInvalida("La convocatoria necesita un título")
     validar_fechas(cuerpo.vigencia_inicio, cuerpo.vigencia_fin)
     validar_tipo("individual", cuerpo.programas, publicar=False)
-    claves = validar_programas(cuerpo.programas)
+    claves = validar_programa_individual(cuerpo.programas)
     _exigir_libre(db, claves)
     fila = Convocatoria(
         titulo=titulo,
@@ -107,10 +109,11 @@ def cambiar(db: Session, convocatoria_id: int, cuerpo, quien: dict) -> Convocato
     fila.vigencia_fin = fin
     fila.tipo = "individual"
     if cuerpo.programas is not None:
-        claves = validar_programas(cuerpo.programas)
+        claves = validar_programa_individual(cuerpo.programas)
         _exigir_libre(db, claves, excepto=fila.id)
         repositorio.reemplazar_programas(db, fila, claves)
     validar_tipo(fila.tipo, [item.programa for item in fila.programas], publicar=False)
+    validar_programa_individual([item.programa for item in fila.programas])
     if cuerpo.documentos is not None:
         repositorio.reemplazar_documentos(db, fila, cuerpo.documentos)
     _marcar(fila, quien)
@@ -216,6 +219,19 @@ def publicar_resultado(db: Session, convocatoria_id: int, archivo: Archivo, quie
     return repositorio.carga(db, fila.id)
 
 
+def _huella(contenido: bytes, programa: str, cuerpo) -> str:
+    """Identifica una publicación por su contenido y sus datos de acta."""
+    partes = [programa, cuerpo.tipo or "primera", cuerpo.sesion, cuerpo.acuerdo, cuerpo.fecha]
+    return hashlib.sha256(contenido).hexdigest() + "|" + "|".join(partes)
+
+
+def _vigente(guardadas: dict, programa: str) -> dict:
+    anterior = guardadas.get(programa)
+    if not isinstance(anterior, dict):
+        return {}
+    return anterior.get("vigente") if isinstance(anterior.get("vigente"), dict) else anterior
+
+
 def guardar_listas_publicadas(db: Session, convocatoria_id: int, cuerpo, quien: dict) -> Convocatoria:
     fila = repositorio.carga(db, convocatoria_id)
     if fila is None:
@@ -230,6 +246,11 @@ def guardar_listas_publicadas(db: Session, convocatoria_id: int, cuerpo, quien: 
         raise ConvocatoriaInvalida("La lista no trae un PDF") from exc
     if not contenido.startswith(b"%PDF-"):
         raise ConvocatoriaInvalida("La lista tiene que ser un PDF")
+    guardadas = archivos.leer_listas(fila.id)
+    huella = _huella(contenido, programa, cuerpo)
+    if _vigente(guardadas, programa).get("huella") == huella:
+        # La misma publicación repetida no agrega anexos ni historial.
+        return fila
     ficha = programa_de(programa)
     nombre = cuerpo.nombre_programa.strip() or ficha.nombre
     anexo = Anexo(
@@ -242,7 +263,6 @@ def guardar_listas_publicadas(db: Session, convocatoria_id: int, cuerpo, quien: 
     )
     db.add(anexo)
     db.flush()
-    guardadas = archivos.leer_listas(fila.id)
     anterior = guardadas.get(programa) if isinstance(guardadas.get(programa), dict) else {}
     guardadas[programa] = {
         "programa": programa,
@@ -256,6 +276,7 @@ def guardar_listas_publicadas(db: Session, convocatoria_id: int, cuerpo, quien: 
             "beneficiarios": cuerpo.beneficiarios,
             "espera": cuerpo.espera,
             "no_factibles": cuerpo.no_factibles,
+            "huella": huella,
         },
         "anteriores": historico(anterior),
     }

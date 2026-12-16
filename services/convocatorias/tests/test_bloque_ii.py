@@ -100,14 +100,23 @@ def test_hu05_c2_c3_c4_c5_c6_borrador(entorno):
     assert entorno.get(ruta, headers=h).status_code == 404
 
 
-@pytest.mark.parametrize('faltante', ['texto', 'programas', 'pdf'])
+@pytest.mark.parametrize('faltante', ['texto', 'pdf'])
 def test_hu06_c2_no_publica_si_falta_requisito(entorno, faltante):
-    cambios = {'texto': '', 'programas': [], 'documentos': []}
+    cambios = {'texto': '', 'documentos': []}
     ident = crear(entorno, **({faltante: cambios[faltante]} if faltante != 'pdf' else {}))
     if faltante != 'pdf':
         assert pdf(entorno, ident).status_code == 200
     assert publicar(entorno, ident).status_code == 422
     assert entorno.get(f'/interno/v1/convocatorias/{ident}', headers=cabeceras('convocatorias')).json()['estado'] == 'borrador'
+
+
+def test_el_programa_es_obligatorio_desde_la_creacion(entorno):
+    h = cabeceras('convocatorias')
+    assert entorno.post('/interno/v1/convocatorias', headers=h, json=entrada(programas=[])).status_code == 422
+    ident = crear(entorno)
+    ruta = f'/interno/v1/convocatorias/{ident}'
+    assert entorno.patch(ruta, headers=h, json={'programas': []}).status_code == 422
+    assert entorno.get(ruta, headers=h).json()['programas'][0]['clave'] == 'CC'
 
 
 def test_hu06_c3_c4_editar_publicada_y_permisos(entorno):
@@ -165,3 +174,32 @@ def test_hu07_c1_a_c5_anexos_y_flujo_comite(entorno):
     assert entorno.delete(ruta, headers=cabeceras('delegacion')).status_code == 403
     assert entorno.delete(ruta, headers=cabeceras('convocatorias')).status_code == 409
     assert entorno.get(ruta + '/archivo', headers=cabeceras('', '')).status_code == 200
+
+
+def test_la_misma_publicacion_no_se_duplica(entorno):
+    import base64
+
+    ident = crear(entorno)
+    assert pdf(entorno, ident).status_code == 200
+    assert publicar(entorno, ident).status_code == 200
+    cuerpo = {
+        'programa': 'CC',
+        'nombre_programa': '',
+        'beneficiarios': [],
+        'espera': [],
+        'no_factibles': [],
+        'pdf_base64': base64.b64encode(b'%PDF-1.4\n%%EOF').decode(),
+        'tipo': 'primera',
+        'sesion': 'S-1',
+        'acuerdo': 'A-1',
+        'fecha': '2026-01-10',
+    }
+    h = cabeceras('comite')
+    primera = entorno.post(f'/interno/v1/convocatorias/{ident}/listas', headers=h, json=cuerpo)
+    assert primera.status_code == 200, primera.text
+    segunda = entorno.post(f'/interno/v1/convocatorias/{ident}/listas', headers=h, json=cuerpo)
+    assert segunda.status_code == 200, segunda.text
+    vigente = primera.json()['listas'][0]['vigente']
+    repetida = segunda.json()['listas'][0]
+    assert repetida['vigente']['pdf_id'] == vigente['pdf_id']
+    assert repetida['anteriores'] == []

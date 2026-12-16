@@ -23,6 +23,13 @@ def validar_programas(claves: list[str]) -> list[str]:
     return list(dict.fromkeys(programa_de(clave).clave for clave in claves))
 
 
+def validar_programa_individual(claves: list[str]) -> list[str]:
+    """La convocatoria pertenece a un programa desde su creación, no solo al publicar."""
+    if len(claves) != 1:
+        raise ConvocatoriaInvalida("Elige un programa para la convocatoria")
+    return validar_programas(claves)
+
+
 def validar_publicacion(
     titulo: str, inicio: date, fin: date, programas: list[str], tiene_pdf: bool, texto: str,
 ) -> None:
