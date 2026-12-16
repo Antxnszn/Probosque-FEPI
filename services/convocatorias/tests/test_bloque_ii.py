@@ -194,10 +194,11 @@ def test_la_misma_publicacion_no_se_duplica(entorno):
         'acuerdo': 'A-1',
         'fecha': '2026-01-10',
     }
-    h = cabeceras('comite')
+    h = {**cabeceras('comite'), 'X-Operacion-ID': 'op-lista-0001'}
     primera = entorno.post(f'/interno/v1/convocatorias/{ident}/listas', headers=h, json=cuerpo)
     assert primera.status_code == 200, primera.text
-    segunda = entorno.post(f'/interno/v1/convocatorias/{ident}/listas', headers=h, json=cuerpo)
+    otra_huella = {**cuerpo, 'pdf_base64': base64.b64encode(b'%PDF-1.4\n%%EOF distinto').decode()}
+    segunda = entorno.post(f'/interno/v1/convocatorias/{ident}/listas', headers=h, json=otra_huella)
     assert segunda.status_code == 200, segunda.text
     vigente = primera.json()['listas'][0]['vigente']
     repetida = segunda.json()['listas'][0]

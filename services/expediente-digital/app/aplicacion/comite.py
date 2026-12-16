@@ -5,6 +5,8 @@ produce el caso de uso. El adaptador HTTP solo devuelve la respuesta.
 """
 
 import base64
+import json
+import re
 from datetime import date
 from uuid import uuid4
 
@@ -20,7 +22,7 @@ from app.infraestructura.clientes.dictaminacion import numero_lista
 from app.infraestructura.documentos.acuse import PROGRAMAS as NOMBRES_PROGRAMA
 from app.infraestructura.documentos.acuse import pdf_de_lineas
 from app.infraestructura.geometria import carpeta_solicitud
-from app.infraestructura.modelos import DocumentoSolicitud, ResolucionComite, Solicitud
+from app.infraestructura.modelos import DocumentoSolicitud, PublicacionOperacion, ResolucionComite, Solicitud
 from app.infraestructura.persistencia.nombres import uniformar_nombres
 from app.infraestructura.persistencia.presupuesto import anotar_lista_publicada
 from app.infraestructura.persistencia.solicitudes import marcar
@@ -219,7 +221,20 @@ def _pdf_publicacion(
     return pdf_de_lineas(lineas)
 
 
-def publicar_listas(db: Session, convocatoria_id: int, cuerpo: PublicarListasEntrada, quien: dict) -> dict:
+def publicar_listas(
+    db: Session,
+    convocatoria_id: int,
+    cuerpo: PublicarListasEntrada,
+    quien: dict,
+    operacion_id: str = "",
+) -> dict:
+    operacion_id = (operacion_id or "").strip()
+    if operacion_id and not re.fullmatch(r"[A-Za-z0-9._-]{8,64}", operacion_id):
+        raise DatoInvalido("El identificador de operación no es válido")
+    if operacion_id:
+        previa = db.get(PublicacionOperacion, operacion_id)
+        if previa is not None:
+            return json.loads(previa.respuesta)
     programa = cuerpo.programa.strip().upper()
     if programa not in NOMBRES_PROGRAMA:
         raise DatoInvalido("El programa no es uno de los cinco")
@@ -341,29 +356,36 @@ def publicar_listas(db: Session, convocatoria_id: int, cuerpo: PublicarListasEnt
             no_factibles,
             [TITULOS_PUBLICACION[tipo], f"Sesión {sesion}. Acuerdo {acuerdo}. {cuerpo.fecha.isoformat()}"],
         )
+        respuesta = {
+            "programa": programa,
+            "nombre_programa": nombre,
+            "beneficiarios": beneficiarios,
+            "espera": espera,
+            "no_factibles": no_factibles,
+            "tipo": tipo,
+            "sesion": sesion,
+            "acuerdo": acuerdo,
+            "fecha": cuerpo.fecha.isoformat(),
+            "pdf_base64": base64.b64encode(pdf).decode("ascii"),
+        }
+        if operacion_id:
+            db.add(PublicacionOperacion(operacion_id=operacion_id, respuesta=json.dumps(respuesta)))
         db.commit()
     except IntegrityError as exc:
         db.rollback()
         for ruta in creados:
             ruta.unlink(missing_ok=True)
+        if operacion_id:
+            previa = db.get(PublicacionOperacion, operacion_id)
+            if previa is not None:
+                return json.loads(previa.respuesta)
         raise Conflicto("Una solicitud ya tiene resolución") from exc
     except Exception:
         db.rollback()
         for ruta in creados:
             ruta.unlink(missing_ok=True)
         raise
-    return {
-        "programa": programa,
-        "nombre_programa": nombre,
-        "beneficiarios": beneficiarios,
-        "espera": espera,
-        "no_factibles": no_factibles,
-        "tipo": tipo,
-        "sesion": sesion,
-        "acuerdo": acuerdo,
-        "fecha": cuerpo.fecha.isoformat(),
-        "pdf_base64": base64.b64encode(pdf).decode("ascii"),
-    }
+    return respuesta
 
 
 def resolver(

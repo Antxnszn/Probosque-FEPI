@@ -6,6 +6,7 @@ No dependen de FastAPI ni deciden estados HTTP.
 
 import base64
 import hashlib
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -232,7 +233,9 @@ def _vigente(guardadas: dict, programa: str) -> dict:
     return anterior.get("vigente") if isinstance(anterior.get("vigente"), dict) else anterior
 
 
-def guardar_listas_publicadas(db: Session, convocatoria_id: int, cuerpo, quien: dict) -> Convocatoria:
+def guardar_listas_publicadas(
+    db: Session, convocatoria_id: int, cuerpo, quien: dict, operacion_id: str = "",
+) -> Convocatoria:
     fila = repositorio.carga(db, convocatoria_id)
     if fila is None:
         raise NoEncontrado("La convocatoria no existe")
@@ -246,7 +249,13 @@ def guardar_listas_publicadas(db: Session, convocatoria_id: int, cuerpo, quien: 
         raise ConvocatoriaInvalida("La lista no trae un PDF") from exc
     if not contenido.startswith(b"%PDF-"):
         raise ConvocatoriaInvalida("La lista tiene que ser un PDF")
+    operacion_id = (operacion_id or "").strip()
+    if operacion_id and not re.fullmatch(r"[A-Za-z0-9._-]{8,64}", operacion_id):
+        raise ConvocatoriaInvalida("El identificador de operación no es válido")
     guardadas = archivos.leer_listas(fila.id)
+    if operacion_id and _vigente(guardadas, programa).get("operacion_id") == operacion_id:
+        # La operación ya se aplicó; un reintento no agrega anexos ni historial.
+        return fila
     huella = _huella(contenido, programa, cuerpo)
     if _vigente(guardadas, programa).get("huella") == huella:
         # La misma publicación repetida no agrega anexos ni historial.
@@ -277,6 +286,7 @@ def guardar_listas_publicadas(db: Session, convocatoria_id: int, cuerpo, quien: 
             "espera": cuerpo.espera,
             "no_factibles": cuerpo.no_factibles,
             "huella": huella,
+            "operacion_id": operacion_id,
         },
         "anteriores": historico(anterior),
     }

@@ -59,8 +59,11 @@ class Servicio(Enum):
         params: dict | None = None,
         *,
         espera: int = 60,
+        operacion_id: str = "",
     ) -> httpx.Response:
         headers = cabeceras(cuenta)
+        if operacion_id:
+            headers["X-Operacion-ID"] = operacion_id
         if self is Servicio.CONVOCATORIAS:
             origen = settings.convocatorias_url
             headers["X-Fecha-Operacion"] = fecha_operacion()["valor"]

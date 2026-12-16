@@ -4,6 +4,7 @@ import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 
+from app.publicaciones import publicar_con_recuperacion
 from app.reenvio import Servicio, datos_json, empaquetar, pedir, reenviar
 from app.modelos import Cuenta
 from app.seguridad import cuenta_actual, exigir
@@ -218,18 +219,7 @@ async def publicar_listas_convocatoria(convocatoria_id: int, cuerpo: dict, cuent
     claves = {item.get("clave") for item in fila.get("programas") or []}
     if programa not in claves:
         return JSONResponse(status_code=422, content={"detail": "Ese programa no está en la convocatoria"})
-    try:
-        hecha = await Servicio.EXPEDIENTE.solicitar(
-            "POST", f"/interno/v1/comite/convocatorias/{convocatoria_id}/publicar-listas", cuenta, cuerpo,
-        )
-    except httpx.HTTPError:
-        return JSONResponse(status_code=503, content={"detail": "Expediente digital no responde"})
-    if hecha.status_code >= 300:
-        detalle = "No se pudo publicar la lista"
-        if "application/json" in hecha.headers.get("content-type", ""):
-            detalle = datos_json(hecha).get("detail") or detalle
-        return JSONResponse(status_code=hecha.status_code, content={"detail": detalle})
-    return await reenviar("POST", f"/interno/v1/convocatorias/{convocatoria_id}/listas", cuenta, datos_json(hecha))
+    return await publicar_con_recuperacion(convocatoria_id, cuerpo, cuenta, programa)
 
 
 @router.post("/comite/convocatorias/{convocatoria_id}/publicar")

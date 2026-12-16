@@ -5,7 +5,7 @@ Solo convierten HTTP y delegan los casos de uso.
 
 from datetime import date
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, UploadFile
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
@@ -94,9 +94,10 @@ def publicar_listas(
     cuerpo: PublicarListasEntrada,
     db: Session = Depends(sesion),
     quien: dict = Depends(actor),
+    operacion_id: str = Header("", alias="X-Operacion-ID"),
 ):
     acceso_comite(quien)
-    return casos.publicar_listas(db, convocatoria_id, cuerpo, quien)
+    return casos.publicar_listas(db, convocatoria_id, cuerpo, quien, operacion_id)
 
 
 @router.post("/solicitudes/{solicitud_id}/resolucion", status_code=201)

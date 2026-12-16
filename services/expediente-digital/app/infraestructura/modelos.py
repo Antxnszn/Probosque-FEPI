@@ -334,3 +334,13 @@ class ArchivoGuardado(Base):
     nombre: Mapped[str] = mapped_column(String(240), nullable=False)
     ruta: Mapped[str] = mapped_column(String(400), nullable=False)
     creado_en: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class PublicacionOperacion(Base):
+    """Respuesta confirmada de una publicación, para reintentos idempotentes."""
+
+    __tablename__ = "publicacion_operacion"
+
+    operacion_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    respuesta: Mapped[str] = mapped_column(Text, nullable=False)
+    creado_en: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)

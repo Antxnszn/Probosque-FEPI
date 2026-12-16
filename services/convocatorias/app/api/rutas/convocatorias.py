@@ -1,6 +1,6 @@
 """Rutas internas de Convocatorias. Solo convierten HTTP y delegan los casos de uso."""
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
@@ -115,10 +115,12 @@ def guardar_listas_publicadas(
     cuerpo: ListasPublicadasEntrada,
     db: Session = Depends(sesion),
     quien: dict = Depends(actor),
+    operacion_id: str = Header("", alias="X-Operacion-ID"),
 ):
     exige(quien, {"comite"})
     return serializar(
-        casos.guardar_listas_publicadas(db, convocatoria_id, cuerpo, quien), quien["fecha_operacion"]
+        casos.guardar_listas_publicadas(db, convocatoria_id, cuerpo, quien, operacion_id),
+        quien["fecha_operacion"],
     )
 
 

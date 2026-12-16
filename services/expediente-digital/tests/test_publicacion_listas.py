@@ -12,14 +12,17 @@ from test_comite import entorno as entorno, headers
 RUTA = "/interno/v1/comite/convocatorias/1/publicar-listas"
 
 
-def publicar(cliente, programa="CC", puesto="comite", **cambios):
+def publicar(cliente, programa="CC", puesto="comite", operacion="", **cambios):
     datos = {
         "programa": programa, "sesion": "S1", "acuerdo": "A1", "fecha": "2026-06-02",
         "renglones": [{"solicitud_id": 1, "corte": "beneficiario", "monto": "1200", "superficie": "1"},
                       {"solicitud_id": 2, "corte": "no_factible"}],
         **cambios,
     }
-    return cliente.post(RUTA, headers=headers(puesto), json=datos)
+    cabeceras = headers(puesto)
+    if operacion:
+        cabeceras["X-Operacion-ID"] = operacion
+    return cliente.post(RUTA, headers=cabeceras, json=datos)
 
 
 def estado(Session, temporal):
@@ -75,4 +78,20 @@ def test_rechazar_lote_no_deja_pdfs_ni_movimientos(entorno, monkeypatch):
     assert estado(Session, temporal) == antes
     monkeypatch.setattr(http, "enviar", lambda *args: (503, b""))
     assert publicar(cliente).status_code == 503
+    assert estado(Session, temporal) == antes
+
+
+def test_la_operacion_repetida_devuelve_lo_confirmado_sin_duplicar(entorno):
+    cliente, Session, temporal = entorno
+    with Session() as db:
+        for solicitud in db.scalars(select(Solicitud)):
+            solicitud.programa = "CC"
+            solicitud.validacion_superficie = {"dictamen_superficie": {"superficie_factible": "1"}}
+        db.commit()
+    primera = publicar(cliente, operacion="op-publicacion-0001")
+    assert primera.status_code == 200, primera.text
+    antes = estado(Session, temporal)
+    segunda = publicar(cliente, operacion="op-publicacion-0001")
+    assert segunda.status_code == 200
+    assert segunda.json() == primera.json()
     assert estado(Session, temporal) == antes
