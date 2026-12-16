@@ -101,7 +101,7 @@ export function PresupuestoFinanzas() {
   }
 
   const tipos = TIPOS.filter((item) => item.id !== 'bolsa_asignada' || !datos?.bolsa_registrada);
-  const ancho = datos && datos.techo > 0 ? Math.max(0, Math.min(100, Math.round((datos.queda / datos.techo) * 100))) : 0;
+  const ancho = datos && datos.queda > 0 ? 100 : 0;
 
   return <Permitido>
     <h1>Presupuesto del ejercicio</h1>
@@ -121,11 +121,11 @@ export function PresupuestoFinanzas() {
         <div className="fila">
           <div>
             <h2>Bolsa de {datos.nombre}</h2>
-            <p className="nota">Quedan {pesos(datos.queda)} de {pesos(datos.techo)}. Las cuotas por hectárea siguen las de la convocatoria. El comité lee esta cifra.</p>
+            <p className="nota">La bolsa de este programa es {pesos(datos.queda)}. Las cuotas por hectárea siguen las de la convocatoria. El comité recorre la lista con esta bolsa.</p>
           </div>
-          <span className="estado">Queda disponible</span>
+          <span className="estado">Bolsa del ejercicio</span>
         </div>
-        <div className="bolsa-barra" role="meter" aria-label="Presupuesto que queda" aria-valuemin={0} aria-valuemax={datos.techo} aria-valuenow={datos.queda}><span style={{ width: `${ancho}%` }} /></div>
+        <div className="bolsa-barra" role="meter" aria-label="Bolsa del ejercicio" aria-valuemin={0} aria-valuemax={datos.queda} aria-valuenow={datos.queda}><span style={{ width: `${ancho}%` }} /></div>
         <div className="tabla" style={{ marginTop: 16 }}>
           <table>
             <thead><tr><th>Fecha</th><th>Movimiento</th><th>De dónde sale</th><th>Monto</th><th>Queda</th></tr></thead>

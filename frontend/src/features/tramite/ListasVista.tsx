@@ -60,6 +60,7 @@ type Fila = {
   dictamen_tecnico?: string;
   dictamen_superficie?: { superficie_factible?: string | null; superficie_asignada?: string | null; puntuacion?: number } | null;
   superficie_ha?: number;
+  resolucion?: { resultado: string; acuerdo?: string } | null;
   entregado_en?: string | null;
   creado_en?: string | null;
   convocatoria_id?: number;
@@ -98,21 +99,19 @@ function gruposDe(valor?: string) {
 }
 
 function superficieDictamen(fila: Fila) {
-  const texto = fila.dictamen_superficie?.superficie_factible;
-  if (texto != null && texto !== '') {
-    const numero = Number(String(texto).replace(',', '.'));
-    if (Number.isFinite(numero)) return numero;
-  }
-  return typeof fila.superficie_ha === 'number' && Number.isFinite(fila.superficie_ha) ? fila.superficie_ha : null;
+  const dictamen = fila.dictamen_superficie;
+  const asignada = numeroCampo(dictamen?.superficie_asignada);
+  if (asignada != null) return asignada;
+  return numeroCampo(dictamen?.superficie_factible);
 }
 
 function superficieUsada(fila: Fila, ajustes: Record<number, string>) {
-  const tope = superficieDictamen(fila);
   const escrito = ajustes[fila.id];
-  if (escrito == null || escrito.trim() === '') return tope;
-  const numero = Number(escrito.replace(',', '.'));
-  if (!Number.isFinite(numero) || numero < 0) return tope;
-  return tope == null ? numero : Math.min(numero, tope);
+  if (escrito != null && escrito.trim() !== '') {
+    const numero = Number(escrito.replace(',', '.'));
+    if (Number.isFinite(numero) && numero >= 0) return numero;
+  }
+  return superficieDictamen(fila);
 }
 
 type Lugar = { claves: number[]; texto: string };
@@ -426,7 +425,7 @@ function dictamenesListos(fila: Fila) {
   return juridico === 'procedente' && (tecnico === 'factible' || tecnico === 'no_factible');
 }
 
-function recorrer(programa: string, filas: Fila[], ajustes: Record<number, string>, bolsas: Record<string, number>) {
+function recorrer(programa: string, filas: Fila[], ajustes: Record<number, string>, bolsas: Record<string, number>, saldos?: Record<string, number>) {
   const propias = filas.filter((fila) => (fila.programa || '').toUpperCase() === programa && dictamenesListos(fila));
   const noFactibles: { fila: Fila; motivo: string }[] = [];
   const ordenadas: Cerrada[] = [];
@@ -446,7 +445,8 @@ function recorrer(programa: string, filas: Fila[], ajustes: Record<number, strin
     ordenadas.push({ fila, motivo: clase.motivo, hectareas, tope: superficieDictamen(fila), monto: cuenta.monto, detalle: cuenta.detalle, corte: null });
   });
   ordenadas.sort((a, b) => compararLugar(programa, a.fila, b.fila));
-  let queda = BOLSA[programa] ?? 0;
+  const bolsa = (saldos ?? bolsas)[programa] ?? bolsas[programa] ?? BOLSA[programa] ?? 0;
+  let queda = bolsa;
   let cortado = false;
   ordenadas.forEach((item) => {
     const minimo = MINIMO[(item.fila.programa || '').toUpperCase()];
@@ -475,7 +475,7 @@ function recorrer(programa: string, filas: Fila[], ajustes: Record<number, strin
     cortado = true;
     item.corte = 'espera';
   });
-  return { ordenadas, noFactibles, pendientes, queda, bolsa: BOLSA[programa] ?? 0 };
+  return { ordenadas, noFactibles, pendientes, queda, bolsa };
 }
 
 function etiquetaCorte(corte: Corte | null) {
@@ -484,8 +484,8 @@ function etiquetaCorte(corte: Corte | null) {
   return <span className="estado vacio">Sin cuota</span>;
 }
 
-function TablaPrograma({ programa, filas, ajustes, bolsas, onAjuste }: { programa: string; filas: Fila[]; ajustes: Record<number, string>; bolsas: Record<string, number>; onAjuste?: (id: number, valor: string) => void }) {
-  const recorrido = recorrer(programa, filas, ajustes, bolsas);
+function TablaPrograma({ programa, filas, ajustes, bolsas, saldos, onAjuste }: { programa: string; filas: Fila[]; ajustes: Record<number, string>; bolsas: Record<string, number>; saldos: Record<string, number>; onAjuste?: (id: number, valor: string) => void }) {
+  const recorrido = recorrer(programa, filas, ajustes, bolsas, saldos);
   const conRecurso = recorrido.ordenadas.filter((item) => item.corte === 'beneficiario').length;
   const enEspera = recorrido.ordenadas.filter((item) => item.corte === 'espera').length;
   return (
@@ -495,12 +495,12 @@ function TablaPrograma({ programa, filas, ajustes, bolsas, onAjuste }: { program
           <h2>{PROGRAMAS[programa] || programa}</h2>
           <p className="nota">{CRITERIOS[programa]}</p>
         </div>
-        <span className="estado">{pesos(recorrido.bolsa)} asignados en 2026</span>
+        <span className="estado">{pesos(recorrido.bolsa)} bolsa del ejercicio</span>
       </div>
       <BarraBolsa bolsa={recorrido.bolsa} queda={recorrido.queda} />
       {recorrido.pendientes ? <p className="nota" style={{ marginTop: 8 }}>{recorrido.pendientes} {recorrido.pendientes === 1 ? 'solicitud sigue' : 'solicitudes siguen'} sin los dos dictámenes y no entra a estas listas.</p> : null}
       <h3 style={{ marginTop: 16 }}>Factibles, en el orden que se recorre</h3>
-      <p className="nota">{conRecurso} {conRecurso === 1 ? 'cabe' : 'caben'} en la bolsa y {enEspera} {enEspera === 1 ? 'queda' : 'quedan'} en espera. Entran {pesos(recorrido.bolsa - recorrido.queda)} y quedan {pesos(recorrido.queda)}. El lugar sigue los criterios de priorización de las reglas de operación. La fecha de envío separa a quienes quedan iguales. En Restauración, las reglas asignan el recurso por la fecha de registro y la preferencia se usa en el mismo día. El recorrido usa el monto completo y no propone hectáreas parciales. Si el siguiente ya no cabe, ese y los de después pasan a espera. El lugar no se arrastra.</p>
+      <p className="nota">{conRecurso} {conRecurso === 1 ? 'cabe' : 'caben'} en la bolsa y {enEspera} {enEspera === 1 ? 'queda' : 'quedan'} en espera. La lista propuesta ocupa {pesos(recorrido.bolsa - recorrido.queda)} de {pesos(recorrido.bolsa)}. Quedan {pesos(recorrido.queda)}. El lugar sigue los criterios de priorización de las reglas de operación. La fecha de envío separa a quienes quedan iguales. En Restauración, las reglas asignan el recurso por la fecha de registro y la preferencia se usa en el mismo día. El recorrido usa el monto completo y no propone hectáreas parciales. Si el siguiente ya no cabe, ese y los de después pasan a espera. El lugar no se arrastra.</p>
       <div className="tabla" style={{ overflowX: 'auto', marginTop: 8 }}>
         <table>
           <thead><tr><th>Lugar</th><th>Folio</th><th>Predio</th><th>Municipio</th><th>Delegación</th><th>Factores del lugar</th><th>Superficie</th><th>Monto</th><th>Lista</th></tr></thead>
@@ -880,8 +880,8 @@ function ajustesGuardados(filas: Fila[]) {
   return inicial;
 }
 
-function resumenTarjeta(programa: string, filas: Fila[], ajustes: Record<number, string>, bolsas: Record<string, number>) {
-  const recorrido = recorrer(programa, filas, ajustes, bolsas);
+function resumenTarjeta(programa: string, filas: Fila[], ajustes: Record<number, string>, bolsas: Record<string, number>, saldos: Record<string, number>) {
+  const recorrido = recorrer(programa, filas, ajustes, bolsas, saldos);
   const conRecurso = recorrido.ordenadas.filter((item) => item.corte === 'beneficiario').length;
   const enEspera = recorrido.ordenadas.filter((item) => item.corte === 'espera').length;
   return `${conRecurso} con recurso, ${enEspera} en espera`;
@@ -891,6 +891,7 @@ export function ListasCalculadas({ ajustar, votar = false }: { ajustar: boolean;
   const [filas, setFilas] = useState<Fila[]>([]);
   const [ajustes, setAjustes] = useState<Record<number, string>>({});
   const [bolsas, setBolsas] = useState<Record<string, number>>(BOLSA);
+  const [saldos, setSaldos] = useState<Record<string, number>>(BOLSA);
   const [programa, setPrograma] = useState<string>('CC');
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(true);
@@ -899,13 +900,18 @@ export function ListasCalculadas({ ajustar, votar = false }: { ajustar: boolean;
   useEffect(() => {
     Promise.all([
       apiTramite<Fila[]>('/listas/solicitudes'),
-      apiTramite<{ programas: { programa: string; techo: number }[] }>('/finanzas/presupuesto?programa=CC'),
+      apiTramite<{ programas: { programa: string; techo: number; queda: number }[] }>('/finanzas/presupuesto?programa=CC'),
     ]).then(([datos, presupuesto]) => {
       setFilas(datos);
       setAjustes(ajustesGuardados(datos));
-      const vigentes = { ...BOLSA };
-      presupuesto.programas.forEach((item) => { vigentes[item.programa] = item.techo; });
-      setBolsas(vigentes);
+      const techos = { ...BOLSA };
+      const libres = { ...BOLSA };
+      presupuesto.programas.forEach((item) => {
+        techos[item.programa] = item.techo;
+        libres[item.programa] = item.queda;
+      });
+      setBolsas(techos);
+      setSaldos(libres);
     }).catch((causa) => setError(mensaje(causa))).finally(() => setCargando(false));
   }, []);
 
@@ -924,18 +930,19 @@ export function ListasCalculadas({ ajustar, votar = false }: { ajustar: boolean;
                 className={programa === clave ? 'technical-tab selected' : 'technical-tab'}
                 onClick={() => setPrograma(clave)}
               >
-                <strong>{pesos(bolsas[clave] ?? 0)}</strong>
+                <strong>{pesos(saldos[clave] ?? 0)}</strong>
                 <small>{CORTO[clave]}</small>
-                <small>{resumenTarjeta(clave, filas, ajustes, bolsas)}</small>
+                <small>{resumenTarjeta(clave, filas, ajustes, bolsas, saldos)}</small>
               </button>
             ))}
           </div>
-          <p className="nota">La cifra de cada apartado es la bolsa vigente del ejercicio. Parte de la suma de las listas publicadas en 2026 y cambia con la bolsa asignada, las aportaciones, los reintegros y las adecuaciones. El área técnica y el comité leen la misma bolsa. La superficie asignada queda en el expediente.</p>
+          <p className="nota">La cifra de cada apartado es la bolsa del ejercicio, la misma de la tarjeta de Finanzas. La sección de abajo recorre la lista con esa bolsa. No la compara con un techo anterior ni la presenta como lo que sobró.</p>
           <TablaPrograma
             programa={programa}
             filas={filas}
             ajustes={ajustes}
             bolsas={bolsas}
+            saldos={saldos}
             onAjuste={ajustar ? (id, valor) => {
               setAjustes((actual) => ({ ...actual, [id]: valor }));
               window.clearTimeout(esperas.current[id]);
@@ -1046,6 +1053,7 @@ type ConvocatoriaLista = { id: number; titulo: string; estado: string; programas
 export function PublicacionListas() {
   const [filas, setFilas] = useState<Fila[]>([]);
   const [bolsas, setBolsas] = useState<Record<string, number>>(BOLSA);
+  const [saldos, setSaldos] = useState<Record<string, number>>(BOLSA);
   const [programa, setPrograma] = useState('CC');
   const [actas, setActas] = useState<Record<string, boolean>>({});
   const [ajustes, setAjustes] = useState<Record<number, string>>({});
@@ -1064,13 +1072,18 @@ export function PublicacionListas() {
     setActas(leerJson<Record<string, boolean>>(CLAVE_ACTAS, {}));
     Promise.all([
       apiTramite<Fila[]>('/listas/solicitudes'),
-      apiTramite<{ programas: { programa: string; techo: number }[] }>('/finanzas/presupuesto?programa=CC'),
+      apiTramite<{ programas: { programa: string; techo: number; queda: number }[] }>('/finanzas/presupuesto?programa=CC'),
     ]).then(([datos, presupuesto]) => {
       setFilas(datos);
       setAjustes(ajustesGuardados(datos));
-      const vigentes = { ...BOLSA };
-      presupuesto.programas.forEach((item) => { vigentes[item.programa] = item.techo; });
-      setBolsas(vigentes);
+      const techos = { ...BOLSA };
+      const libres = { ...BOLSA };
+      presupuesto.programas.forEach((item) => {
+        techos[item.programa] = item.techo;
+        libres[item.programa] = item.queda;
+      });
+      setBolsas(techos);
+      setSaldos(libres);
     }).catch((causa) => setError(mensaje(causa))).finally(() => setCargando(false));
     apiTramite<ConvocatoriaLista[]>('/convocatorias').then(setConvocatorias).catch(() => setConvocatorias([]));
   }, []);
@@ -1078,7 +1091,8 @@ export function PublicacionListas() {
   const opciones = convocatorias.filter((fila) => fila.estado === 'publicada' && fila.programas.some((item) => item.clave === programa));
   const elegida = opciones.some((fila) => String(fila.id) === convocatoriaId) ? convocatoriaId : (opciones[0] ? String(opciones[0].id) : '');
   const deLaConvocatoria = filas.filter((fila) => String(fila.convocatoria_id ?? '') === elegida);
-  const recorrido = recorrer(programa, deLaConvocatoria, ajustes, bolsas);
+  const publicada = yaPublicada || deLaConvocatoria.some((fila) => Boolean(fila.resolucion));
+  const recorrido = recorrer(programa, deLaConvocatoria, ajustes, bolsas, saldos);
   const beneficiarios = recorrido.ordenadas.filter((item) => item.corte === 'beneficiario');
   const espera = recorrido.ordenadas.filter((item) => item.corte === 'espera' || item.corte === 'sin_cuota');
 
@@ -1129,7 +1143,7 @@ export function PublicacionListas() {
                     <h2>Beneficiarios de {PROGRAMAS[programa]}</h2>
                     <p className="nota">Delegación, folio, municipio, modalidad, superficie asignada, monto y subtotal.</p>
                   </div>
-                  <span className="estado">{pesos(usado)} de {pesos(recorrido.bolsa)}</span>
+                  <span className="estado">{pesos(recorrido.bolsa)} bolsa del ejercicio</span>
                 </div>
                 <BarraBolsa bolsa={recorrido.bolsa} queda={recorrido.queda} />
                 <div className="tabla" style={{ overflowX: 'auto', marginTop: 12 }}>
@@ -1201,7 +1215,7 @@ export function PublicacionListas() {
               </section>
               <section className="bloque">
                 <h2>Convocatoria</h2>
-                <p className="nota">{yaPublicada ? 'La lista ya publicada permanece. Esta sesión agrega otra lista completa del programa, con su propio acuerdo.' : 'Las tres listas de este programa quedan en la convocatoria publicada. Quien solicitó lee el resultado en Avisos. Quien no cambia de lugar en una lista posterior conserva su resolución.'}</p>
+                <p className="nota">{publicada ? 'Ya hay una lista de este programa. Esta sesión no repite la primera: elige asignación posterior, reasignación o corrección, y un acuerdo distinto. Si el acta es la de la lista anterior, abre otra sesión.' : 'Las tres listas de este programa quedan en la convocatoria publicada. Quien solicitó lee el resultado en Avisos. Quien no cambia de lugar en una lista posterior conserva su resolución.'}</p>
                 {opciones.length === 0 ? <p className="nota">Este programa no tiene una convocatoria publicada.</p> : (
                   <>
                     <label className="campo">Convocatoria
@@ -1209,22 +1223,22 @@ export function PublicacionListas() {
                         {opciones.map((fila) => <option key={fila.id} value={fila.id}>{fila.titulo}</option>)}
                       </select>
                     </label>
-                    {yaPublicada ? <label className="campo">Tipo de publicación
+                    {publicada ? <label className="campo">Tipo de publicación
                       <select value={tipo} onChange={(evento) => setTipo(evento.target.value)}>
                         <option value="asignacion_posterior">Asignación posterior</option>
                         <option value="reasignacion">Reasignación</option>
                         <option value="correccion">Corrección</option>
                       </select>
                     </label> : null}
-                    {yaPublicada && (tipo === 'reasignacion' || tipo === 'correccion') ? <label className="campo">Motivo del acuerdo<textarea value={motivo} onChange={(evento) => setMotivo(evento.target.value)} /></label> : null}
-                    {yaPublicada && tipo === 'reasignacion' && (programa === 'RHF' || programa === 'MFS') ? <label className="opcion"><input type="checkbox" checked={audiencia} onChange={(evento) => setAudiencia(evento.target.checked)} />En el expediente consta la garantía de audiencia.</label> : null}
+                    {publicada && (tipo === 'reasignacion' || tipo === 'correccion') ? <label className="campo">Motivo del acuerdo<textarea value={motivo} onChange={(evento) => setMotivo(evento.target.value)} /></label> : null}
+                    {publicada && tipo === 'reasignacion' && (programa === 'RHF' || programa === 'MFS') ? <label className="opcion"><input type="checkbox" checked={audiencia} onChange={(evento) => setAudiencia(evento.target.checked)} />En el expediente consta la garantía de audiencia.</label> : null}
                     <button type="button" className="btn btn-primary" style={{ marginTop: 12 }} disabled={ocupado || !elegida} onClick={() => {
                       const acta = leerActa(programa);
                       setError('');
                       setOcupado(true);
                       apiTramite(`/comite/convocatorias/${elegida}/listas`, { method: 'POST', body: JSON.stringify({
                         programa,
-                        tipo: yaPublicada ? tipo : 'primera',
+                        tipo: publicada ? tipo : 'primera',
                         sesion: acta.sesion,
                         acuerdo: acta.acuerdo,
                         fecha: acta.fecha,
@@ -1235,7 +1249,7 @@ export function PublicacionListas() {
                         .then(() => setPublicado(opciones.find((fila) => String(fila.id) === elegida)?.titulo || 'la convocatoria'))
                         .catch((causa) => setError(mensaje(causa)))
                         .finally(() => setOcupado(false));
-                    }}>{ocupado ? 'Publicando...' : yaPublicada ? 'Publicar la lista de esta sesión' : 'Publicar en la convocatoria'}</button>
+                    }}>{ocupado ? 'Publicando...' : publicada ? 'Publicar la lista de esta sesión' : 'Publicar en la convocatoria'}</button>
                     {publicado ? <p className="nota">Las listas quedaron en <Link to={`/tramite/convocatorias/${elegida}`}>{publicado}</Link>. Quien cambió de lugar lee el aviso nuevo. La lista anterior sigue en la convocatoria.</p> : null}
                     {recorrido.pendientes ? <p className="nota">Las solicitudes que todavía no tienen los dos dictámenes no entran a esta publicación.</p> : null}
                   </>
