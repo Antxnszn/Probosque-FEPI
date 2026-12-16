@@ -9,6 +9,7 @@ from app.api.rutas.pedidos import router as pedidos_router
 from app.api.rutas.presupuesto import router as presupuesto_router
 from app.api.rutas.reintegro import router as reintegro_router
 from app.api.rutas.seguimiento import router as seguimiento_router
+from app.api.rutas.catalogos import router as catalogos_router
 from app.api.rutas.sistema import router as sistema_router
 from app.api.rutas.solicitudes import router as solicitudes_router
 from app.infraestructura.clientes.http import trazar
@@ -31,3 +32,4 @@ app.include_router(cierre_router)
 app.include_router(presupuesto_router)
 app.include_router(reintegro_router)
 app.include_router(sistema_router)
+app.include_router(catalogos_router)

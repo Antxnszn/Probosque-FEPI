@@ -853,3 +853,8 @@ async def enviar(solicitud_id: int, cuenta: Cuenta = Depends(cuenta_actual)):
         cuenta,
         {"documentos": documentos},
     )
+
+
+@router.get("/catalogos/codigo-postal/{codigo}")
+async def catalogo_codigo_postal(codigo: str, cuenta: Cuenta = Depends(cuenta_actual)):
+    return await pedir("GET", f"/interno/v1/catalogos/codigo-postal/{codigo}", cuenta)

@@ -966,6 +966,7 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
   const firmaPoligono = useRef<string | null>(null);
   const firmaDomicilio = useRef<string | null>(null);
   const [partes, setPartes] = useState<{ shp?: File; shx?: File; dbf?: File }>({});
+  const [colonias, setColonias] = useState<Record<string, string[]>>({});
   const [marcas, setMarcas] = useState<Record<number, MarcaDoc>>(() => {
     const lista = cuenta?.puesto === 'delegacion' ? solicitud?.revision_delegacion : cuenta?.puesto === 'unidad_juridica' ? solicitud?.revision_juridica : [];
     return Object.fromEntries((lista || []).map((item) => [item.archivo_id, item.borrador || { correcto: item.correcto, nota: item.nota || '', version: 0 }]));
@@ -1053,6 +1054,24 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
       const sinEste = actual.filter((item) => item !== 'ninguno' && item !== id);
       return actual.includes(id) ? sinEste : [...sinEste, id];
     });
+  }
+
+  async function completarCodigoPostal(papel: string, persona: Persona) {
+    const codigo = persona.codigo_postal.trim();
+    if (!/^\d{5}$/.test(codigo)) return;
+    try {
+      const datos = await apiTramite<{ estado: string; municipio: string; ciudad: string; asentamientos: { nombre: string }[] }>(`/catalogos/codigo-postal/${codigo}`);
+      setColonias((actual) => ({ ...actual, [papel]: datos.asentamientos.map((item) => item.nombre) }));
+      actualizar(papel, {
+        ...persona,
+        entidad_domicilio: datos.estado,
+        municipio_domicilio: datos.municipio,
+        localidad_domicilio: datos.ciudad || persona.localidad_domicilio,
+        colonia: datos.asentamientos.length === 1 ? datos.asentamientos[0].nombre : persona.colonia,
+      });
+    } catch {
+      setColonias((actual) => ({ ...actual, [papel]: [] }));
+    }
   }
 
   function actualizar(papel: string, persona: Persona) {
@@ -1424,7 +1443,7 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
                 </div>
               ) : null}
               {paso === 4 ? (
-                <Registro502 personas={personasDelRegistro(tipo, personas)} marcar={marcarFaltantes} onChange={actualizar} />
+                <Registro502 personas={personasDelRegistro(tipo, personas)} marcar={marcarFaltantes} onChange={actualizar} colonias={colonias} onCodigoPostal={completarCodigoPostal} />
               ) : null}
               {paso === 5 ? (
                 <div>
@@ -1577,7 +1596,7 @@ function personasIniciales(solicitud: Solicitud | null) {
   });
 }
 
-function Registro502({ personas, marcar, onChange }: { personas: Persona[]; marcar?: boolean; onChange: (papel: string, persona: Persona) => void }) {
+function Registro502({ personas, marcar, onChange, colonias, onCodigoPostal }: { personas: Persona[]; marcar?: boolean; onChange: (papel: string, persona: Persona) => void; colonias: Record<string, string[]>; onCodigoPostal: (papel: string, persona: Persona) => void }) {
   if (personas.length === 0) return <p className="helper">Primero se captura el nombre en Solicitante.</p>;
   return (
     <div>
@@ -1665,7 +1684,17 @@ function Registro502({ personas, marcar, onChange }: { personas: Persona[]; marc
             </div>
             <div className="field-row">
               <div className="field-group"><Texto etiqueta="Referencia" valor={persona.referencia_domicilio} placeholder="" onChange={(valor) => cambiar('referencia_domicilio', valor)} /></div>
-              <div className="field-group"><Texto etiqueta="Colonia" valor={persona.colonia} placeholder="" onChange={(valor) => cambiar('colonia', valor)} /></div>
+              <div className="field-group">
+                {colonias[persona.papel]?.length > 1 ? (
+                  <>
+                    <label>Colonia</label>
+                    <select value={persona.colonia} onChange={(evento) => cambiar('colonia', evento.target.value)}>
+                      <option value="">Colonia</option>
+                      {colonias[persona.papel].map((nombre) => <option key={nombre} value={nombre}>{nombre}</option>)}
+                    </select>
+                  </>
+                ) : <Texto etiqueta="Colonia" valor={persona.colonia} placeholder="" onChange={(valor) => cambiar('colonia', valor)} />}
+              </div>
             </div>
             <div className="field-row">
               <div className="field-group"><Texto etiqueta="Localidad" valor={persona.localidad_domicilio} placeholder="" onChange={(valor) => cambiar('localidad_domicilio', valor)} /></div>
@@ -1674,7 +1703,11 @@ function Registro502({ personas, marcar, onChange }: { personas: Persona[]; marc
             <div className="field-row">
               <div className="field-group"><Texto etiqueta="Entidad" valor={persona.entidad_domicilio} placeholder="" onChange={(valor) => cambiar('entidad_domicilio', valor)} /></div>
               <div className="field-group">
-                <Texto etiqueta="Código postal" valor={persona.codigo_postal} placeholder="" requerido falta={Boolean(marcar && !/^\d{5}$/.test(persona.codigo_postal.trim()))} onChange={(valor) => cambiar('codigo_postal', valor.replace(/\D/g, '').slice(0, 5))} />
+                <Texto etiqueta="Código postal" valor={persona.codigo_postal} placeholder="" requerido falta={Boolean(marcar && !/^\d{5}$/.test(persona.codigo_postal.trim()))} onChange={(valor) => {
+                  const limpio = valor.replace(/\D/g, '').slice(0, 5);
+                  cambiar('codigo_postal', limpio);
+                  if (/^\d{5}$/.test(limpio)) onCodigoPostal(persona.papel, { ...persona, codigo_postal: limpio });
+                }} />
                 {persona.codigo_postal.trim() && !/^\d{5}$/.test(persona.codigo_postal.trim()) ? <p className="aviso">El código postal lleva 5 dígitos.</p> : null}
               </div>
             </div>

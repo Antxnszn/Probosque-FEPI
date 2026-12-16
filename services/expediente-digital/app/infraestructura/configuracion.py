@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     metricas_cierre_url: str = "http://127.0.0.1:8015"
     espera_evaluacion: float = 15
     archivos_dir: str = "/var/probosque/tramite"
+    catalogo_postal: str = ""
 
 
 settings = Settings()

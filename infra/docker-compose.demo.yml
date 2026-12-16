@@ -65,6 +65,7 @@ services:
       DATABASE_URL: postgresql+asyncpg://fepi_convocatorias:demo_local_solo_pruebas@db:5432/fepi_convocatorias
       INTERNO_TOKEN: demo_local_token
       ARCHIVOS_DIR: /datos
+      CATALOGO_POSTAL: /workspace/data/catalogo_postal/cpdescarga.txt
       UV_PROJECT_ENVIRONMENT: /app/.venv
       PYTHONPATH: /workspace/services/convocatorias
       PYTHONDONTWRITEBYTECODE: "1"
@@ -87,6 +88,7 @@ services:
       FORMALIZACION_SEGUIMIENTO_URL: http://formalizacion-seguimiento:8014
       METRICAS_CIERRE_URL: http://metricas-cierre:8015
       ARCHIVOS_DIR: /datos
+      CATALOGO_POSTAL: /workspace/data/catalogo_postal/cpdescarga.txt
       UV_PROJECT_ENVIRONMENT: /app/.venv
       PYTHONPATH: /workspace/services/expediente-digital
       PYTHONDONTWRITEBYTECODE: "1"

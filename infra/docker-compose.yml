@@ -233,8 +233,10 @@ services:
       FORMALIZACION_SEGUIMIENTO_URL: http://formalizacion-seguimiento:8014
       METRICAS_CIERRE_URL: http://metricas-cierre:8015
       ARCHIVOS_DIR: /var/probosque/tramite
+      CATALOGO_POSTAL: /var/probosque/catalogos/cpdescarga.txt
     volumes:
       - tramite_archivos:/var/probosque/tramite
+      - ../data/catalogo_postal:/var/probosque/catalogos:ro
     depends_on:
       db-init:
         condition: service_completed_successfully

@@ -31,6 +31,7 @@ from app.aplicacion.revision import (
     texto_correccion,
 )
 from app.general.acceso import puede_editar, puede_ver
+from app.general.domicilios import validar_personas as validar_domicilios
 from app.general.errores import Conflicto, DatoInvalido, NoEncontrado
 from app.general.geometria import vertices_de
 from app.general.superficie import numero_superficie
@@ -45,6 +46,7 @@ from app.general.postulacion import (
 )
 from app.general.requisitos_documentales import requisitos_documentales
 from app.infraestructura.documentos.archivos import guardar_pdf_subido
+from app.infraestructura.catalogos import postal
 from app.infraestructura.clientes import dictaminacion
 from app.infraestructura.documentos.acuse import (
     PROGRAMAS,
@@ -295,6 +297,7 @@ def consultar_requisitos(db: Session, cuerpo: ConsultaRequisitosEntrada, quien: 
 
 def crear(db: Session, cuerpo: SolicitudEntrada, quien: dict) -> Solicitud:
     validar_solicitud(cuerpo)
+    validar_domicilios(cuerpo.personas, postal.consultar)
     postulacion_de(cuerpo.programa)
     fila = Solicitud(
         cuenta_id=quien["id"],
@@ -329,6 +332,7 @@ def detalle(db: Session, solicitud_id: int, quien: dict) -> tuple[Solicitud, str
 def cambiar(db: Session, solicitud_id: int, cuerpo: SolicitudEntrada, quien: dict) -> Solicitud:
     fila = editable(vista(carga(db, solicitud_id), quien), quien)
     validar_solicitud(cuerpo)
+    validar_domicilios(cuerpo.personas, postal.consultar)
     postulacion_de(cuerpo.programa)
     fila.tipo = cuerpo.tipo
     fila.nombre_solicitante = nombre_titular(cuerpo.personas)
@@ -1027,6 +1031,7 @@ def pedir_correccion(db: Session, solicitud_id: int, cuerpo, quien: dict) -> Sol
 
 def enviar(db: Session, solicitud_id: int, cuerpo, quien: dict) -> Solicitud:
     fila = editable(vista(carga(db, solicitud_id), quien), quien)
+    validar_domicilios(fila.personas, postal.consultar)
     validar_participacion(fila)
     requisitos = requisitos_documentales(fila, fila.personas, fila.documentos, cuerpo.documentos)
     validar_envio(fila, requisitos)
