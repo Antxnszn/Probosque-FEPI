@@ -354,7 +354,11 @@ def _hectareas(fila: Solicitud):
     asignada = _asignada(fila)
     if asignada is not None:
         return asignada
-    return numero_superficie(fila.superficie_ha)
+    registro = dict(fila.validacion_superficie or {})
+    factible = numero_superficie(dict(registro.get("dictamen_superficie") or {}).get("superficie_factible"))
+    if factible is not None:
+        return factible
+    return None
 
 
 def _falta_proyecto(fila: Solicitud) -> bool:

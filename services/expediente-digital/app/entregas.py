@@ -63,6 +63,8 @@ def _monto_reglas(fila: Solicitud) -> Decimal | None:
     if fila.programa == "CC":
         if hectareas is None:
             return None
+        if hectareas < 1:
+            return Decimal("0.00")
         return _dinero(min(hectareas, Decimal("200")) * Decimal("2000"))
     if fila.programa == "PSA":
         visita = dict((fila.informe_visita or {}).get("datos") or {})
