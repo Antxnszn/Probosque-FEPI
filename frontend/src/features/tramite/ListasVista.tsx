@@ -58,7 +58,7 @@ type Fila = {
   informe_visita?: { datos?: Record<string, string | string[] | { concepto?: string; zona?: string }> } | null;
   dictamen_juridico?: string;
   dictamen_tecnico?: string;
-  dictamen_superficie?: { superficie_factible?: string | null; superficie_asignada?: string | null } | null;
+  dictamen_superficie?: { superficie_factible?: string | null; superficie_asignada?: string | null; puntuacion?: number } | null;
   superficie_ha?: number;
   entregado_en?: string | null;
   creado_en?: string | null;
@@ -214,9 +214,13 @@ function lugarPsa(fila: Fila): Lugar {
   puntos += fila.tiene_certificado ? 14 : 5;
   partes.push(fila.tiene_certificado ? 'certificado 14' : 'sin certificado 5');
   const dano = ['incendio', 'tala', 'plagas'].filter((clave) => plano[clave] === 'no').length;
+  const guardada = puntuacionGuardada(fila);
+  const orden = guardada ?? puntos;
   return {
-    claves: [puntos, agua?.rio || 0, cobertura?.alta ? 1 : 0, plano.cambio_suelo === 'si' ? 1 : 0, dano, rangoGrupo(fila)],
-    texto: `${puntos} puntos de la tabla publicada que ya están en la visita: ${partes.join(', ')}. Área natural, índice de deforestación, acuífero, apoyo anterior y otro pago se califican en gabinete y no suman aquí. Si empatan los puntos, se usan el río, la cobertura de 75 a 100 %, el cambio de uso, el menor daño y el grupo. Después gana quien envió primero.`,
+    claves: [orden, agua?.rio || 0, cobertura?.alta ? 1 : 0, plano.cambio_suelo === 'si' ? 1 : 0, dano, rangoGrupo(fila)],
+    texto: guardada != null
+      ? `${guardada} puntos de gabinete guardados en el dictamen. La visita suma ${puntos}: ${partes.join(', ') || 'sin renglones'}. Si empatan, se usan el río, la cobertura, el cambio de uso, el menor daño y el grupo.`
+      : `${puntos} puntos de la tabla publicada que ya están en la visita: ${partes.join(', ')}. Área natural, índice de deforestación, acuífero, apoyo anterior y otro pago se califican en gabinete y no suman aquí. Si empatan los puntos, se usan el río, la cobertura de 75 a 100 %, el cambio de uso, el menor daño y el grupo. Después gana quien envió primero.`,
   };
 }
 
@@ -260,10 +264,24 @@ function lugarPs(fila: Fila): Lugar {
 function lugarMfs(fila: Fila): Lugar {
   const superficie = superficieDictamen(fila) || 0;
   const grupo = rangoGrupo(fila);
+  const guardada = puntuacionGuardada(fila);
   return {
-    claves: [superficie, grupo],
-    texto: `La tabla de 100 puntos se califica en gabinete y no está en el expediente. Con lo capturado, el lugar lo da la mayor superficie factible (${superficie.toLocaleString('es-MX', { maximumFractionDigits: 2 })} ha) y después ${textoGrupo(fila)}. Si empatan, gana quien envió primero.`,
+    claves: guardada != null ? [guardada, superficie, grupo] : [superficie, grupo],
+    texto: guardada != null
+      ? `${guardada} puntos de gabinete guardados en el dictamen. Si empatan, gana la mayor superficie factible y después ${textoGrupo(fila)}.`
+      : `La puntuación de gabinete todavía no está en el dictamen. Con lo capturado, el lugar lo da la mayor superficie factible (${superficie.toLocaleString('es-MX', { maximumFractionDigits: 2 })} ha) y después ${textoGrupo(fila)}. Si empatan, gana quien envió primero.`,
   };
+}
+
+function organoDe(programa: string) {
+  if (programa === 'PSA') return 'Comité Técnico del FIPASAHEM';
+  if (programa === 'MFS') return 'Comité de Manejo Forestal Sustentable';
+  return 'Comité de Admisión';
+}
+
+function puntuacionGuardada(fila: Fila) {
+  const valor = fila.dictamen_superficie?.puntuacion;
+  return typeof valor === 'number' ? valor : null;
 }
 
 function lugarDe(programa: string, fila: Fila): Lugar {
@@ -809,7 +827,7 @@ function VotoSesion({ programa }: { programa: string }) {
 
   return (
     <section className="bloque">
-      <h2>Voto de la sesión de {CORTO[programa]}</h2>
+      <h2>Voto de la sesión de {organoDe(programa)}</h2>
       <p className="nota">{comite.nota} El acta reúne beneficiarios, espera y no factibles de este programa. Cada programa firma la suya.</p>
       {comite.reglamento ? (
         <label className="opcion" style={{ marginTop: 12 }}>

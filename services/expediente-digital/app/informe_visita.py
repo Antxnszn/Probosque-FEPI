@@ -232,6 +232,8 @@ def validar(fila, cuerpo):
             raise HTTPException(422, 'El polígono de restauración queda fuera del polígono de la solicitud')
         if resultado.get('dibujo_poligonos'):
             resultado['poligonos'] = [str(superficie_ha([(float(punto['lng']), float(punto['lat'])) for punto in anillo] + [(float(anillo[0]['lng']), float(anillo[0]['lat']))])) for anillo in resultado['dibujo_poligonos']]
+    if cuerpo.estado == 'finalizado' and fila.programa == 'RHF' and any(Decimal(str(item)) < Decimal('0.25') for item in resultado.get('poligonos') or []):
+        raise HTTPException(422, 'En Restauración un polígono no puede ser menor de 0.25 ha')
     if 'sobrevivencia' in resultado:
         claves = ('preservacion_2023', 'preservacion_2024', 'preservacion_2025') if fila.programa == 'RHF' else ('mantenimiento_2023', 'mantenimiento_2024', 'mantenimiento_2025')
         if not any(str((fila.datos_tecnicos or {}).get(k, '')).strip() not in ('', '0', '0.0') for k in claves):

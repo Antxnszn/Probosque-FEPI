@@ -23,6 +23,7 @@ NOMBRES = {
 }
 CORTOS = {"CC": "Carbono", "PSA": "PSAHEM", "RHF": "Restauración", "PS": "Plantaciones", "MFS": "Manejo"}
 TIPOS = {"bolsa_asignada", "aportacion", "reintegro", "adecuacion"}
+RECURSO = {"CC": "ordinario", "PSA": "fideicomiso", "RHF": "ordinario", "PS": "ordinario", "MFS": "ordinario"}
 ORIGENES = {"federacion": "Federación", "estado": "Estado", "municipio": "Municipio", "particular": "Particular"}
 SUMAN = {"aportacion", "reintegro"}
 RESTAN = {"adecuacion", "lista_publicada"}
@@ -187,10 +188,13 @@ def _filas(programa: str, movimientos: list[MovimientoPresupuesto]) -> list[dict
 
 def _nota(programa: str, bolsa: bool) -> str:
     if programa == "PSA":
-        return "El reintegro queda en la cuenta del fideicomiso."
-    if bolsa:
-        return "Bolsa asignada al ejercicio."
-    return "Suma de listas publicadas 2026."
+        return "Fideicomiso FIPASAHEM. El reintegro queda en esa cuenta y no pasa a un presupuesto ordinario."
+    base = "Bolsa asignada al ejercicio." if bolsa else "Suma de listas publicadas 2026."
+    if programa == "PS":
+        return f"{base} El concepto III es planta y asesoría y no entra a esta bolsa."
+    if programa in {"RHF", "PS"}:
+        return f"{base} La planta de vivero es recurso en especie y no entra a esta bolsa."
+    return base
 
 
 def lectura(db: Session, programa: str) -> dict:
@@ -210,6 +214,7 @@ def lectura(db: Session, programa: str) -> dict:
             "techo": max(0, techo),
             "queda": max(0, saldo),
             "bolsa_registrada": any(item.tipo == "bolsa_asignada" for item in filas),
+            "recurso": RECURSO[clave],
             "nota": _nota(clave, any(item.tipo == "bolsa_asignada" for item in filas)),
         })
     elegido = next(item for item in programas if item["programa"] == programa)
@@ -219,6 +224,7 @@ def lectura(db: Session, programa: str) -> dict:
         "techo": elegido["techo"],
         "queda": elegido["queda"],
         "bolsa_registrada": elegido["bolsa_registrada"],
+        "recurso": elegido["recurso"],
         "nota": elegido["nota"],
         "programas": programas,
         "movimientos": _filas(programa, por_programa[programa]),

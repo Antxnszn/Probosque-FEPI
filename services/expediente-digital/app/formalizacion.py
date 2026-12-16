@@ -384,6 +384,8 @@ def _piezas_adhesion(fila: Solicitud) -> list[tuple[str, str, str]]:
     extra = ANEXOS_ADHESION.get(fila.programa)
     if extra:
         piezas.append(extra)
+    if _falta_proyecto(fila):
+        piezas.append(("proyecto", "proyecto_tecnico_ajustado", "PTRFI ajustado"))
     if pide_clabe(fila):
         piezas.append(("documento_bancario", "documento_bancario", "Documento bancario"))
     return piezas
@@ -527,6 +529,7 @@ def _datos_bancarios(fila: Solicitud, banco: str, cuenta: str, clabe: str) -> di
 @router.post("/tecnica/adhesion/{solicitud_id}", status_code=201)
 def guardar_adhesion(solicitud_id: int, instrumento: str = Form("adhesion"), archivo: UploadFile | None = File(None),
                      metas: UploadFile | None = File(None), asesor: UploadFile | None = File(None),
+                     proyecto: UploadFile | None = File(None),
                      documento_bancario: UploadFile | None = File(None), banco: str = Form(""),
                      cuenta: str = Form(""), clabe: str = Form(""),
                      db: Session = Depends(sesion), quien: dict = Depends(actor)):
@@ -535,14 +538,12 @@ def guardar_adhesion(solicitud_id: int, instrumento: str = Form("adhesion"), arc
     fila = _exigir_beneficiaria(fila)
     if fila.estado != "resuelta" or (fila.contrato is not None and fila.contrato.formalizado):
         raise HTTPException(status_code=409, detail="El contrato ya quedó formalizado")
-    if _falta_proyecto(fila):
-        raise HTTPException(status_code=409, detail="El contrato espera el proyecto técnico ajustado")
     if _documento(fila, CLASE_CONTRATO) is not None:
         raise HTTPException(status_code=409, detail="El contrato ya está en el expediente")
     if fila.programa == "PSA" and instrumento not in {"adhesion", "convenio"}:
         raise HTTPException(status_code=422, detail="El instrumento es contrato de adhesión o convenio de concertación")
     titulo_contrato = "Convenio de concertación" if fila.programa == "PSA" and instrumento == "convenio" else "Contrato de adhesión"
-    cargas = {"archivo": archivo, "metas": metas, "asesor": asesor, "documento_bancario": documento_bancario}
+    cargas = {"archivo": archivo, "metas": metas, "asesor": asesor, "proyecto": proyecto, "documento_bancario": documento_bancario}
     for clave, clase, titulo in _piezas_adhesion(fila):
         llega = cargas.get(clave)
         if not any(documento.clase == clase for documento in fila.documentos) and (llega is None or not (llega.filename or "").strip()):

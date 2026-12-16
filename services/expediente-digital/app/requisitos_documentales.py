@@ -60,8 +60,15 @@ def requisitos_documentales(solicitud, personas, archivos, _documentos_convocato
             agregar(f"comprobante:{papel}", f"Comprobante de domicilio: {etiqueta}", "comprobante", persona=persona, condicion="Identificación sin domicilio")
 
     documentacion_previa = programa == "RHF" and bool(_valor(solicitud, "documentacion_en_probosque", False))
-    agregar("tenencia", "Acreditación de propiedad o posesión", "tenencia", obligatorio=not documentacion_previa,
+    tenencia = {
+        "CC": "Tenencia: carpeta básica, PHINA, ADDATE, escritura, título o constancia municipal",
+        "PSA": "Acreditación de la tenencia del predio",
+    }.get(programa, "Acreditación de propiedad o posesión")
+    agregar("tenencia", tenencia, "tenencia", obligatorio=not documentacion_previa,
             condicion="Documentación previa vigente" if documentacion_previa else "Siempre")
+    if programa == "CC":
+        agregar("fo_pb_501_llenado", "FO-PB-501. Solicitud única", "fo_pb_501_llenado", obligatorio=False, condicion="El sistema lo llena al enviar")
+        agregar("fo_pb_502_llenado", "FO-PB-502", "fo_pb_502_llenado", obligatorio=False, condicion="El sistema lo llena al enviar")
     if tipo == "persona_juridica":
         agregar("acta_constitutiva", "Constitución y facultades de representación", "acta_constitutiva", condicion="Persona jurídica")
     if tipo == "nucleo_agrario":
@@ -81,6 +88,8 @@ def requisitos_documentales(solicitud, personas, archivos, _documentos_convocato
     if programa == "CC" and (positivo("maderable") or positivo("navideno")):
         agregar("registro_plantacion", "Registro de plantación", "registro_plantacion", obligatorio=False, pendiente=True, condicion="Plantación comercial")
     if programa == "MFS":
+        certificacion = any(datos.get(clave) == "si" for clave in ("fsc_grupal", "fsc_cadena", "fsc_mantenimiento_grupal", "fsc_mantenimiento_cadena", "fsc_ecosistemicos"))
         for clave, nombre in (("oficio_autorizacion", "Oficio de autorización o documento técnico unificado"), ("autorizacion_centro", "Autorización de funcionamiento"), ("carta_abastecimiento", "Carta de abastecimiento"), ("croquis_industria", "Croquis de la industria"), ("certificado_fsc", "Certificado FSC vigente")):
-            agregar(clave, nombre, clave, obligatorio=False, pendiente=True, condicion="Modalidad por confirmar")
+            obligatorio = certificacion and clave in {"oficio_autorizacion", "certificado_fsc"}
+            agregar(clave, nombre, clave, obligatorio=obligatorio, pendiente=not obligatorio, condicion="Certificación FSC" if obligatorio else "Modalidad por confirmar")
     return resultado

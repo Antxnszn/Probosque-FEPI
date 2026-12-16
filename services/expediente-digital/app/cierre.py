@@ -85,6 +85,14 @@ def _fecha_pase(fila: Solicitud) -> str:
     return documento.creado_en.date().isoformat()
 
 
+def _documentos_programa(fila: Solicitud) -> str:
+    from app.solicitudes import CIERRE_DELEGACION, INFORME
+    titulos = [titulo for _, _, titulo in (*INFORME.get(fila.programa, ()), *CIERRE_DELEGACION.get(fila.programa, ()))]
+    if not titulos:
+        return ""
+    return f" Documentos de este programa: {'; '.join(titulos)}."
+
+
 def _notas(fila: Solicitud) -> dict[str, str]:
     if fila.cierre_tipo == "reintegro" and fila.reintegro is not None:
         pagos = f"Primera ministración avisada y reintegro depositado de {_dinero(fila.reintegro.monto)}."
@@ -95,15 +103,15 @@ def _notas(fila: Solicitud) -> dict[str, str]:
             predio = f"Predio, municipio, delegación, {asignada:g} ha asignadas y {fila.reintegro.superficie_acreditada:g} ha acreditadas."
         elif fila.reintegro.superficie_acreditada is not None:
             predio = f"Predio, municipio, delegación y {fila.reintegro.superficie_acreditada:g} ha acreditadas."
-        administrativo = "Recepción, dictámenes, resolución y resultado de reintegro."
+        administrativo = f"Recepción, dictámenes, resolución y resultado de reintegro. {_documentos_programa(fila)}"
         if fila.reintegro.acuerdo:
-            administrativo = f"Recepción, dictámenes, resolución, acuerdo {fila.reintegro.acuerdo} y resultado de reintegro."
+            administrativo = f"Recepción, dictámenes, resolución, acuerdo {fila.reintegro.acuerdo} y resultado de reintegro. {_documentos_programa(fila)}"
         return {"pagos": pagos, "predio": predio, "administrativo": administrativo}
     pagos = "Primera y segunda ministración avisadas." if any(pedido.orden == 2 and pedido.estado == "avisado" for pedido in fila.pedidos) else "Ministración avisada."
     return {
         "pagos": pagos,
         "predio": "Predio, visita técnica y polígono del shapefile.",
-        "administrativo": "Recepción, dictámenes, resolución, paquete completo y resultado de cierre.",
+        "administrativo": f"Recepción, dictámenes, resolución, paquete completo y resultado de cierre.{_documentos_programa(fila)}",
     }
 
 

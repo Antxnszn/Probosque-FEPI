@@ -77,6 +77,27 @@ def test_calculo_y_persistencia(entorno, comprobada, diferencia, porcentaje, res
         assert resumen_superficie(fila)['comprobada'] == comprobada
 
 
+def test_carbono_rechaza_superficie_fuera_de_1_a_200(entorno):
+    client, _session = entorno
+    respuesta = client.put('/interno/v1/solicitudes/1/validacion-superficie', headers=cabeceras(), json={'comprobada': '0.5', 'observaciones': 'Por debajo del mínimo'})
+    assert respuesta.status_code == 422
+    assert '1 a 200' in respuesta.json()['detail']
+
+
+def test_reintegro_en_especie_no_entra_a_la_bolsa():
+    from decimal import Decimal
+    from app.modelos import Solicitud
+    from app.reintegro import entra_a_bolsa
+    from app.superficie import limite_superficie
+    assert entra_a_bolsa('RHF', '0.00') is False
+    assert entra_a_bolsa('PS', '0') is False
+    assert entra_a_bolsa('CC', '280000.00') is True
+    assert entra_a_bolsa('PSA', '100.00') is True
+    assert limite_superficie(Solicitud(programa='MFS'), Decimal('10')) is None
+    assert limite_superficie(Solicitud(programa='CC'), Decimal('10')) is None
+    assert '0.25' in limite_superficie(Solicitud(programa='RHF', superficie_ha=Decimal('1')), Decimal('0.10'))
+
+
 def test_cero_ausente_y_no_congruencia(entorno):
     client, Session = entorno
     ruta = '/interno/v1/solicitudes/1/validacion-superficie'

@@ -135,6 +135,14 @@ def test_un_programa_solo_tiene_una_convocatoria(entorno):
     assert cambio.status_code == 422
 
 
+def test_anexo_vacio_sigue_422_y_el_programa_de_la_convocatoria_entra(entorno):
+    ident = crear(entorno)
+    vacio = anexo(entorno, ident, programa='')
+    assert vacio.status_code == 422
+    assert 'programa' in vacio.json()['detail']
+    assert anexo(entorno, ident, programa='CC').status_code == 200
+
+
 def test_hu07_c1_a_c5_anexos_y_flujo_comite(entorno):
     ident = crear(entorno)
     assert pdf(entorno, ident).status_code == 200

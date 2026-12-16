@@ -36,6 +36,20 @@ def superficie_declarada(fila):
 _SIN_CAMBIO = object()
 
 
+def limite_superficie(fila, comprobada=None):
+    """Devuelve el motivo de rechazo, o None si la superficie cabe en la regla escrita del programa."""
+    programa = getattr(fila, "programa", None)
+    if programa == "CC" and comprobada is not None and (comprobada < 1 or comprobada > 200):
+        return "Capturando Carbono admite de 1 a 200 ha"
+    if programa == "RHF":
+        predio = numero_superficie(getattr(fila, "superficie_ha", None))
+        if predio is not None and predio < Decimal("0.5"):
+            return "Restauración pide un predio de al menos 0.5 ha"
+        if comprobada is not None and comprobada < Decimal("0.25"):
+            return "En Restauración un polígono no puede ser menor de 0.25 ha"
+    return None
+
+
 def resumen_superficie(fila, comprobada_nueva=_SIN_CAMBIO):
     registro = fila.validacion_superficie or {}
     clave, declarada_actual = superficie_declarada(fila)

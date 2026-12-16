@@ -57,6 +57,20 @@ def _porcentaje(caso: ReintegroCaso, fila: Solicitud) -> str:
     return f"{(Decimal(str(caso.superficie_acreditada)) / Decimal(str(asignada)) * 100).quantize(Decimal('1'))} %"
 
 
+def entra_a_bolsa(programa: str, monto: str) -> bool:
+    if programa in {"RHF", "PS"} and Decimal(str(monto or "0")) <= 0:
+        return False
+    return Decimal(str(monto or "0")) > 0
+
+
+def _medio(fila: Solicitud, monto: str) -> str:
+    if fila.programa == "PSA":
+        return "fideicomiso"
+    if not entra_a_bolsa(fila.programa, monto):
+        return "especie"
+    return "economico"
+
+
 def pieza(caso: ReintegroCaso, fila: Solicitud) -> dict:
     asignada = _hectareas(fila)
     return {
@@ -73,6 +87,8 @@ def pieza(caso: ReintegroCaso, fila: Solicitud) -> dict:
         "superficie_asignada": float(asignada) if asignada is not None else None,
         "porcentaje": _porcentaje(caso, fila),
         "monto": caso.monto,
+        "medio": _medio(fila, caso.monto),
+        "planta": "El costo oficial de la planta no establecida no entra a esta bolsa." if fila.programa in {"RHF", "PS"} else "",
         "acuerdo": caso.acuerdo or "",
         "fecha_acuerdo": caso.fecha_acuerdo.isoformat() if caso.fecha_acuerdo else "",
         "banco": caso.banco or "",
@@ -144,7 +160,7 @@ def aplicar_resultado(fila: Solicitud, visita: VisitaSeguimiento, resultado: str
         raise HTTPException(status_code=422, detail="Con el 70 % o más de la superficie asignada el resultado es la parte proporcional")
     pagos = db.scalars(select(PedidoPago).where(PedidoPago.solicitud_id == fila.id, PedidoPago.estado == "avisado")).all()
     total = sum((Decimal(pedido.monto) for pedido in pagos), Decimal("0"))
-    if total <= 0:
+    if total <= 0 and fila.programa not in {"RHF", "PS"}:
         raise HTTPException(status_code=422, detail="No hay una ministración avisada para reintegrar")
     for otra in fila.visitas:
         otra.cierre = False
@@ -263,15 +279,20 @@ def guardar_deposito(solicitud_id: int, db: Session = Depends(sesion), quien: di
         raise HTTPException(status_code=422, detail="El aviso de reintegro todavía no está")
     if caso.deposito_en:
         raise HTTPException(status_code=409, detail="El depósito ya está registrado")
+    if not entra_a_bolsa(fila.programa, caso.monto):
+        raise HTTPException(status_code=422, detail="El reintegro en especie no se suma a la bolsa de dinero")
     monto = pesos_enteros(caso.monto)
     caso.deposito_en = date.today()
     caso.deposito_usuario_id = quien["id"]
+    motivo = f"Reintegro de {fila.folio or fila.nombre_solicitante}. {CAUSAS.get(caso.causa, caso.causa)}"
+    if fila.programa == "PSA":
+        motivo = f"Reintegro a la cuenta del fideicomiso. {motivo}"
     db.add(MovimientoPresupuesto(
         programa=fila.programa,
         tipo="reintegro",
         monto=monto,
         fecha=caso.deposito_en,
-        motivo=f"Reintegro de {fila.folio or fila.nombre_solicitante}. {CAUSAS.get(caso.causa, caso.causa)}",
+        motivo=motivo,
         acuerdo=caso.acuerdo,
         usuario_id=quien["id"],
     ))

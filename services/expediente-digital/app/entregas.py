@@ -166,11 +166,11 @@ def _corte(fila: Solicitud) -> tuple[int | None, str]:
             return 70, "La superficie asignada es mayor a 5 ha. El primer pago es del 70 % del monto de la lista y el resto queda después del cumplimiento."
         return 100, "La superficie asignada es de hasta 5 ha. El pago es del 100 % del monto de la lista."
     if fila.programa == "PSA":
-        return 70, "El cheque nominativo es del 70 % del monto de la lista. El cobro tiene tres meses."
+        return 70, "El cheque nominativo es del 70 % del monto de la lista. El cobro tiene tres meses. No se pide CLABE."
     if fila.programa == "RHF":
-        return 70, "La primera ministración es del 70 % del monto de la lista."
+        return 70, "La primera ministración es del 70 % del monto de la lista, por transferencia. El vale de planta se entrega aparte y no es dinero."
     if fila.programa == "PS":
-        return 70, "La primera ministración es del 70 % del monto de la lista."
+        return 70, "La primera ministración es del 70 % del monto de la lista, por transferencia. El vale de planta se entrega aparte. El concepto III no tiene esta ministración."
     if fila.programa == "MFS":
         datos = dict(fila.datos_tecnicos or {})
         certificacion = any(datos.get(clave) == "si" for clave in ("fsc_grupal", "fsc_cadena", "fsc_mantenimiento_grupal", "fsc_mantenimiento_cadena", "fsc_ecosistemicos"))

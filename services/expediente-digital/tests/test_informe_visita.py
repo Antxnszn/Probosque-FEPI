@@ -171,7 +171,7 @@ def test_restauracion_dentro_del_poligono_original(entorno):
     r = client.put(RUTA, headers=cabeceras(), json=cuerpo(datos={'cobertura_copa': '20', 'dibujo_poligonos': [dentro]}))
     assert r.status_code == 200, r.text
     datos = r.json()['informe']['datos']
-    assert datos['dibujo_poligonos'] == dentro
+    assert datos['dibujo_poligonos'] == [dentro]
     assert float(datos['poligonos'][0]) > 0
 
 
