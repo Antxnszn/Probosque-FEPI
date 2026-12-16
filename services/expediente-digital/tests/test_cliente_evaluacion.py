@@ -2,7 +2,7 @@ import pytest
 from fastapi import HTTPException
 from pydantic import TypeAdapter
 
-from app.integraciones import http
+from app.infraestructura.clientes import http
 
 
 @pytest.mark.parametrize("estado, cuerpo, esperado", [

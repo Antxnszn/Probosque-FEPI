@@ -6,7 +6,7 @@ import pytest
 from app.general.errores import DatoInvalido
 from app.general.postulacion import datos_tecnicos
 from app.programas.postulacion import postulacion_de
-from app.superficie import limite_superficie, superficie_declarada
+from app.general.superficie_solicitud import limite_superficie, superficie_declarada
 
 
 @pytest.mark.parametrize("clave", ["", "OTRO", "PSAHEM", None])

@@ -4,12 +4,13 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.config import settings
-from app.db import Base, sesion
-from app.formato_501 import PROGRAMAS, extraer_datos, renderizar_501
+from app.infraestructura.configuracion import settings
+from app.infraestructura.base_datos import Base, sesion
+from app.infraestructura.documentos.formato_501 import PROGRAMAS, extraer_datos, renderizar_501
 from app.main import app
-from app.modelos import DocumentoSolicitud, PersonaSolicitud, Solicitud
-from app.solicitudes import MarcaDocumento, _revision
+from app.infraestructura.modelos import DocumentoSolicitud, PersonaSolicitud, Solicitud
+from app.aplicacion.revision import revision
+from app.contratos.solicitudes import MarcaDocumento
 
 
 @pytest.fixture
@@ -56,7 +57,7 @@ def test_datos_y_pdf(programa, tipo):
     assert b'Nombre, cargo y' in pdf and b'(firma)' in pdf
 
 
-def test_generacion_acceso_regeneracion_y_revision(entorno):
+def test_generacion_acceso_regeneracion_yrevision(entorno):
     cliente, Session, carpeta = entorno
     ruta = '/interno/v1/solicitudes/1/fo-pb-501-preliminar'
     assert cliente.post(ruta).status_code == 401
@@ -75,5 +76,5 @@ def test_generacion_acceso_regeneracion_y_revision(entorno):
         assert len(documentos) == 1
         fila = db.get(Solicitud, 1)
         assert fila.estado == 'enviada'
-        assert len(_revision(fila, [MarcaDocumento(archivo_id=0, correcto=True)])) == 1
+        assert len(revision(fila, [MarcaDocumento(archivo_id=0, correcto=True)])) == 1
     assert len(list(carpeta.rglob('*.pdf'))) == 1

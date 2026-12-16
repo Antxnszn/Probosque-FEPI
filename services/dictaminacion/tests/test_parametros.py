@@ -3,7 +3,7 @@
 from dataclasses import asdict
 
 import pytest
-from app.config import settings
+from app.infraestructura.configuracion import settings
 from app.general.parametros import Contexto, LimitesPredio
 from app.main import app
 from app.programas.parametros import parametros_de

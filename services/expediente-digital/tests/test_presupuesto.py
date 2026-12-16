@@ -5,8 +5,8 @@ from datetime import date
 import pytest
 from sqlalchemy import select
 
-from app.modelos import MovimientoPresupuesto
-from app.persistencia.presupuesto import anotar_lista_publicada
+from app.infraestructura.modelos import MovimientoPresupuesto
+from app.infraestructura.persistencia.presupuesto import anotar_lista_publicada
 from test_validacion_superficie import cabeceras, entorno
 
 RUTA = "/interno/v1/finanzas/presupuesto"

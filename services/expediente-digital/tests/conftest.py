@@ -12,8 +12,8 @@ import sys
 
 import pytest
 
-from app.config import settings
-from app.integraciones import http
+from app.infraestructura.configuracion import settings
+from app.infraestructura.clientes import http
 
 RAIZ = Path(__file__).resolve().parents[3]
 

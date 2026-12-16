@@ -11,11 +11,11 @@ from alembic.operations import Operations
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.config import settings
-from app.db import Base, sesion
+from app.infraestructura.configuracion import settings
+from app.infraestructura.base_datos import Base, sesion
 from app.main import app
-from app.modelos import Solicitud
-from app.superficie import resumen_superficie, superficie_declarada
+from app.infraestructura.modelos import Solicitud
+from app.general.superficie_solicitud import resumen_superficie, superficie_declarada
 
 
 @pytest.fixture
@@ -86,9 +86,9 @@ def test_carbono_rechaza_superficie_fuera_de_1_a_200(entorno):
 
 def test_reintegro_en_especie_no_entra_a_la_bolsa():
     from decimal import Decimal
-    from app.modelos import Solicitud
-    from app.reintegro import entra_a_bolsa
-    from app.superficie import limite_superficie
+    from app.infraestructura.modelos import Solicitud
+    from app.general.reintegro import entra_a_bolsa
+    from app.general.superficie_solicitud import limite_superficie
     assert entra_a_bolsa('RHF', '0.00') is False
     assert entra_a_bolsa('PS', '0') is False
     assert entra_a_bolsa('CC', '280000.00') is True

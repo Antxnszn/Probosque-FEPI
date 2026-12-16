@@ -1,6 +1,6 @@
 import pytest
 
-from app.modelos import Solicitud
+from app.infraestructura.modelos import Solicitud
 from test_validacion_superficie import entorno, cabeceras
 
 RUTA = '/interno/v1/solicitudes/1/informe-visita'

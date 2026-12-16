@@ -3,7 +3,7 @@
 from dataclasses import asdict, replace
 
 import pytest
-from app.config import settings
+from app.infraestructura.configuracion import settings
 from app.general.cotizaciones import SolicitudCotizacion
 from app.main import app
 from app.programas.ministraciones import pago_de

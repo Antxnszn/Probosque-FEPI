@@ -13,3 +13,10 @@ COMITE = {"CC": CC, "PSA": PSA, "RHF": RHF, "PS": PS, "MFS": MFS}
 
 def comite_de(programa: str) -> Comite:
     return seleccionar(COMITE, programa)
+
+
+def sesion_de(programa: str) -> Comite:
+    """Comité que sesiona para el programa. La clave desconocida se rechaza como dato."""
+    if programa not in COMITE:
+        raise ValueError("El programa no tiene sesión de comité")
+    return COMITE[programa]

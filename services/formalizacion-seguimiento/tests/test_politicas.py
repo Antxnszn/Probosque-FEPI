@@ -4,7 +4,7 @@ from decimal import Decimal
 import pytest
 from fastapi.testclient import TestClient
 
-from app.config import settings
+from app.infraestructura.configuracion import settings
 from app.general.adhesion import ConsultaAdhesion
 from app.general.ministraciones import SolicitudPago, plan
 from app.general.seguimiento import ResultadoRegistrado, Verificacion, resolver

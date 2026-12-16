@@ -3,8 +3,8 @@
 import json
 
 import pytest
-from app.integraciones import http
-from app.modelos import Solicitud
+from app.infraestructura.clientes import http
+from app.infraestructura.modelos import Solicitud
 from test_comite import entorno as entorno
 from test_comite import headers
 

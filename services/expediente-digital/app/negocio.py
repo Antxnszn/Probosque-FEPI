@@ -7,12 +7,12 @@ from pydantic import BaseModel
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session, selectinload
 
-from app.actor import actor, exige
-from app.config import settings
-from app.db import sesion
+from app.api.dependencias import actor, exige
+from app.infraestructura.configuracion import settings
+from app.infraestructura.base_datos import sesion
 from app.general.geometria import a_wkt, anillo, superficie_ha
-from app.geometria import carpeta_solicitud, escribir_shapefile, leer_shapefile, nombre_seguro
-from app.modelos import DELEGACIONES, ESTADOS, LECTURA, ArchivoGuardado, DocumentoSolicitud, Solicitud
+from app.infraestructura.geometria import carpeta_solicitud, escribir_shapefile, leer_shapefile, nombre_seguro
+from app.infraestructura.modelos import DELEGACIONES, ESTADOS, LECTURA, ArchivoGuardado, DocumentoSolicitud, Solicitud
 
 router = APIRouter(prefix="/interno/v1", tags=["expediente"])
 

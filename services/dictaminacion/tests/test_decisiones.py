@@ -4,7 +4,7 @@ from decimal import Decimal
 from fastapi.testclient import TestClient
 import pytest
 
-from app.config import settings
+from app.infraestructura.configuracion import settings
 from app.general.comite import Asiento, Sesion, asistencia
 from app.general.dictamen import Conflicto, Revision, Tecnica, juridico, tecnico
 from app.general.listas import Par, Publicacion, Renglon, publicar, situacion

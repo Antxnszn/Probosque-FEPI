@@ -4,8 +4,8 @@ from types import SimpleNamespace as Fila
 from fastapi import HTTPException
 import pytest
 
-from app.integraciones import http
-from app.integraciones.metricas import indicadores
+from app.infraestructura.clientes import http
+from app.infraestructura.clientes.metricas import indicadores
 
 
 def fila():

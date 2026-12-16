@@ -5,8 +5,8 @@ import base64
 import pytest
 from sqlalchemy import select
 
-from app.integraciones import http
-from app.modelos import DocumentoSolicitud, MovimientoPresupuesto, ResolucionComite, Solicitud
+from app.infraestructura.clientes import http
+from app.infraestructura.modelos import DocumentoSolicitud, MovimientoPresupuesto, ResolucionComite, Solicitud
 from test_comite import entorno as entorno, headers
 
 RUTA = "/interno/v1/comite/convocatorias/1/publicar-listas"

@@ -11,11 +11,11 @@ from alembic.operations import Operations
 from sqlalchemy.orm import Session as SASession, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.comite import resultados_permitidos
-from app.config import settings
-from app.db import Base, sesion
+from app.infraestructura.clientes.dictaminacion import resultados_permitidos
+from app.infraestructura.configuracion import settings
+from app.infraestructura.base_datos import Base, sesion
 from app.main import app
-from app.modelos import Solicitud
+from app.infraestructura.modelos import Solicitud
 
 
 @pytest.mark.parametrize(('juridico', 'tecnico', 'esperados'), [
@@ -153,7 +153,8 @@ def test_migracion_aditiva_y_reversible():
 
 def test_acuse_de_sesion_aprobada(entorno):
     from fastapi import HTTPException
-    from app.comite import AcuseEntrada, pdf_acuse
+    from app.aplicacion.comite import pdf_acuse
+    from app.contratos.comite import AcuseEntrada
     cliente, _, carpeta = entorno
     asientos = [
         {'id': 'presidencia', 'presencia': 'estuvo', 'voto': 'aprueba'},
@@ -190,6 +191,6 @@ def test_error_al_confirmar_limpia_evidencia_y_transaccion(entorno, monkeypatch)
         enviar(cliente, 1)
     assert not list(carpeta.rglob('*.pdf'))
     with Session() as db:
-        from app.modelos import DocumentoSolicitud, ResolucionComite
+        from app.infraestructura.modelos import DocumentoSolicitud, ResolucionComite
         assert db.query(DocumentoSolicitud).count() == 0
         assert db.query(ResolucionComite).count() == 0

@@ -1,7 +1,7 @@
 from dataclasses import asdict, replace
 
 import pytest
-from app.config import settings
+from app.infraestructura.configuracion import settings
 from app.general.listas import Par
 from app.general.priorizacion import Candidatura
 from app.general.propuestas import Propuesta, proponer

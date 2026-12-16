@@ -1,5 +1,5 @@
 from test_validacion_superficie import entorno, cabeceras
-from app.modelos import Solicitud
+from app.infraestructura.modelos import Solicitud
 
 
 def test_programar_reprogramar_y_permisos(entorno):

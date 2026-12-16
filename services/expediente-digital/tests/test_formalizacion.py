@@ -7,10 +7,10 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.config import settings
-from app.db import Base, sesion
+from app.infraestructura.configuracion import settings
+from app.infraestructura.base_datos import Base, sesion
 from app.main import app
-from app.modelos import Solicitud
+from app.infraestructura.modelos import Solicitud
 
 
 PDF = b'%PDF-1.4\n%%EOF'

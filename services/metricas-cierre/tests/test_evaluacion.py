@@ -3,7 +3,7 @@ from dataclasses import asdict, replace
 import pytest
 from fastapi.testclient import TestClient
 
-from app.config import settings
+from app.infraestructura.configuracion import settings
 from app.general.cierre import Caso, resultado
 from app.general.indicadores import Registro
 from app.main import app
