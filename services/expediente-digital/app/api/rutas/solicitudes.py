@@ -128,7 +128,10 @@ def dictamen_juridico(
     quien: dict = Depends(actor),
 ):
     exige(quien, {"unidad_juridica"})
-    return serializar(casos.dictamen_juridico(db, solicitud_id, procede, documentos, emisor, quien), quien)
+    raise HTTPException(
+        status_code=410,
+        detail="El dictamen jurídico se registra en Dictaminación; el escritor anterior está deshabilitado",
+    )
 
 @router.post("/solicitudes/{solicitud_id}/parametros", response_model=LecturaParametros)
 def parametros_visita(

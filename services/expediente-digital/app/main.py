@@ -3,6 +3,7 @@ from fastapi import FastAPI
 from app.api.errores import instalar
 from app.api.rutas.cierre import router as cierre_router
 from app.api.rutas.comite import router as comite_router
+from app.api.rutas.dictamenes import router as dictamenes_router
 from app.api.rutas.entregas import router as entregas_router
 from app.api.rutas.formalizacion import router as formalizacion_router
 from app.api.rutas.pedidos import router as pedidos_router
@@ -24,6 +25,7 @@ app.middleware("http")(trazar)
 instalar(app)
 app.include_router(solicitudes_router)
 app.include_router(comite_router)
+app.include_router(dictamenes_router)
 app.include_router(formalizacion_router)
 app.include_router(entregas_router)
 app.include_router(pedidos_router)

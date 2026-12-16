@@ -4,7 +4,6 @@ Coordinan reglas de dominio, persistencia del agregado y documentos generados.
 El adaptador HTTP aporta la identidad y traduce los errores de dominio.
 """
 
-import json
 import re
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -57,7 +56,7 @@ from app.infraestructura.documentos.acuse import (
     pdf_de_lineas,
     texto_fecha,
 )
-from app.infraestructura.documentos.solicitudes import lineas_dictamen, lineas_visita
+from app.infraestructura.documentos.solicitudes import lineas_visita
 from app.infraestructura.documentos.formato_llenado import (
     CLASES as CLASES_LLENADO,
     actualizar_501,
@@ -733,51 +732,6 @@ def validar_superficie(db: Session, solicitud_id: int, cuerpo, quien: dict) -> d
     fila.validacion_superficie = registro
     db.commit()
     return resumen_superficie(fila)
-
-
-def dictamen_juridico(db: Session, solicitud_id: int, procede: str, documentos: str, emisor: str, quien: dict) -> Solicitud:
-    from app.contratos.solicitudes import MarcaDocumento
-
-    db.execute(select(Solicitud.id).where(Solicitud.id == solicitud_id).with_for_update()).first()
-    fila = vista(carga(db, solicitud_id), quien)
-    decision = dictaminacion.juridico(fila, procede)
-    marca = decision.marca
-    try:
-        crudas = json.loads(documentos or "[]")
-        marcas = [MarcaDocumento(**item) for item in crudas]
-    except (TypeError, ValueError, json.JSONDecodeError) as exc:
-        from app.general.errores import DatoInvalido
-
-        raise DatoInvalido("La revisión de documentos no se pudo leer") from exc
-    comprobar_versiones(fila.revision_juridica, marcas)
-    revisiones = revision(fila, marcas, decision.error_documento, solo_juridico=True)
-    fila.revision_juridica = finalizar(fila.revision_juridica, revisiones, "unidad_juridica", quien["id"])
-    for documento in list(fila.documentos):
-        if documento.clase == "fo_pb_505":
-            db.delete(documento)
-    db.flush()
-    relativo = f"dictamen-juridico-{uuid4().hex}.pdf"
-    (carpeta_solicitud(fila.id) / relativo).write_bytes(
-        pdf_de_lineas(lineas_dictamen(fila, revisiones, marca, emisor.strip(), decision.criterio))
-    )
-    db.add(
-        DocumentoSolicitud(
-            solicitud_id=fila.id,
-            clase="fo_pb_505",
-            nombre="Dictamen jurídico.pdf",
-            titulo="Dictamen jurídico",
-            subido_por=quien["id"],
-            ruta=relativo,
-        )
-    )
-    fila.dictamen_juridico = marca
-    fila.estado = decision.estado
-    marcar(fila, quien)
-    db.flush()
-    db.expire(fila, ["documentos"])
-    uniformar_nombres(fila)
-    db.commit()
-    return carga(db, fila.id)
 
 
 def dictamen_tecnico(

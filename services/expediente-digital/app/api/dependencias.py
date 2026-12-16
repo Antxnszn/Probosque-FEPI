@@ -68,6 +68,11 @@ def acceso_archivo(quien: dict) -> None:
     exige(quien, {"gestion_documental", "uippe"})
 
 
+def servicio(quien: dict, puestos: set[str]) -> None:
+    if quien["clase"] != "servicio" or quien["puesto"] not in puestos:
+        raise HTTPException(status_code=403, detail="Se requiere un servicio interno autorizado")
+
+
 def exige_lista(quien: dict) -> None:
     if quien.get("clase") != "personal" or quien.get("puesto") not in {"area_tecnica", "comite"}:
         raise HTTPException(status_code=403, detail="Esta lista es del área técnica y del comité")

@@ -80,6 +80,7 @@ class Solicitud(Base):
     dictamen_tecnico: Mapped[str] = mapped_column(String(20), default="")
     revision_delegacion: Mapped[list] = mapped_column(JSON, default=list)
     revision_juridica: Mapped[list] = mapped_column(JSON, default=list)
+    dictamen_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     informe_marca: Mapped[str] = mapped_column(String(20), default="")
     informe_correccion: Mapped[str] = mapped_column(Text, default="")
     aviso_termino: Mapped[date | None] = mapped_column(Date, nullable=True)
@@ -344,3 +345,35 @@ class PublicacionOperacion(Base):
     operacion_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     respuesta: Mapped[str] = mapped_column(Text, nullable=False)
     creado_en: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class DictamenJuridicoProyeccion(Base):
+    """Materialización idempotente del acto jurídico propiedad de Dictaminación.
+
+    Expediente conserva los documentos y esta proyección de lectura. No decide la
+    marca ni el estado: solo aplica el acto confirmado y permite su reversión.
+    """
+
+    __tablename__ = "dictamen_juridico_proyeccion"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    solicitud_id: Mapped[int] = mapped_column(ForeignKey("solicitud.id"), nullable=False)
+    operacion_id: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    marca: Mapped[str] = mapped_column(String(20), nullable=False)
+    estado: Mapped[str] = mapped_column(String(32), nullable=False)
+    revision: Mapped[list] = mapped_column(JSON, default=list)
+    criterio: Mapped[str] = mapped_column(Text, default="")
+    emisor: Mapped[str] = mapped_column(String(200), default="")
+    documento_id: Mapped[int | None] = mapped_column(Integer)
+    documento_ruta: Mapped[str] = mapped_column(String(240), default="")
+    documento_huella: Mapped[str] = mapped_column(String(64), default="")
+    estado_previo: Mapped[str] = mapped_column(String(32), default="")
+    dictamen_previo: Mapped[str] = mapped_column(String(20), default="")
+    revision_previa: Mapped[list] = mapped_column(JSON, default=list)
+    criterio_previo: Mapped[str] = mapped_column(Text, default="")
+    emisor_previo: Mapped[str] = mapped_column(String(200), default="")
+    documento_previo: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    aplicado_en: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+    revertido_en: Mapped[datetime | None] = mapped_column(DateTime)
+    reversion_operacion_id: Mapped[str | None] = mapped_column(String(64), unique=True)

@@ -74,3 +74,21 @@ class Asistencia(BaseModel):
     abstenciones: int
     votos: list[Voto]
     voz: list[Presencia]
+
+
+class ProyeccionJuridica(BaseModel):
+    """Acto confirmado por Dictaminación que Expediente materializa sin decidirlo."""
+
+    operacion_id: str = Field(min_length=1, max_length=64)
+    version: int = Field(ge=1)
+    marca: Literal["procedente", "no_procedente"]
+    estado: Literal["dictaminada_juridico"]
+    revision: list[dict]
+    criterio: str = ""
+    emisor: str = ""
+
+
+class ReversionProyeccion(BaseModel):
+    operacion_id: str = Field(min_length=1, max_length=64)
+    version: int = Field(ge=1)
+    motivo: str = ""
