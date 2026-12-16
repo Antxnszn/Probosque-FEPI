@@ -154,3 +154,85 @@ Las 54 pruebas de Dictaminación pasaron. El segundo cotejo con `Visita.para_par
 ### Integración de la vista previa
 
 Las pruebas nuevas del expediente (10) y del proxy (1) pasaron. Se mantiene la visibilidad de la consulta de solicitud, incluida la propia. Se sustituyeron las cinco llamadas en `Solicitudes.tsx` por `TablaParametros.tsx` y se retiraron los evaluadores en `parametrosVisita.tsx` tras revisar importadores. La petición de medición excluye inventario y dibujos. Se protege la vista frente a respuestas obsoletas y fallos de contrato. Siguen la compilación, los ejecutores de frontend y la comparación de los servicios.
+
+### Continuación ARQ-01 a ARQ-04 · corte de partida
+
+Se retomó la rama `epic/refactorizacion-dominios-programas` en `08ae3c4`, sin trabajo posterior en el remoto. Las 51 bajas de `scripts/` siguen en el índice y no se tocaron. Línea base antes de esta continuación: Convocatorias 27, Dictaminación 54, Expediente Digital 212, Formalización y Seguimiento 40, Métricas y Cierre 13, Orquestador 31 y auditoría 5 pruebas aprobadas. Total de servicios, 377.
+
+### ARQ-01 y ARQ-02 · Convocatorias
+
+- `config.py`, `db.py`, `modelos.py` y `archivos.py` pasaron a `app/infraestructura/{configuracion,base_datos,modelos,archivos}.py`.
+- `actor.py` pasó a `app/api/dependencias.py` y los cuerpos Pydantic a `app/api/contratos.py`.
+- El router activo de `negocio.py` se dividió en `app/api/rutas/convocatorias.py` (adaptadores HTTP), `app/api/presentacion.py` (serialización), `app/aplicacion/convocatorias.py` (casos de uso) y `app/infraestructura/repositorio.py` (consultas y escrituras).
+- `visible`/`administra` se separaron en `app/general/acceso.py`; las transiciones de estado en `app/general/estado.py`; los errores de dominio en `app/general/errores.py` y su traducción HTTP en `app/api/errores.py`.
+- `main.py` quedó como composición y las rutas de sistema pasaron a `app/api/rutas/sistema.py`.
+- Resultado: 28 pruebas aprobadas (27 previas y la nueva arquitectónica) y OpenAPI idéntico al corte.
+
+### ARQ-01 y ARQ-02 · Dictaminación
+
+- `config.py`, `db.py` y `modelos.py` pasaron a `app/infraestructura/`; `actor.py` a `app/api/dependencias.py`; `contratos.py` a `app/api/contratos.py`; `evaluacion.py` a `app/api/rutas/evaluacion.py`.
+- `decidir` se trasladó a `app/api/errores.py`. La comprobación de sesión por programa pasó a `app/programas/comite.py` como `sesion_de`, conservando el mensaje 422.
+- Las rutas de sistema pasaron a `app/api/rutas/sistema.py`. `negocio.py` no montado se conserva como histórico con sus imports actualizados.
+- Resultado: 55 pruebas aprobadas (54 previas y la nueva arquitectónica) y OpenAPI idéntico.
+
+### ARQ-01 y ARQ-02 · Formalización y Seguimiento
+
+- Mismo traslado de configuración, base de datos, modelos, dependencias, contratos y router de evaluación a las capas nuevas.
+- Rutas de sistema en `app/api/rutas/sistema.py`. `negocio.py` histórico conservado sin montar.
+- Resultado: 41 pruebas aprobadas (40 previas y la nueva arquitectónica) y OpenAPI idéntico.
+
+### ARQ-01 y ARQ-02 · Métricas y Cierre
+
+- Mismo traslado de configuración, base de datos, modelos, dependencias, contratos y router de evaluación a las capas nuevas.
+- Rutas de sistema en `app/api/rutas/sistema.py`. `negocio.py` histórico conservado sin montar.
+- Resultado: 14 pruebas aprobadas (13 previas y la nueva arquitectónica) y OpenAPI idéntico.
+
+### ARQ-01 a ARQ-04 · Expediente Digital
+
+- Infraestructura: `configuracion`, `base_datos`, `modelos`, `geometria`, `mapa_predio`, `clientes/` (antes `integraciones/`), `persistencia/` (antes en la raíz), `documentos/` (acuse, formatos y plantillas oficiales) y las plantillas DOCX.
+- API: `actor.py` a `api/dependencias.py`; los nueve routers a `api/rutas/`; las rutas de sistema a `api/rutas/sistema.py`; los manejadores de errores a `api/errores.py`; `main.py` quedó como composición.
+- Reglas generales extraídas de los routers: `general/acceso.py` (visibilidad y edición), `general/acceso_documentos.py` (descarga por puesto y etapa), `general/requisitos_documentales.py`, `general/informe_visita.py` y `general/superficie_solicitud.py`.
+- Aplicación: `aplicacion/revision.py` conserva el flujo de revisión documental y ahora lanza errores de dominio; la normalización de nombres y documentos pasó a `infraestructura/persistencia/nombres.py`.
+- El paquete `contratos/` se conserva en la raíz como contrato de frontera compartido por la API y los clientes HTTP internos. Está justificado en 02.
+- Resultado: 213 pruebas aprobadas (212 previas y la nueva arquitectónica) y OpenAPI idéntico.
+
+### ARQ-04 · Pruebas arquitectónicas
+
+Se agregó `infra/pruebas/arquitectura.py`, compartido por los cinco servicios, y un `tests/test_arquitectura.py` en cada uno. Comprueba capas obligatorias, pureza del dominio, dependencias permitidas entre capas, ausencia de ciclos de importación, registros completos de los cinco programas y ausencia de fronteras entre servicios. Se verificó que detecta violaciones introducidas en una copia temporal.
+
+### Estado de las actividades
+
+| ID | Estado | Evidencia o pendiente |
+|---|---|---|
+| ARQ-01 | Completo en los cinco servicios | Routers en `api/rutas/` sin reglas de negocio; dependencias de identidad en `api/dependencias.py`; contratos y proyecciones en `api/`; casos de uso en `aplicacion/`; persistencia y clientes en `infraestructura/`. |
+| ARQ-02 | Completo en los cinco servicios | Configuración, base de datos, modelos, clientes, archivos, documentos y repositorios bajo `infraestructura/`. |
+| ARQ-03 | Completo para el código activo | Reglas generales en `general/`, particulares en `programas/`; los cuatro `negocio.py` no montados quedan clasificados como históricos para ARQ-11. |
+| ARQ-04 | Completo en los cinco servicios | Estructura homogénea y pruebas arquitectónicas reforzadas (capas, pureza, ciclos, montaje de routers, registros de programa). |
+
+Siguiente tarea: ARQ-05. No se modificaron reglas, montos, contratos públicos, migraciones ni datos.
+
+### Consolidación ARQ-01 y ARQ-03 · Expediente Digital
+
+Se extrajeron a `app/aplicacion/` los casos de uso de los nueve routers activos: solicitudes, formalización, seguimiento, entregas, pedidos, comité, cierre, reintegro y presupuesto. Los routers quedaron con funciones de endpoint, dependencias de identidad y proyecciones de respuesta. Para evitar que la capa de aplicación dependiera de la API se separaron:
+
+- `api/presentacion.py`: serialización del agregado y sus piezas.
+- `api/dependencias.py`: identidad, autorización y comprobaciones de estado HTTP.
+- `general/`: acceso, adhesión, cierre documental, resumen, banco, documentos y reglas de programa existentes.
+- `infraestructura/`: persistencia, clientes internos, archivos, plantillas y generación documental.
+
+Tamaño de `api/rutas/solicitudes.py`: 1561 líneas al iniciar esta continuación y 304 al cerrar, todas de endpoints. La aplicación equivalente está en `aplicacion/solicitudes.py`. La reducción no se usó como criterio: se revisó que cada endpoint conserve ruta, método, parámetros, permisos y respuesta.
+
+### ARQ-03 · Clasificación final del código activo
+
+| Responsabilidad | Ubicación | Programa |
+|---|---|---|
+| Postulación, requisitos, superficie, geometría, visita, periodo | `general/` + selección en `programas/` | General y particular |
+| Catálogo de convocatorias | `convocatorias/app/programas/__init__.py` | Los cinco, explícito |
+| Adhesión, banco, acceso documental | `expediente-digital/app/general/` | General |
+| Dictamen, comité, listas, parámetros, priorización, propuestas | `dictaminacion/app/general/` y `programas/*/` | General y particular |
+| Ministraciones, adhesión, seguimiento, cotizaciones | `formalizacion-seguimiento/app/general/` y `programas/*/` | General y particular |
+| Indicadores y cierre | `metricas-cierre/app/general/` y `programas/*/indicadores.py` | General y particular |
+| Revisión documental y coordinación de casos | `aplicacion/` | General, sin ramas por programa |
+| Persistencia, clientes HTTP, archivos, PDF | `infraestructura/` | No aplica |
+
+Ninguna regla particular activa quedó fuera de `programas/`. Los cuatro `negocio.py` sin montar de Dictaminación, Formalización, Métricas y Expediente permanecen como código histórico importable y sin consumidores, pendientes de ARQ-11.

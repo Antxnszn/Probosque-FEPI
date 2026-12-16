@@ -55,3 +55,25 @@ Se corrigió el fallo H10 para devolver la colección de cinco claves y nombres 
 ### F08 · Fallo de contrato entre servicios
 
 Las respuestas internas etiquetadas como JSON e ilegibles, o sin lectura en la consulta que decide la apertura, se identifican como error de pasarela 502. Los rechazos válidos del servicio, incluidos 409 y 422, conservan el estado y contenido del transporte habitual. El despliegue requiere actualizar Convocatorias antes del Orquestador. La traza se genera en el borde de la plataforma y se propaga sin reenviar identificadores arbitrarios del cliente.
+
+## Decisiones de ARQ-01 a ARQ-04
+
+- **Capas y dependencia.** `general/` y `programas/` son dominio puro; `infraestructura/` implementa persistencia, transporte, archivos y documentos; `api/` convierte HTTP. La dirección es `api → infraestructura/dominio` y `infraestructura → dominio`. No se permite `dominio → api/infraestructura` ni `infraestructura → api`.
+- **Contratos de frontera.** En Expediente Digital, `app/contratos/` sigue siendo un paquete neutral compartido por la API y los clientes HTTP internos. Moverlo a `api/` habría obligado a la infraestructura a depender de la capa API, contra la restricción anterior.
+- **Capa de aplicación.** Solo se creó `aplicacion/` en Convocatorias, donde los casos de uso coordinan reglas, repositorio y archivos. En los demás servicios la coordinación permanece en el adaptador del endpoint o en funciones del router, sin reglas normativas nuevas.
+- **Código histórico.** Los `negocio.py` no montados de Dictaminación, Formalización, Métricas y Expediente no se trasladan ni se activan. Se conservan con imports actualizados y se reservan para ARQ-11, tras verificar consumidores.
+- **Inventario de auditoría.** `auditoria/framework/architecture.py` ahora descubre modelos y rutas en las capas nuevas. El CSV se regeneró porque la prueba está diseñada para detectar cambios estructurales; no cambia ninguna regla del sistema.
+- **Alcance.** No se modificaron tablas, migraciones, datos, montos, porcentajes ni contratos públicos. El Orquestador no se reorganizó: su enrutamiento pertenece a ARQ-05.
+- **Pendiente de ARQ-03.** Los routers de Expediente todavía coordinan transacciones y acceso a persistencia. Extraer esa coordinación exige una decisión sobre transacciones y contratos de error que no se tomó en este corte.
+
+## Decisiones de la consolidación ARQ-01 y ARQ-03
+
+- **Capa de aplicación explícita.** La coordinación de los casos de uso de Expediente y Convocatorias vive en `aplicacion/`. Es una capa real con transacciones, bloqueos y orquestación de clientes, no un directorio de cumplimiento.
+- **Errores de dominio.** `aplicacion/` no usa FastAPI ni `HTTPException`. Expresa rechazos con errores de dominio que `api/errores.py` traduce a los mismos estados y mensajes anteriores. La taxonomía es `DatoInvalido` 422, `Conflicto` 409, `NoEncontrado` 404, `SinPermiso` 403 y `ArchivoDemasiadoGrande` 413.
+- **Contratos estables.** Los nombres de función y las firmas de los endpoints se conservaron. La comparación de OpenAPI con `PYTHONHASHSEED=0` fue idéntica en los cinco servicios.
+- **Contratos compartidos.** El paquete `contratos/` de Expediente sigue siendo neutral y compartido por la API y los clientes internos. Los DTO de los demás servicios están en `api/contratos.py`.
+- **Autorización.** Las reglas puras de visibilidad y edición están en `general/acceso*.py`; el adaptador `api/dependencias.py` las convierte en rechazos HTTP. La autorización por puesto no se duplica en la aplicación.
+- **Integridad.** No se cambiaron escritores, bloqueos, atomicidad, rollback, idempotencia ni propiedad de los datos. La coordinación se movió de archivo, no de transacción.
+- **Históricos.** Los cuatro `negocio.py` no montados quedan como código histórico importable y sin consumidores. Se retiran en ARQ-11 tras revisar dependencias. Convocatorias no tiene histórico porque su `negocio.py` era el router activo.
+- **Pruebas arquitectónicas.** Se ampliaron para detectar `main.py` con rutas, routers declarados sin montar, dominio que importa API o aplicación, infraestructura que importa aplicación, FastAPI en aplicación y `HTTPException` en aplicación.
+- **Cobertura no ejecutada.** Frontend, E2E y prueba de humo de auditoría no se ejecutaron por falta de entorno aislado; no se declaran aprobados.

@@ -343,3 +343,15 @@ La aplicación inicial no las ofrece. Se cotejaron módulos, método, ruta y fun
 | metricas-cierre | POST /interno/v1/quejas | services/metricas-cierre/app/negocio.py:139 crear_queja | Esquema de queja y cierre ajeno al del expediente |
 | metricas-cierre | GET /interno/v1/quejas | services/metricas-cierre/app/negocio.py:151 listar_quejas | Esquema de queja y cierre ajeno al del expediente |
 | metricas-cierre | POST /interno/v1/quejas/{queja_id}/atencion | services/metricas-cierre/app/negocio.py:157 atender | Esquema de queja y cierre ajeno al del expediente |
+
+## Reubicación de routers sin cambio de rutas
+
+Los routers activos se movieron a `app/api/rutas/` en los cinco servicios. En Expediente Digital: `solicitudes`, `comite`, `formalizacion`, `entregas`, `pedidos`, `seguimiento`, `cierre`, `presupuesto` y `reintegro`. En Convocatorias el router activo quedó en `api/rutas/convocatorias.py`. En Dictaminación, Formalización y Métricas el router de evaluación quedó en `api/rutas/evaluacion.py`.
+
+Las rutas, métodos, parámetros, permisos y esquemas no cambiaron. Se comparó el OpenAPI generado antes y después con `PYTHONHASHSEED=0`: idéntico en los cinco servicios. Los `negocio.py` históricos no montados de Dictaminación, Formalización, Métricas y Expediente se conservan sin activar y sus operaciones siguen fuera del contrato público.
+
+## Consolidación de routers
+
+Los nueve routers de Expediente Digital quedaron con funciones de endpoint, dependencias de identidad y proyecciones de respuesta. La coordinación se trasladó a `aplicacion/`. Se conservaron los nombres de función y las firmas para que los `operationId`, parámetros y modelos del OpenAPI no cambien. La comparación final volvió a coincidir en los cinco servicios.
+
+Los cuatro `negocio.py` históricos siguen importables, sin consumidores ni montaje. Convocatorias ya no tiene el suyo porque era el único activo y se dividió por responsabilidades.

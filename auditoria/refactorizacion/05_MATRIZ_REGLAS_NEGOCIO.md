@@ -46,3 +46,21 @@ Las fuentes se refieren a `67201f3`. Si no se indica servicio, el archivo perten
 - `general/adhesion.py` y `programas/*/adhesion.py` de Formalización concentran plazos, nota, instrumento y validación de compromisos. `general/seguimiento.py` determina cumplimiento, proporción y propuesta de reintegro. La clasificación de medios, acceso a comprobantes y carga bancaria corresponden al custodio documental.
 
 - `dictaminacion/app/general/{dictamen,comite,listas}.py` resuelve D01–D07 en las operaciones de revisión, dictamen, asignación, publicación y sesión. `programas/*/dictamen.py` declara criterio y gabinete. `programas/*/comite.py` declara integración, reglamento y audiencia. La generación final de PDF y el archivo de resoluciones siguen junto a la transacción de Expediente.
+
+## Reubicación tras ARQ-01 a ARQ-04
+
+- E01–E08 conservan sus políticas. Las piezas generales que estaban en la raíz de Expediente se ubican ahora en `app/general/{requisitos_documentales,informe_visita,superficie_solicitud}.py`. Las reglas de visibilidad y de descarga por puesto están en `app/general/acceso.py` y `app/general/acceso_documentos.py`.
+- C01–C02 siguen en `convocatorias/app/general/` y la selección en `app/programas/`. La coordinación de sus operaciones está en `convocatorias/app/aplicacion/convocatorias.py` y la persistencia en `app/infraestructura/repositorio.py`.
+- D02–D06, F01–F05, M01–M05 y P02 permanecen en sus políticas por programa. Los routers de evaluación no contienen cálculos normativos; convierten HTTP y delegan.
+- No se agregaron, eliminaron ni modificaron reglas, montos, porcentajes o criterios normativos en esta continuación.
+
+## Clasificación final del código activo
+
+- **Reglas generales:** `general/` de cada servicio, incluidas las de acceso, adhesión, cierre documental, resumen del expediente, banco, requisitos y revisión.
+- **Reglas particulares:** `programas/` de cada servicio. Los registros declaran siempre CC, PSA, RHF, PS y MFS; una prueba arquitectónica lo verifica.
+- **Casos de uso y coordinación transaccional:** `aplicacion/` de Expediente y Convocatorias. No deciden normativa nueva; ordenan reglas, persistencia, archivos y clientes internos.
+- **API:** `api/` de cada servicio. Contiene routers, dependencias de identidad, contratos y proyecciones; no contiene cálculos normativos ni ramas por programa.
+- **Infraestructura:** `infraestructura/` de cada servicio. Contiene configuración, base de datos, modelos, repositorios, clientes HTTP, almacenamiento y generación documental.
+- **Código histórico:** los cuatro `negocio.py` no montados. No se trasladan ni se activan; quedan para ARQ-11.
+
+Convocatorias tuvo cinco `negocio.py` al inicio. El suyo era el único montado y se dividió en API, aplicación, dominio y repositorio; los otros cuatro siguen sin montar.

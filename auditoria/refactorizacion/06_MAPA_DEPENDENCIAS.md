@@ -39,3 +39,23 @@ El código inicial descuenta solo aumentos de una marca previa. No revierte auto
 - Las decisiones jurídica y técnica usan programa, etapa, marca y datos técnicos puntuales. La revisión versionada, responsables y PDF pertenecen al expediente. La respuesta contiene la marca normalizada, el criterio jurídico, superficies y gabinete. El consumidor valida antes de sustituir documentos.
 - Los pares de dictámenes se evalúan por lote. El Comité recibe las opciones admitidas. La publicación se evalúa contra los estados bloqueados, la resolución vigente, los topes, la audiencia y el acuerdo, antes de actualizar vigencias, adjuntar PDF o afectar el libro. El rechazo debe conservar el estado, mensaje y código anteriores.
 - El quórum, asientos, votos y reglamento de la sesión se resuelven en Dictaminación. Expediente se encarga de renderizar el documento. El acuse de sesión sin expediente utiliza la clave de programa del acta, previa validación.
+
+## Dependencias después de ARQ-01 a ARQ-04
+
+| Origen | Destino | Contrato observado |
+|---|---|---|
+| `api/rutas/*` | `aplicacion/`, `general/`, `programas/`, `infraestructura/` | Conversión HTTP y coordinación del caso de uso |
+| `aplicacion/*` | `general/`, `programas/`, `infraestructura/` | Coordinación sin FastAPI; en Convocatorias no accede a la capa API |
+| `infraestructura/clientes/*` | Contratos de frontera y configuración propia | HTTP interno con token de servicio y traza |
+| `infraestructura/persistencia/*` | Modelos y reglas de dominio | Única puerta de escritura del libro y consultas del agregado |
+| `infraestructura/documentos/*` | Modelos, plantillas y reglas de programa | Generación de PDF y formatos oficiales |
+| `general/` y `programas/` | Solo entre sí | Sin tecnologías web ni acceso a datos |
+
+Comprobación estática: no hay ciclos de importación en los cinco servicios, el dominio no importa capas externas, `infraestructura/` no importa `api/` ni `aplicacion/`, ningún servicio importa código interno de otro y todos los routers declarados están montados. Las pruebas de cada servicio lo verifican con `infra/pruebas/arquitectura.py`.
+
+## Fronteras transaccionales después de la consolidación
+
+- `aplicacion/` coordina la transacción y confirma con `Session.commit`; `infraestructura/persistencia/` conserva el bloqueo por partida y la única escritura del libro.
+- Los routers no abren transacciones nuevas: llaman un caso de uso por petición y traducen la respuesta.
+- Se conservan `pg_advisory_xact_lock`, `with_for_update`, los rollbacks ante error y la limpieza de archivos creados antes de confirmar.
+- No se agregaron escrituras duales ni transacciones distribuidas. El escritor de cada agregado sigue siendo el mismo.

@@ -20,3 +20,44 @@ El ejercicio histórico se conserva cuando el origen lo especifica. Las operacio
 ## Comunicación y fallos
 
 Los contratos internos son de evaluación sin escritura y se autentican con el token de servicio. Se transmite solo lo necesario para decidir. No se comparten sesiones, tablas, modelos ni importaciones de aplicación. El propietario valida su entrada. El consumidor valida la salida antes de confirmar un cambio. Un servicio indisponible no autoriza adoptar reglas locales diferentes. Las vistas masivas requieren evaluación por lote. El fallo de una decisión previa no puede dejar un movimiento presupuestal parcial.
+
+## Estructura interna aplicada en ARQ-01 a ARQ-04
+
+Los cinco servicios de negocio comparten estas capas:
+
+```text
+microservicio/
+├── app/
+│   ├── main.py              # composición: monta routers, sin reglas
+│   ├── api/                 # adaptadores HTTP
+│   │   ├── dependencias.py  # identidad y autorización
+│   │   ├── errores.py       # traducción de errores a HTTP
+│   │   └── rutas/           # routers
+│   ├── infraestructura/     # configuración, base de datos, modelos, clientes, archivos
+│   ├── general/             # reglas generales del trámite
+│   └── programas/           # políticas particulares por programa
+├── alembic/
+└── tests/
+```
+
+Reglas de dependencia comprobadas automáticamente:
+
+- `general/` y `programas/` solo usan la biblioteca estándar y se importan entre sí. No dependen de FastAPI, SQLAlchemy, Redis, HTTPX, Pydantic ni de `api/`, `infraestructura/` o `aplicacion/`.
+- `infraestructura/` puede usar el dominio y sus tecnologías, pero no importa `api/`.
+- `api/` convierte HTTP y delega; `main.py` solo compone.
+- No hay ciclos de importación ni referencias al interior de otro microservicio.
+- Cada registro de programa declara explícitamente CC, PSA, RHF, PS y MFS.
+
+Desviaciones justificadas:
+
+- `services/expediente-digital/app/contratos/` se conserva como paquete neutral de contratos de frontera compartidos por la API y los clientes HTTP internos. Moverlo a `api/` obligaría a `infraestructura/` a depender de la capa API.
+- `services/convocatorias/app/aplicacion/` existe porque sus operaciones coordinan reglas, repositorio y almacenamiento de archivos; no es una capa vacía.
+- Los `negocio.py` históricos no montados permanecen en su sitio y se clasifican como código histórico hasta ARQ-11.
+
+## Límites de la capa de aplicación
+
+`aplicacion/` contiene los casos de uso que coordinan dominio, persistencia, clientes internos y generación documental. No importa `api/`, no depende de FastAPI y no usa `HTTPException`; expresa los rechazos con `DatoInvalido`, `Conflicto`, `NoEncontrado`, `SinPermiso` o `ArchivoDemasiadoGrande`, que `api/errores.py` traduce a 422, 409, 404, 403 y 413.
+
+`api/rutas/` conserva los nombres de función y las firmas de los endpoints para no alterar los `operationId` ni los parámetros del OpenAPI. También conserva la autenticación, la autorización por puesto y la conversión de la respuesta.
+
+En Expediente Digital `api/presentacion.py` concentra la serialización. `contratos/` sigue siendo la frontera compartida. En los otros cuatro servicios los contratos de la API viven en `api/contratos.py`.

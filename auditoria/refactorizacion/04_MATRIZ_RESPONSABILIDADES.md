@@ -816,3 +816,73 @@ La columna de pruebas registra llamadas observadas mediante perfilado de la suit
 | R0780 | `services/orquestador/app/tramite.py:186` | listar_personal | GET /api/tramite/v1/cuentas | Los cinco | GENERAL | orquestador | orquestador | Cuenta, cuenta_actual, exigir, publico, sesión BD | Sin traza | Conservar flujo común y caracterizar |
 | R0781 | `services/orquestador/app/tramite.py:195` | crear_personal | POST /api/tramite/v1/cuentas | Los cinco | GENERAL | orquestador | orquestador | Cuenta, cuenta_actual, exigir, hash_password, correo_limpio, guardar_cuenta, nombre_limpio, publico, validar_password, validar_puesto, sesión BD | cuentas_bloque_i | Conservar flujo común y caracterizar |
 | R0782 | `services/orquestador/app/tramite.py:216` | cambiar_personal | PATCH /api/tramite/v1/cuentas/{cuenta_id} | Los cinco | GENERAL | orquestador | orquestador | Cuenta, cuenta_actual, exigir, nombre_limpio, publico, validar_puesto, sesión BD | cuentas_bloque_i | Conservar flujo común y caracterizar |
+
+## Reubicación posterior a ARQ-01 a ARQ-04
+
+Los identificadores R de las tablas anteriores siguen siendo la referencia estable. Los archivos trasladados conservaron su contenido y sus números de línea (`git mv`), salvo los módulos divididos o editados. Para localizar una fila, aplique este mapa de rutas.
+
+| Servicio | Ruta anterior | Ruta nueva |
+|---|---|---|
+| convocatorias | `app/actor.py` | `app/api/dependencias.py` |
+| convocatorias | `app/contratos.py` | `app/api/contratos.py` |
+| convocatorias | `app/archivos.py` | `app/infraestructura/archivos.py` |
+| convocatorias | `app/config.py` | `app/infraestructura/configuracion.py` |
+| convocatorias | `app/db.py` | `app/infraestructura/base_datos.py` |
+| convocatorias | `app/modelos.py` | `app/infraestructura/modelos.py` |
+| convocatorias | `app/negocio.py` | `app/api/rutas/convocatorias.py`, `app/api/presentacion.py`, `app/aplicacion/convocatorias.py`, `app/infraestructura/repositorio.py`, `app/general/{acceso,estado,errores}.py` |
+| convocatorias | Rutas de sistema de `app/main.py` | `app/api/rutas/sistema.py` |
+| dictaminacion | `app/actor.py` | `app/api/dependencias.py` |
+| dictaminacion | `app/contratos.py` | `app/api/contratos.py` |
+| dictaminacion | `app/evaluacion.py` | `app/api/rutas/evaluacion.py` |
+| dictaminacion | `app/config.py`, `app/db.py`, `app/modelos.py` | `app/infraestructura/{configuracion,base_datos,modelos}.py` |
+| dictaminacion | Rutas de sistema de `app/main.py` | `app/api/rutas/sistema.py` |
+| dictaminacion | `app/negocio.py` | Se conserva como histórico no montado hasta ARQ-11 |
+| formalizacion-seguimiento | `app/actor.py` | `app/api/dependencias.py` |
+| formalizacion-seguimiento | `app/contratos.py` | `app/api/contratos.py` |
+| formalizacion-seguimiento | `app/evaluacion.py` | `app/api/rutas/evaluacion.py` |
+| formalizacion-seguimiento | `app/config.py`, `app/db.py`, `app/modelos.py` | `app/infraestructura/{configuracion,base_datos,modelos}.py` |
+| formalizacion-seguimiento | Rutas de sistema de `app/main.py` | `app/api/rutas/sistema.py` |
+| formalizacion-seguimiento | `app/negocio.py` | Se conserva como histórico no montado hasta ARQ-11 |
+| metricas-cierre | `app/actor.py` | `app/api/dependencias.py` |
+| metricas-cierre | `app/contratos.py` | `app/api/contratos.py` |
+| metricas-cierre | `app/evaluacion.py` | `app/api/rutas/evaluacion.py` |
+| metricas-cierre | `app/config.py`, `app/db.py`, `app/modelos.py` | `app/infraestructura/{configuracion,base_datos,modelos}.py` |
+| metricas-cierre | Rutas de sistema de `app/main.py` | `app/api/rutas/sistema.py` |
+| metricas-cierre | `app/negocio.py` | Se conserva como histórico no montado hasta ARQ-11 |
+| expediente-digital | `app/actor.py` | `app/api/dependencias.py` |
+| expediente-digital | `app/config.py`, `app/db.py`, `app/modelos.py` | `app/infraestructura/{configuracion,base_datos,modelos}.py` |
+| expediente-digital | `app/integraciones/*.py` | `app/infraestructura/clientes/*.py` |
+| expediente-digital | `app/persistencia/*.py` | `app/infraestructura/persistencia/*.py` |
+| expediente-digital | `app/firma.py` | `app/infraestructura/persistencia/firma.py` |
+| expediente-digital | `app/nombres.py` | `app/infraestructura/persistencia/nombres.py` |
+| expediente-digital | `app/geometria.py`, `app/mapa_predio.py`, `app/contornos_municipio.json` | `app/infraestructura/` |
+| expediente-digital | `app/acuse.py`, `app/formato_501.py`, `app/formato_llenado.py`, `app/plantilla_oficial.py`, `app/plantillas_501.py`, `app/plantillas/` | `app/infraestructura/documentos/` |
+| expediente-digital | `app/informe_visita.py` | `app/general/informe_visita.py` |
+| expediente-digital | `app/requisitos_documentales.py` | `app/general/requisitos_documentales.py` |
+| expediente-digital | `app/superficie.py` | `app/general/superficie_solicitud.py` |
+| expediente-digital | `app/revision_documental.py` | `app/aplicacion/revision.py` |
+| expediente-digital | `app/{solicitudes,comite,formalizacion,entregas,pedidos,seguimiento,cierre,presupuesto,reintegro}.py` | `app/api/rutas/` |
+| expediente-digital | Manejadores de error de `app/main.py` | `app/api/errores.py` |
+| expediente-digital | Rutas de sistema de `app/main.py` | `app/api/rutas/sistema.py` |
+| expediente-digital | `app/negocio.py` | Se conserva como histórico no montado hasta ARQ-11 |
+
+## Reubicación de la consolidación ARQ-01 y ARQ-03
+
+| Servicio | Ruta anterior | Ruta nueva |
+|---|---|---|
+| expediente-digital | Cuerpos y ayudantes de `app/api/rutas/{solicitudes,formalizacion,seguimiento,entregas,pedidos,comite,cierre,reintegro,presupuesto}.py` | `app/aplicacion/` |
+| expediente-digital | `serializar` y proyecciones de respuesta de `app/api/rutas/solicitudes.py` | `app/api/presentacion.py` |
+| expediente-digital | `exigir_vista`, `exigir_borrador`, `exigir_enviada`, `exige_lista`, accesos por puesto | `app/api/dependencias.py` |
+| expediente-digital | `leer_pdf`, `guardar_archivo`, `guardar_pdf` | `app/infraestructura/documentos/archivos.py` y `app/infraestructura/persistencia/documentos.py` |
+| expediente-digital | `siguiente_folio`, `marcar` | `app/infraestructura/persistencia/solicitudes.py` |
+| expediente-digital | `_par_poligonos`, `_contrato`, `_anexos`, `_informe`, `_quejas`, `_entregas`, `_resolucion` | `app/api/presentacion.py` |
+| expediente-digital | `_lineas_dictamen`, `_lineas_visita` | `app/infraestructura/documentos/solicitudes.py` |
+| expediente-digital | `_periodo`, `_dato_reintegro` | `app/general/resumen.py` |
+| expediente-digital | `texto_cierre`, `_cierre` | `app/general/cierre.py` |
+| expediente-digital | `_clabe_de`, `_datos_bancarios` | `app/general/bancarios.py` |
+| expediente-digital | `_ids_juridicos`, `_revision`, `_revision_juridica`, `_comprobar_versiones`, `_texto_correccion` | `app/aplicacion/revision.py` |
+| expediente-digital | `_falta_proyecto`, `_pendiente`, `_piezas_adhesion`, `_adhesion`, `_instrumento`, `_documento` | `app/general/adhesion.py` |
+| expediente-digital | Conjunto de clases de documento admisibles | `app/general/documentos.py` |
+| dictaminacion | `COMITE` de sesión en la ruta | `app/programas/comite.py:sesion_de` |
+
+Los identificadores R de las matrices siguen siendo la referencia. Los archivos trasladados con `git mv` conservan sus líneas; los módulos divididos se localizan por el mapa anterior y por este.

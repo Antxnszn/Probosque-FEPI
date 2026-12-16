@@ -97,3 +97,49 @@ El caso de catálogo anónimo `test_catalogo_anonimo_no_es_una_lista_de_convocat
 - Convocatorias pasó 27 casos. Se trasladaron los límites de fechas originales sin modificar sus expectativas y se incluyó un borrador. La consulta sin fecha conserva el JSON interno anterior.
 - Orquestador pasó 23 pruebas tras mover la fecha y 30 tras añadir cobertura de errores, archivos, confianza de la identidad y trazas. Las pruebas del proxy usan respuestas HTTP controladas. La responsabilidad por el cálculo de vigencia se prueba en el servicio real.
 - Expediente Digital pasó 202 pruebas con trazas. En la nueva prueba `test_traza_unica_de_la_consulta_a_los_proveedores` los tres envíos conservan el identificador y descartan una cabecera mal formada.
+
+## ARQ-01 a ARQ-04 · corte de continuación
+
+Ejecutado con `uv run --directory services/<servicio> pytest -q -p no:cacheprovider` sobre el árbol reorganizado.
+
+| Servicio | Antes | Después | Diferencia |
+|---|---:|---:|---|
+| convocatorias | 27 | 28 | +1 prueba arquitectónica |
+| dictaminacion | 54 | 55 | +1 prueba arquitectónica |
+| expediente-digital | 212 | 213 | +1 prueba arquitectónica |
+| formalizacion-seguimiento | 40 | 41 | +1 prueba arquitectónica |
+| metricas-cierre | 13 | 14 | +1 prueba arquitectónica |
+| orquestador | 31 | 31 | Sin cambios; fuera del alcance de reestructuración |
+| auditoría | 5 | 5 | Inventario regenerado; mismas comprobaciones |
+
+No hubo pruebas fallidas ni regresiones en los cinco servicios. La prueba arquitectónica comprueba capas, pureza del dominio, dependencias entre capas, ciclos, registros de programa y fronteras entre servicios. Su capacidad de detección se verificó en una copia temporal con imports prohibidos inyectados.
+
+La prueba de humo de la auditoría (`test_smoke.py`) sigue dependiendo de un frontend y un navegador en ejecución; no forma parte del recuento aprobado de la línea base y su fallo en este entorno no es una regresión del código.
+
+### Compatibilidad de contratos
+
+Se generó `app.openapi()` para cada servicio en `08ae3c4` y en el árbol reorganizado, con `PYTHONHASHSEED=0`, y se comparó el JSON ordenado. Resultado idéntico en convocatorias, dictaminacion, expediente-digital, formalizacion-seguimiento y metricas-cierre. Los `negocio.py` históricos no montados no forman parte de ese contrato.
+
+## Consolidación final ARQ-01 y ARQ-03
+
+| Servicio | Línea base | Aprobadas | Fallidas |
+|---|---:|---:|---:|
+| convocatorias | 28 | 28 | 0 |
+| dictaminacion | 55 | 55 | 0 |
+| expediente-digital | 213 | 213 | 0 |
+| formalizacion-seguimiento | 41 | 41 | 0 |
+| metricas-cierre | 14 | 14 | 0 |
+| orquestador | 31 | 31 | 0 |
+| auditoría arquitectónica | 5 | 5 | 0 |
+| **Total** | **387** | **387** | **0** |
+
+Comprobaciones adicionales:
+
+- Importación de todos los módulos de los cinco servicios: 0 errores.
+- OpenAPI con `PYTHONHASHSEED=0`: idéntico en los cinco servicios.
+- Alembic `heads`: convocatorias `20261212_0009`, dictaminación `20261102_0002`, expediente `20261216_0038`, formalización `20261102_0002`, métricas `20261102_0002`, orquestador `20261206_0004`. Coinciden con los heads documentados.
+- `docker compose config`: válido en el Compose principal y en el de demostración.
+- Construcción de imágenes `convocatorias` y `expediente-digital`: completada.
+- Integración entre servicios: las pruebas de Expediente levantan Dictaminación, Formalización y Métricas como procesos ASGI independientes.
+- Frontend y E2E: no ejecutados en esta continuación porque no hay un entorno aislado levantado; no se contabilizan como aprobados.
+- La prueba de humo de auditoría sigue requiriendo frontend y navegador; no forma parte del recuento aprobado.
