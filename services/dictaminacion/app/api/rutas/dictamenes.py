@@ -1,0 +1,143 @@
+"""Actos jurídicos: emisión, consulta, documento, reversión e importación."""
+
+from fastapi import APIRouter, Depends, Header, HTTPException
+from sqlalchemy.orm import Session
+
+from app.api.contratos import (
+    ActoJuridico,
+    DocumentoJuridico,
+    EmisionJuridica,
+    ImportacionJuridica,
+    ReconciliacionJuridica,
+    ReversionImportacion,
+    ReversionJuridica,
+)
+from app.api.dependencias import actor, exige
+from app.api.errores import ejecutar
+from app.aplicacion import actos_juridicos as casos
+from app.infraestructura.base_datos import sesion
+
+router = APIRouter(prefix="/interno/v1", tags=["dictamenes"])
+
+LECTURA = {
+    "unidad_juridica", "comite", "area_tecnica", "convocatorias",
+    "coordinacion_delegaciones", "seguimiento", "administracion_finanzas", "uippe",
+}
+SERVICIOS = {"orquestador", "expediente-digital", "dictaminacion"}
+
+
+def servicio(quien: dict, puestos: set[str] = SERVICIOS) -> None:
+    if quien["clase"] != "servicio" or quien["puesto"] not in puestos:
+        raise HTTPException(status_code=403, detail="Se requiere un servicio interno autorizado")
+
+
+def lectura(quien: dict) -> None:
+    if quien["clase"] == "servicio" and quien["puesto"] in SERVICIOS:
+        return
+    exige(quien, LECTURA)
+
+
+def _operacion(valor: str) -> str:
+    if len(valor) > 64:
+        raise HTTPException(status_code=422, detail="X-Operacion-ID excede 64 caracteres")
+    return valor
+
+
+@router.get("/dictamenes-juridicos/exportar")
+def exportar(db: Session = Depends(sesion), quien: dict = Depends(actor)):
+    servicio(quien)
+    return casos.exportar(db)
+
+
+@router.post("/dictamenes-juridicos/importar")
+def importar(cuerpo: ImportacionJuridica, db: Session = Depends(sesion), quien: dict = Depends(actor)):
+    servicio(quien, {"orquestador", "expediente-digital"})
+    return ejecutar(casos.importar, db=db, registros=cuerpo.registros, lote=cuerpo.lote, actor=quien)
+
+
+@router.post("/dictamenes-juridicos/reconciliar")
+def reconciliar(cuerpo: ReconciliacionJuridica, db: Session = Depends(sesion), quien: dict = Depends(actor)):
+    servicio(quien)
+    return casos.reconciliar(db, cuerpo.registros)
+
+
+@router.post("/dictamenes-juridicos/importar/revertir")
+def revertir_importacion(
+    cuerpo: ReversionImportacion,
+    operacion_id: str = Header(default="", alias="X-Operacion-ID"),
+    db: Session = Depends(sesion),
+    quien: dict = Depends(actor),
+):
+    servicio(quien)
+    return ejecutar(casos.revertir_importacion, db=db, lote=cuerpo.lote, actor=quien, operacion_id=_operacion(operacion_id))
+
+
+@router.post("/dictamenes-juridicos", response_model=ActoJuridico)
+def emitir(
+    cuerpo: EmisionJuridica,
+    operacion_id: str = Header(default="", alias="X-Operacion-ID"),
+    db: Session = Depends(sesion),
+    quien: dict = Depends(actor),
+):
+    exige(quien, {"unidad_juridica"})
+    return ejecutar(
+        casos.emitir,
+        db=db,
+        datos_contexto=cuerpo.contexto,
+        procede=cuerpo.procede,
+        documentos=cuerpo.documentos,
+        emisor=cuerpo.emisor,
+        actor=quien,
+        operacion_id=_operacion(operacion_id),
+    )
+
+
+@router.get("/dictamenes-juridicos/{solicitud_id}", response_model=ActoJuridico | None)
+def consultar(solicitud_id: int, db: Session = Depends(sesion), quien: dict = Depends(actor)):
+    lectura(quien)
+    return casos.consultar(db, solicitud_id)
+
+
+@router.post("/dictamenes-juridicos/{solicitud_id}/documento", response_model=ActoJuridico)
+def documento(
+    solicitud_id: int,
+    cuerpo: DocumentoJuridico,
+    operacion_id: str = Header(default="", alias="X-Operacion-ID"),
+    db: Session = Depends(sesion),
+    quien: dict = Depends(actor),
+):
+    servicio(quien, {"orquestador"})
+    if not operacion_id:
+        raise HTTPException(status_code=422, detail="Falta X-Operacion-ID")
+    return ejecutar(
+        casos.registrar_documento,
+        db=db,
+        solicitud_id=solicitud_id,
+        documento_id=cuerpo.documento_id,
+        ruta=cuerpo.ruta,
+        huella=cuerpo.huella,
+        actor=quien,
+        operacion_id=_operacion(operacion_id),
+    )
+
+
+@router.post("/dictamenes-juridicos/{solicitud_id}/reversion", response_model=ActoJuridico)
+def revertir(
+    solicitud_id: int,
+    cuerpo: ReversionJuridica,
+    operacion_id: str = Header(default="", alias="X-Operacion-ID"),
+    db: Session = Depends(sesion),
+    quien: dict = Depends(actor),
+):
+    if quien["clase"] != "servicio":
+        exige(quien, {"unidad_juridica"})
+    else:
+        servicio(quien)
+    return ejecutar(
+        casos.revertir,
+        db=db,
+        solicitud_id=solicitud_id,
+        motivo=cuerpo.motivo,
+        actor=quien,
+        operacion_id=_operacion(operacion_id),
+    )

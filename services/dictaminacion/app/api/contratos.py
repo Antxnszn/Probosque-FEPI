@@ -123,3 +123,57 @@ class LecturaParametros(BaseModel):
     referencia: int
     programa: str
     filas: list[Parametro] = Field(min_length=1)
+
+
+class EmisionJuridica(BaseModel):
+    """Comando del acto. El contexto procede del custodio documental."""
+
+    contexto: dict
+    procede: str
+    documentos: list[dict] = Field(default_factory=list)
+    emisor: str = ""
+
+
+class ActoJuridico(BaseModel):
+    solicitud_id: int
+    programa: str
+    marca: str
+    estado: str
+    criterio: str
+    revision: list[dict]
+    emisor: str
+    version: int = Field(ge=0)
+    estado_previo: str
+    dictamen_previo: str
+    revision_previa: list[dict]
+    documento_estado: str
+    documento_id: int | None = None
+    documento_ruta: str = ""
+    documento_huella: str = ""
+    origen: str = ""
+    revertido: bool
+    creado_en: str | None = None
+    actualizado_en: str | None = None
+
+
+class DocumentoJuridico(BaseModel):
+    documento_id: int = Field(gt=0)
+    ruta: str = Field(min_length=1)
+    huella: str = Field(min_length=1, max_length=64)
+
+
+class ReversionJuridica(BaseModel):
+    motivo: str = Field(min_length=1)
+
+
+class ImportacionJuridica(BaseModel):
+    lote: str = Field(default="mig-01", min_length=1, max_length=20)
+    registros: list[dict]
+
+
+class ReconciliacionJuridica(BaseModel):
+    registros: list[dict]
+
+
+class ReversionImportacion(BaseModel):
+    lote: str = Field(min_length=1, max_length=20)
