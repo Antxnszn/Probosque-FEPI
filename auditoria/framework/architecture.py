@@ -39,15 +39,18 @@ def mounted_modules(service):
 
 
 def models(service):
-    path = ROOT / 'services' / service / 'app' / 'modelos.py'
+    raices = [ROOT / 'services' / service / 'app']
     result = {}
-    if not path.exists():
-        return result
-    for n in parse(path).body:
-        if isinstance(n, ast.ClassDef):
-            for x in n.body:
-                if isinstance(x, ast.Assign) and any(isinstance(t, ast.Name) and t.id == '__tablename__' for t in x.targets) and isinstance(x.value, ast.Constant):
-                    result[n.name] = x.value.value
+    for raiz in raices:
+        candidatos = [raiz / 'infraestructura' / 'modelos.py', raiz / 'modelos.py']
+        path = next((c for c in candidatos if c.exists()), None)
+        if path is None:
+            continue
+        for n in parse(path).body:
+            if isinstance(n, ast.ClassDef):
+                for x in n.body:
+                    if isinstance(x, ast.Assign) and any(isinstance(t, ast.Name) and t.id == '__tablename__' for t in x.targets) and isinstance(x.value, ast.Constant):
+                        result[n.name] = x.value.value
     return result
 
 
@@ -57,7 +60,7 @@ def backend_routes():
         app = ROOT / 'services' / service / 'app'
         mounted = mounted_modules(service)
         tables = models(service)
-        for path in sorted(app.glob('*.py')):
+        for path in sorted(r for r in app.rglob('*.py') if '__pycache__' not in r.parts):
             tree = parse(path)
             prefixes = {}
             for node in tree.body:
@@ -126,12 +129,22 @@ def inventory():
             add(programa='CC/PSA/RHF compartido o condicional', **{'componente frontend': rel(c['path'], c['line']), 'método HTTP': c['method'], 'endpoint': c['url'], 'servicio': 'orquestador', 'estado': 'sin_coincidencia_literal_revisar', 'observaciones': 'No se encontró coincidencia literal normalizada; puede depender de método o ruta dinámicos, helper, parámetros o fallback 501. No es confirmación de endpoint inexistente.'})
     # Tablas declaradas y funciones de reglas: relaciones indirectas no inferidas.
     for service in SERVICES:
-        model_path = ROOT / 'services' / service / 'app/modelos.py'
+        model_path = ROOT / 'services' / service / 'app' / 'infraestructura' / 'modelos.py'
+        if not model_path.exists():
+            model_path = ROOT / 'services' / service / 'app' / 'modelos.py'
         if not model_path.exists(): continue
         for cls in parse(model_path).body:
             if isinstance(cls, ast.ClassDef) and cls.name in models(service):
                 add(programa='CC/PSA/RHF o compartido; verificar alcance', servicio=service, **{'función backend': rel(model_path, cls.lineno) + ' ' + cls.name, 'persistencia': 'tabla ' + models(service)[cls.name] + '; base por configuración del servicio', 'estado': 'tabla_declarada', 'observaciones': 'Modelo declarado; uso real y migración no verificados.'})
-    rules = {'solicitudes.py': ('puede_ver', 'dictamenes_listos', 'exigir_borrador', '_marcar_enviada', '_validar_catalogos'), 'comite.py': ('resultados_permitidos',), 'superficie.py': ('limite_superficie', 'numero_superficie'), 'requisitos_documentales.py': ('requisitos_documentales',), 'informe_visita.py': ('validar',)}
+    rules = {
+        'general/acceso.py': ('puede_ver',),
+        'api/dependencias.py': ('exigir_borrador',),
+        'aplicacion/solicitudes.py': ('marcar_enviada',),
+        'infraestructura/clientes/dictaminacion.py': ('resultados_permitidos',),
+        'general/superficie_solicitud.py': ('limite_superficie', 'numero_superficie'),
+        'general/requisitos_documentales.py': ('requisitos_documentales',),
+        'general/informe_visita.py': ('validar',),
+    }
     for filename, names in rules.items():
         path = ROOT / 'services/expediente-digital/app' / filename
         for fn in parse(path).body:
@@ -139,7 +152,7 @@ def inventory():
                 add(programa='CC/PSA/RHF compartido o condicional', servicio='expediente-digital', **{'función backend': rel(path, fn.lineno) + ' ' + fn.name, 'estado': 'regla_identificada_estaticamente', 'observaciones': 'Función de regla o validación; revisar condiciones, llamadores y programas aplicables.'})
     # Asignaciones explícitas de estado en funciones; no se infiere el estado previo.
     app = ROOT / 'services/expediente-digital/app'
-    for path in sorted(app.glob('*.py')):
+    for path in sorted(r for r in app.rglob('*.py') if '__pycache__' not in r.parts):
         for fn in parse(path).body:
             if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)): continue
             for node in ast.walk(fn):
