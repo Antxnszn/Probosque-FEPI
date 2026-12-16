@@ -62,7 +62,7 @@ function Ficha({ caso }: { caso: Caso }) {
   return <section className="bloque">
     <p className="nota">{caso.nombre_predio || 'Sin predio'} · {PROGRAMAS[caso.programa] || caso.programa} · {caso.folio || 'Sin folio'}</p>
     <p className="nota" style={{ marginTop: 12 }}>{caso.titulo}. Monto ya ministrado {pesos(caso.monto)}.</p>
-    {caso.superficie_acreditada != null ? <p className="nota" style={{ marginTop: 12 }}>Superficie acreditada {caso.superficie_acreditada} ha de {caso.superficie_asignada ?? ''} ha{caso.porcentaje ? ` (${caso.porcentaje})` : ''}.</p> : null}
+    {caso.superficie_asignada != null ? <p className="nota" style={{ marginTop: 12 }}>{caso.superficie_acreditada != null ? `Superficie acreditada ${caso.superficie_acreditada} ha de ${caso.superficie_asignada} ha${caso.porcentaje ? ` (${caso.porcentaje})` : ''}.` : `Superficie asignada ${caso.superficie_asignada} ha.`}</p> : null}
   </section>;
 }
 

@@ -102,7 +102,9 @@ def ejecutar():
         if not fila['tiene_pdf']:
             fila = llamada('POST', f'/convocatorias/{ident}/pdf', tokens['convocatorias'], files={'pdf': archivo()})
         if not any(a['nombre'] == 'Material ficticio' for a in fila['anexos']):
-            fila = llamada('POST', f'/convocatorias/{ident}/anexos', tokens['convocatorias'], data={'nombre': 'Material ficticio', 'tipo': 'material', 'programa': ''}, files={'archivo': archivo()})
+            claves = [item['clave'] if isinstance(item, dict) else item for item in (fila.get('programas') or [])]
+            programa_anexo = claves[0] if claves else programa
+            fila = llamada('POST', f'/convocatorias/{ident}/anexos', tokens['convocatorias'], data={'nombre': 'Material ficticio', 'tipo': 'material', 'programa': programa_anexo}, files={'archivo': archivo()})
         if clase != 1 and fila['estado'] == 'borrador':
             fila = llamada('POST', f'/convocatorias/{ident}/publicar', tokens['convocatorias'])
         if i < 5:

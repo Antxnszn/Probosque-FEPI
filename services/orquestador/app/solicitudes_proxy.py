@@ -294,12 +294,13 @@ async def detalle_adhesion(solicitud_id: int, cuenta: Cuenta = Depends(cuenta_ac
 @router.post("/tecnica/adhesion/{solicitud_id}", status_code=201)
 async def guardar_adhesion(solicitud_id: int, instrumento: str = Form("adhesion"), archivo: UploadFile | None = File(None),
                            metas: UploadFile | None = File(None), asesor: UploadFile | None = File(None),
+                           proyecto: UploadFile | None = File(None),
                            documento_bancario: UploadFile | None = File(None), banco: str = Form(""),
                            cuenta_bancaria: str = Form("", alias="cuenta"), clabe: str = Form(""),
                            cuenta: Cuenta = Depends(cuenta_actual)):
     exigir(cuenta, {"area_tecnica"})
     archivos = [("instrumento", (None, instrumento)), ("banco", (None, banco)), ("cuenta", (None, cuenta_bancaria)), ("clabe", (None, clabe))]
-    for carga, campo in ((archivo, "archivo"), (metas, "metas"), (asesor, "asesor"), (documento_bancario, "documento_bancario")):
+    for carga, campo in ((archivo, "archivo"), (metas, "metas"), (asesor, "asesor"), (proyecto, "proyecto"), (documento_bancario, "documento_bancario")):
         if carga is not None and carga.filename:
             nombre, empaque = await empaquetar(carga, campo)
             archivos.append((nombre, empaque))
@@ -816,6 +817,8 @@ async def dictamen_tecnico(
     anp_federal: str = Form(""),
     aprovechamiento_permitido: str = Form(""),
     sobreposicion_gabinete: str = Form(""),
+    puntuacion: str = Form(""),
+    conceptos: str = Form(""),
     cuenta: Cuenta = Depends(cuenta_actual),
 ):
     exigir(cuenta, {"area_tecnica"})
@@ -827,7 +830,8 @@ async def dictamen_tecnico(
                   ("justificacion_superficie", (None, justificacion_superficie)), ("fundamentacion", (None, fundamentacion)),
                   ("excepciones", (None, excepciones)), ("superficie_arbolada", (None, superficie_arbolada)),
                   ("anp_federal", (None, anp_federal)), ("aprovechamiento_permitido", (None, aprovechamiento_permitido)),
-                  ("sobreposicion_gabinete", (None, sobreposicion_gabinete)), ("emisor", (None, cuenta.nombre))],
+                  ("sobreposicion_gabinete", (None, sobreposicion_gabinete)), ("puntuacion", (None, puntuacion)),
+                  ("conceptos", (None, conceptos)), ("emisor", (None, cuenta.nombre))],
     )
 
 

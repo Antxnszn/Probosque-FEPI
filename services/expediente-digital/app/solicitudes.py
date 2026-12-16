@@ -19,7 +19,7 @@ from app.formato_llenado import CLASES as CLASES_LLENADO, actualizar_501, escrib
 from app.db import sesion
 from app.geometria import a_wkt, anillo, carpeta_solicitud, escribir_shapefile, leer_shapefile, superficie_ha, vertices_de
 from app.modelos import DELEGACIONES, ContratoExpediente, DocumentoSolicitud, PersonaSolicitud, Refrendo, Solicitud
-from app.superficie import numero_superficie, resumen_superficie, superficie_declarada
+from app.superficie import limite_superficie, numero_superficie, resumen_superficie, superficie_declarada
 from app.requisitos_documentales import requisitos_documentales
 from app.revision_documental import publico, comunicaciones, guardar_borradores, finalizar
 from app.informe_visita import TITULOS as TITULOS_VISITA, validar as validar_informe_visita
@@ -426,7 +426,7 @@ INFORME = {
     "CC": (("fo_pb_509_a", "informe_509", "FO-PB-509-A"),),
     "PSA": (
         ("informe", "informe_actividades", "Informe final de actividades"),
-        ("facturas", "informe_facturas", "Facturas"),
+        ("facturas", "informe_facturas", "Comprobación de gastos del 60 %"),
         ("listas_raya", "informe_listas", "Listas de raya"),
         ("fotografias", "informe_fotografias", "Fotografías del avance"),
     ),
@@ -1395,6 +1395,16 @@ def _tiene(fila: Solicitud, clase: str, persona_id: int | None = None, nombre: s
     return False
 
 
+def _criterio_juridico(programa: str) -> str:
+    return {
+        "CC": "Elegibilidad: tenencia del predio y superficie de 1 a 200 ha. Los formatos FO-PB-501 y FO-PB-502 los llena el sistema.",
+        "PSA": "Elegibilidad: tenencia del predio. Este programa no usa el par FO-PB-501/502 como identificador.",
+        "RHF": "Elegibilidad: tenencia y predio de al menos 0.5 ha. La restauración integral pide el proyecto técnico.",
+        "PS": "Elegibilidad: tenencia. El concepto III pide la constancia de registro de plantación forestal comercial.",
+        "MFS": "Elegibilidad: tenencia del predio o funcionamiento legal del centro. La certificación pide oficio de aprovechamiento o certificado vigente.",
+    }.get(programa, "Elegibilidad: tenencia del predio y documentación legal de este programa.")
+
+
 def _lineas_dictamen(fila: Solicitud, revisiones: list[dict], marca: str, emisor: str) -> list[tuple[int, str]]:
     import textwrap
     programa = PROGRAMAS.get(fila.programa, fila.programa)
@@ -1408,6 +1418,7 @@ def _lineas_dictamen(fila: Solicitud, revisiones: list[dict], marca: str, emisor
         (12, "Solicitud"),
         (11, f"Folio: {fila.folio or 'Sin folio'}"),
         (11, f"Programa: {programa}"),
+        (11, _criterio_juridico(fila.programa)),
         (11, f"Persona solicitante: {fila.nombre_solicitante or '-'}"),
         (11, ""),
         (12, "Documentos revisados"),
@@ -1697,6 +1708,9 @@ def validar_superficie(solicitud_id: int, cuerpo: ValidacionSuperficieEntrada, d
     db.execute(select(Solicitud.id).where(Solicitud.id == solicitud_id).with_for_update()).first()
     fila = _solicitud_para_validar_superficie(solicitud_id, db, quien)
     comprobada = _comprobada_valida(cuerpo)
+    rechazo = limite_superficie(fila, comprobada)
+    if rechazo:
+        raise HTTPException(status_code=422, detail=rechazo)
     resumen = resumen_superficie(fila, comprobada)
     observaciones = cuerpo.observaciones.strip()
     if resumen["resultado"] in {"deficit", "excedente"} and not observaciones:
@@ -1729,6 +1743,8 @@ def dictamen_tecnico(
     anp_federal: str = Form(""),
     aprovechamiento_permitido: str = Form(""),
     sobreposicion_gabinete: str = Form(""),
+    puntuacion: str = Form(""),
+    conceptos: str = Form(""),
     emisor: str = Form(""),
     db: Session = Depends(sesion),
     quien: dict = Depends(actor),
@@ -1756,6 +1772,28 @@ def dictamen_tecnico(
     if superficie is not None and referencia is not None and superficie < referencia and not justificacion_superficie.strip():
         raise HTTPException(status_code=422, detail="Justifica las superficies excluidas o los ajustes")
     gabinete = {}
+    if fila.programa in {"PSA", "MFS"}:
+        limpio = puntuacion.strip()
+        if not limpio.isdigit() or int(limpio) > 100:
+            raise HTTPException(status_code=422, detail="La puntuación de gabinete va de 0 a 100")
+        gabinete["puntuacion"] = int(limpio)
+    if fila.programa == "RHF" and conceptos.strip():
+        try:
+            crudos = json.loads(conceptos)
+        except json.JSONDecodeError as exc:
+            raise HTTPException(status_code=422, detail="La factibilidad por concepto no se pudo leer") from exc
+        permitidos = {"modalidad_uno", "modalidad_dos", "bosques_agua", "preservacion"}
+        if not isinstance(crudos, dict) or not crudos or set(crudos) - permitidos:
+            raise HTTPException(status_code=422, detail="La factibilidad por concepto no corresponde a Restauración")
+        limpios = {}
+        for clave_concepto, marca_concepto in crudos.items():
+            valor_concepto = str(marca_concepto).strip().lower()
+            if valor_concepto not in {"factible", "no_factible"}:
+                raise HTTPException(status_code=422, detail="Cada concepto es factible o no factible")
+            limpios[clave_concepto] = valor_concepto
+        if valor == "factible" and not any(item == "factible" for item in limpios.values()):
+            raise HTTPException(status_code=422, detail="Una solicitud factible necesita al menos un concepto factible")
+        gabinete["conceptos"] = limpios
     if superficie_arbolada.strip():
         arbolada = numero_superficie(superficie_arbolada)
         if arbolada is None:

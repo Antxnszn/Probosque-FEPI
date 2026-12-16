@@ -148,7 +148,7 @@ export function SubirAdhesion() {
       </div> : null}
       <p className="nota" style={{ marginTop: 12 }}>{notaBanco(fila)}</p>
     </section> : null}
-    {fila && fila.adhesion === 'pendiente' ? <section className="bloque">
+    {fila && (fila.adhesion === 'pendiente' || fila.adhesion === 'falta_proyecto') ? <section className="bloque">
       <h2>Archivos de esta solicitud</h2>
       <form onSubmit={guardar}>
         {fila.programa === 'PSA' ? <label className="campo" style={{ marginTop: 12 }}>Instrumento<select name="instrumento" defaultValue={fila.instrumento}><option value="adhesion">Contrato de adhesión</option><option value="convenio">Convenio de concertación</option></select></label> : null}

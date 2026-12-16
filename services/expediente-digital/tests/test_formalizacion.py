@@ -229,5 +229,5 @@ def test_adhesion_solo_beneficiaria(entorno):
         headers=tecnica(),
         files=[('archivo', ('contrato.pdf', BytesIO(PDF), 'application/pdf'))],
     )
-    assert bloqueo.status_code == 409
-    assert 'proyecto técnico' in bloqueo.json()['detail']
+    assert bloqueo.status_code == 422
+    assert 'PTRFI' in bloqueo.json()['detail']

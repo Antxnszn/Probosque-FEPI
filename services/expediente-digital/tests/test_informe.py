@@ -135,7 +135,7 @@ def test_el_informe_lo_entrega_quien_tiene_el_contrato_y_lo_marca_seguimiento(en
     assert entregar(cliente, 2, 'informe', '3').status_code == 200
     psa = marcar(cliente, 2, 'pendiente')
     assert psa.status_code == 200
-    assert [pieza['titulo'] for pieza in psa.json()['informe']['archivos']] == ['Informe final de actividades', 'Facturas', 'Listas de raya', 'Fotografías del avance']
+    assert [pieza['titulo'] for pieza in psa.json()['informe']['archivos']] == ['Informe final de actividades', 'Comprobación de gastos del 60 %', 'Listas de raya', 'Fotografías del avance']
     assert entregar(cliente, 3, 'informe', '1').status_code == 422
     vista = cliente.get('/interno/v1/solicitudes/1', headers=cabecera('seguimiento', '8'))
     assert vista.json()['informe']['archivos'][0]['titulo'] == 'FO-PB-509-A'

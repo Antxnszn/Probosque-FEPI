@@ -324,7 +324,7 @@ const CLASES_JURIDICAS = new Set(ORDEN_JURIDICO);
 export type Solicitud = {
   id: number;
   validacion_superficie?: ValidacionSuperficie | null;
-  dictamen_superficie?: { superficie_factible: string | null; justificacion: string; fundamentacion: string; excepciones: string; superficie_arbolada?: string; anp_federal?: string; aprovechamiento_permitido?: string; sobreposicion?: string } | null;
+  dictamen_superficie?: { superficie_factible: string | null; justificacion: string; fundamentacion: string; excepciones: string; superficie_arbolada?: string; anp_federal?: string; aprovechamiento_permitido?: string; sobreposicion?: string; puntuacion?: number; conceptos?: Record<string, string> } | null;
   fo_pb_501_preliminar?: { id: number; nombre: string } | null;
   firma_codigo?: string;
   formatos?: { id: number; nombre: string; titulo: string }[];
@@ -1708,9 +1708,19 @@ function DictamenTecnico({ solicitud, onCambio }: { solicitud: Solicitud; onCamb
   const [anp, setAnp] = useState('');
   const [permitido, setPermitido] = useState('');
   const [sobreposicion, setSobreposicion] = useState('');
+  const [puntuacion, setPuntuacion] = useState('');
+  const [conceptos, setConceptos] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const manejo = solicitud.programa === 'MFS';
+  const conPuntos = solicitud.programa === 'PSA' || manejo;
+  const restauracion = solicitud.programa === 'RHF';
+  const conceptosRhf = [
+    ['modalidad_uno', 'Restauración integral, modalidad 1'],
+    ['modalidad_dos', 'Restauración integral, modalidad 2'],
+    ['bosques_agua', 'Bosques de Agua'],
+    ['preservacion', 'Preservación de reforestaciones'],
+  ] as const;
   const certificadoFsc = ['fsc_grupal', 'fsc_cadena', 'fsc_mantenimiento_grupal', 'fsc_mantenimiento_cadena', 'fsc_ecosistemicos'].some((clave) => solicitud.datos_tecnicos?.[clave] === 'si');
   const guardado = solicitud.archivos.find((item) => item.clase === 'dictamen_tecnico');
   const factible = hectarea(superficie);
@@ -1732,6 +1742,8 @@ function DictamenTecnico({ solicitud, onCambio }: { solicitud: Solicitud; onCamb
         datos.set('aprovechamiento_permitido', permitido);
         datos.set('sobreposicion_gabinete', sobreposicion);
       }
+      if (conPuntos) datos.set('puntuacion', puntuacion);
+      if (restauracion) datos.set('conceptos', JSON.stringify(conceptos));
       onCambio(await apiTramite<Solicitud>(`/solicitudes/${solicitud.id}/dictamen-tecnico`, { method: 'POST', body: datos }));
     } catch (causa) {
       setError(causa instanceof Error ? causa.message : 'No se pudo guardar el dictamen');
@@ -1745,7 +1757,7 @@ function DictamenTecnico({ solicitud, onCambio }: { solicitud: Solicitud; onCamb
       <section className="bloque">
         <h2>Dictamen técnico</h2>
         <p className="nota">{solicitud.dictamen_tecnico === 'factible' ? 'Factible.' : 'No factible.'}</p>
-        {solicitud.dictamen_superficie ? <dl><FilaLectura etiqueta="Superficie técnicamente factible" valor={solicitud.dictamen_superficie.superficie_factible != null ? `${solicitud.dictamen_superficie.superficie_factible} ha` : 'No disponible'} /><FilaLectura etiqueta="Fundamentación" valor={solicitud.dictamen_superficie.fundamentacion || 'No disponible'} /><FilaLectura etiqueta="Ajustes y exclusiones" valor={solicitud.dictamen_superficie.justificacion || 'Sin ajustes registrados'} /><FilaLectura etiqueta="Excepciones" valor={solicitud.dictamen_superficie.excepciones || 'Sin excepciones registradas'} /></dl> : null}
+        {solicitud.dictamen_superficie ? <dl><FilaLectura etiqueta="Superficie técnicamente factible" valor={solicitud.dictamen_superficie.superficie_factible != null ? `${solicitud.dictamen_superficie.superficie_factible} ha` : 'No disponible'} />{solicitud.dictamen_superficie.puntuacion != null ? <FilaLectura etiqueta="Puntuación de gabinete" valor={String(solicitud.dictamen_superficie.puntuacion)} /> : null}<FilaLectura etiqueta="Fundamentación" valor={solicitud.dictamen_superficie.fundamentacion || 'No disponible'} /><FilaLectura etiqueta="Ajustes y exclusiones" valor={solicitud.dictamen_superficie.justificacion || 'Sin ajustes registrados'} /><FilaLectura etiqueta="Excepciones" valor={solicitud.dictamen_superficie.excepciones || 'Sin excepciones registradas'} /></dl> : null}
         {manejo && solicitud.dictamen_superficie ? <TablaParametros programa="MFS" filas={evaluarManejo(solicitud.dictamen_superficie.superficie_arbolada || '', solicitud.dictamen_superficie.anp_federal || '', solicitud.dictamen_superficie.aprovechamiento_permitido || '', solicitud.dictamen_superficie.sobreposicion || '', certificadoFsc)} /> : null}
         {guardado ? <button type="button" className="btn btn-outline" style={{ marginTop: 12 }} onClick={() => abrirArchivo(`/api/tramite/v1/solicitudes/${solicitud.id}/archivos/${guardado.id}`)}>Dictamen técnico</button> : null}
         <p className="nota" style={{ marginTop: 12 }}>La lista de espera la registra el comité.</p>
@@ -1773,6 +1785,8 @@ function DictamenTecnico({ solicitud, onCambio }: { solicitud: Solicitud; onCamb
         <label className="campo">Sobreposición con otro predio o programa<select value={sobreposicion} onChange={(evento) => setSobreposicion(evento.target.value)}><option value="">Sin registrar</option><option value="no">No</option><option value="si">Sí</option></select></label>
         <TablaParametros programa="MFS" filas={evaluarManejo(arbolada, anp, permitido, sobreposicion, certificadoFsc)} />
       </div> : null}
+      {conPuntos ? <label className="campo" style={{ marginTop: 14 }}>Puntuación de gabinete, de 0 a 100<input type="number" min="0" max="100" step="1" value={puntuacion} onChange={(evento) => setPuntuacion(evento.target.value)} required /></label> : null}
+      {restauracion ? <div className="medicion" style={{ marginTop: 14 }}>{conceptosRhf.map(([clave, titulo]) => <label key={clave} className="campo">{titulo}<select value={conceptos[clave] || ''} onChange={(evento) => setConceptos((actual) => ({ ...actual, [clave]: evento.target.value }))}><option value="">Sin registrar</option><option value="factible">Factible</option><option value="no_factible">No factible</option></select></label>)}</div> : null}
       <div className="grupo" style={{ marginTop: 14 }}>
         <label className="campo">Superficie técnicamente factible (ha)<input type="number" min="0" step="any" value={superficie} onChange={(evento) => setSuperficie(evento.target.value)} required={marca === 'factible'} /></label>
         {excluidas != null ? <label className="campo">Superficies excluidas (ha)<input type="number" min="0" step="any" value={excluidas} readOnly /></label> : null}

@@ -55,6 +55,7 @@ function menuDe(cuenta: CuentaTramite | null, ruta: string) {
   }
   if (cuenta.puesto === 'administracion_finanzas') return [
     { id: 'inicio', nombre: 'Inicio', to: '/tramite' },
+    { id: 'contratos', nombre: 'Contratos', to: '/tramite/finanzas' },
     { id: 'presupuesto', nombre: 'Presupuesto', to: '/tramite/finanzas/presupuesto' },
     { id: 'pagos', nombre: 'Datos de pago', to: '/tramite/finanzas/pagos' },
     { id: 'pedidos', nombre: 'Pedidos de pago', to: '/tramite/finanzas/pedidos' },
@@ -125,7 +126,8 @@ function activoDe(ruta: string, cuenta: CuentaTramite | null) {
     if (ruta.startsWith('/tramite/finanzas/reintegros')) return 'reintegros';
     if (ruta.startsWith('/tramite/finanzas/presupuesto')) return 'presupuesto';
     if (ruta.startsWith('/tramite/finanzas/pedidos') || ruta.startsWith('/tramite/finanzas/entregas')) return 'pedidos';
-    if (ruta.startsWith('/tramite/finanzas/pagos') || ruta.startsWith('/tramite/finanzas')) return 'pagos';
+    if (ruta.startsWith('/tramite/finanzas/pagos')) return 'pagos';
+    if (ruta === '/tramite/finanzas' || /^\/tramite\/finanzas\/\d+/.test(ruta)) return 'contratos';
     return 'inicio';
   }
   if (cuenta?.puesto === 'fiduciaria') {
