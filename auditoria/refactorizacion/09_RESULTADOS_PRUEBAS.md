@@ -166,12 +166,12 @@ Comprobaciones adicionales:
 |---|---:|---:|---:|
 | Convocatorias | 29 | 30 | 0 |
 | Dictaminación | 56 | 56 | 0 |
-| Expediente Digital | 214 | 222 | 0 |
+| Expediente Digital | 214 | 227 | 0 |
 | Formalización y Seguimiento | 42 | 42 | 0 |
 | Métricas y Cierre | 15 | 15 | 0 |
 | Orquestador | 31 | 31 | 0 |
 | Auditoría arquitectónica | 5 | 5 | 0 |
-| **Total del trámite** | **392** | **401** | **0** |
+| **Total del trámite** | **392** | **406** | **0** |
 
 - Las seis pruebas nuevas de Expediente son de edad mínima y las dos de shapefile son de persistencia y rechazo explícito de múltiples anillos.
 - La prueba nueva de Convocatorias comprueba que la misma publicación repetida no crea otro anexo ni historial.

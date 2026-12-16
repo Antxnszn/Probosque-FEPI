@@ -165,7 +165,7 @@ El repositorio no tenía workflows de GitHub Actions. Los comandos verificados l
 - **Sin traslado de propiedad sin migración demostrada.** Dictaminación, Formalización y Métricas ya deciden sobre sus reglas, pero los actos y documentos siguen custodiados en Expediente. No se activó un escritor nuevo porque EXT-04 exige conciliación, exportación e importación verificables y reversión.
 - **Libro presupuestal.** El escritor efectivo sigue siendo Expediente. La propuesta de Formalización como destino no se ejecuta hasta incorporar el ejercicio fiscal, las liberaciones y la conciliación de saldos.
 - **BUG-001.** Se cambió el comportamiento: una convocatoria no puede existir sin programa. Se justificó en la regla de la convocatoria individual y se actualizaron las pruebas. No se asigna CC por defecto.
-- **BUG-002.** Bloqueado por falta del catálogo SEPOMEX. No se incrustaron datos parciales ni se simula autocompletado.
+- **BUG-002.** El catálogo oficial de SEPOMEX se descarga a `data/catalogo_postal/` y no se versiona. Sin catálogo la API responde 503 y el backend solo valida el formato; con catálogo valida existencia y congruencia. El frontend autocompleta y permite elegir colonia.
 - **BUG-003.** La edad se calcula con años cumplidos. Se aplica a personas físicas identificadas; la denominación de la persona jurídica queda fuera. No se fijaron excepciones de representación legal sin fundamento.
 - **BUG-004.** Ante geometrías con varios anillos se rechaza explícitamente en vez de recortar. La persistencia se probó en SQLite; la rama PostGIS conserva el SQL original y no se probó en esta sesión.
 - **BUG-005.** El certificado de manejo vuelve a mostrarse como opcional y pendiente normativo. No se declara obligatorio ni condicional hasta revisar la RO.
