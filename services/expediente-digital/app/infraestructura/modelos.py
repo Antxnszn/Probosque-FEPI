@@ -315,15 +315,29 @@ class MovimientoPresupuesto(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     programa: Mapped[str] = mapped_column(String(8), nullable=False)
+    ejercicio: Mapped[int | None] = mapped_column(Integer, index=True)
     tipo: Mapped[str] = mapped_column(String(32), nullable=False)
     monto: Mapped[int] = mapped_column(Integer, nullable=False)
+    fuente: Mapped[str] = mapped_column(String(20), default="", server_default="", nullable=False)
     fecha: Mapped[date] = mapped_column(Date, nullable=False)
     motivo: Mapped[str] = mapped_column(Text, default="", nullable=False)
     acuerdo: Mapped[str] = mapped_column(String(120), default="", nullable=False)
     origen: Mapped[str] = mapped_column(String(40), default="", nullable=False)
     sesion: Mapped[str] = mapped_column(String(120), default="", nullable=False)
     detalle: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    operacion_id: Mapped[str | None] = mapped_column(String(64), unique=True)
     usuario_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    creado_en: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class MovimientoPresupuestoRevision(Base):
+    """Registros del libro que la migración no pudo clasificar en un ejercicio."""
+
+    __tablename__ = "movimiento_presupuesto_revision"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    movimiento_id: Mapped[int] = mapped_column(ForeignKey("movimiento_presupuesto.id"), nullable=False, unique=True)
+    motivo: Mapped[str] = mapped_column(String(240), nullable=False)
     creado_en: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
 
 

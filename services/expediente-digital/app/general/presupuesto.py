@@ -6,12 +6,12 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Protocol
 
 from app.general.errores import Conflicto, DatoInvalido
-from app.programas.presupuesto import PARTIDAS_2026, partida_de
+from app.programas.presupuesto import EJERCICIO_BASE, PARTIDAS_2026, partida_de
 
 TIPOS = {"bolsa_asignada", "aportacion", "reintegro", "adecuacion"}
 ORIGENES = {"federacion": "Federación", "estado": "Estado", "municipio": "Municipio", "particular": "Particular"}
 SUMAN = {"aportacion", "reintegro"}
-RESTAN = {"adecuacion", "lista_publicada"}
+RESTAN = {"adecuacion", "lista_publicada", "lista_liberada"}
 TEXTO_INICIO = "Suma de las listas de personas beneficiarias publicadas en 2026."
 
 
@@ -52,12 +52,38 @@ class Saldo:
             self.ajuste -= mov.monto
         elif mov.tipo == "lista_publicada":
             self.publicado += mov.monto
+        elif mov.tipo == "lista_liberada":
+            self.publicado -= mov.monto
 
 
 def programa_valido(texto: str) -> str:
     programa = (texto or "").strip().upper()
     partida_de(programa)
     return programa
+
+
+def validar_ejercicio(valor) -> int:
+    """El ejercicio se recibe explícitamente; nunca se toma del reloj."""
+    try:
+        ejercicio = int(valor)
+    except (TypeError, ValueError) as exc:
+        raise DatoInvalido("El ejercicio fiscal es un año de cuatro dígitos") from exc
+    if ejercicio < 2000 or ejercicio > 2100:
+        raise DatoInvalido("El ejercicio fiscal es un año de cuatro dígitos")
+    return ejercicio
+
+
+FUENTES = {*ORIGENES, "ordinario", "fideicomiso"}
+
+
+def fuente_valida(programa: str, tipo: str, origen: str, fuente: str) -> str:
+    """La fuente se declara o se deriva del origen o del recurso de la partida."""
+    texto = (fuente or "").strip().lower()
+    if not texto:
+        texto = origen if tipo == "aportacion" else partida_de(programa).recurso
+    if texto not in FUENTES:
+        raise DatoInvalido("La fuente de financiamiento no es válida")
+    return texto
 
 
 def pesos_enteros(valor) -> int:
@@ -101,6 +127,8 @@ def _texto(valor: str, limite: int) -> str:
 def _origen(mov: Movimiento) -> str:
     if mov.tipo == "lista_publicada":
         return f"Sesión {mov.sesion}. Acuerdo {mov.acuerdo}. La resta la deja la publicación."
+    if mov.tipo == "lista_liberada":
+        return f"Acuerdo {mov.acuerdo}. {mov.motivo}".strip()
     if mov.tipo == "reintegro":
         return f"Acuerdo {mov.acuerdo}. {mov.motivo}".strip()
     if mov.tipo == "aportacion":
@@ -125,16 +153,28 @@ def _nombre(tipo: str) -> str:
         "reintegro": "Reintegro",
         "adecuacion": "Adecuación",
         "lista_publicada": "Lista publicada",
+        "lista_liberada": "Lista liberada",
     }[tipo]
 
 
-def _consolidar(movimientos: list[Movimiento], programa: str | None = None) -> tuple[list[dict], list[dict]]:
-    """Un mismo cálculo para la consulta de Finanzas y la propuesta sin historial."""
-    saldos = {clave: Saldo(partida.inicial) for clave, partida in PARTIDAS_2026.items()}
+def _consolidar(
+    movimientos: list[Movimiento], programa: str | None = None, ejercicio: int | None = None,
+) -> tuple[list[dict], list[dict]]:
+    """Un mismo cálculo para la consulta de Finanzas y la propuesta sin historial.
+
+    Con ejercicio explícito solo cuentan los movimientos clasificados en él. Sin
+    ejercicio se conserva la lectura histórica completa del libro.
+    """
+    saldos = {
+        clave: Saldo(partida.inicial_de(ejercicio or EJERCICIO_BASE))
+        for clave, partida in PARTIDAS_2026.items()
+    }
     filas = []
     for mov in movimientos:
         if mov.programa not in saldos:
             # Un movimiento histórico sin partida conocida no se carga a otra bolsa.
+            continue
+        if ejercicio is not None and getattr(mov, "ejercicio", None) != ejercicio:
             continue
         saldo = saldos[mov.programa]
         saldo.incorporar(mov)
@@ -161,33 +201,35 @@ def _consolidar(movimientos: list[Movimiento], programa: str | None = None) -> t
             "queda": max(0, saldo.disponible),
             "bolsa_registrada": saldo.asignada,
             "recurso": partida.recurso,
-            "nota": partida.nota(saldo.asignada),
+            "nota": partida.nota(saldo.asignada, ejercicio or EJERCICIO_BASE),
         })
     return programas, filas
 
 
-def disponibilidad(movimientos: list[Movimiento]) -> dict[str, int]:
-    programas, _ = _consolidar(movimientos)
+def disponibilidad(movimientos: list[Movimiento], ejercicio: int | None = None) -> dict[str, int]:
+    programas, _ = _consolidar(movimientos, ejercicio=ejercicio)
     return {fila["programa"]: fila["queda"] for fila in programas}
 
 
-def resumen(programa: str, movimientos: list[Movimiento]) -> dict:
-    base = partida_de(programa).inicial
+def resumen(programa: str, movimientos: list[Movimiento], ejercicio: int | None = None) -> dict:
+    base = partida_de(programa).inicial_de(ejercicio or EJERCICIO_BASE)
     filas = [{
         "id": 0,
-        "fecha": "2026-01-27",
+        "fecha": "2026-01-27" if (ejercicio or EJERCICIO_BASE) == EJERCICIO_BASE else f"{ejercicio}-01-01",
         "tipo": "inicio",
         "nombre": "Inicio",
-        "origen": TEXTO_INICIO,
+        "origen": TEXTO_INICIO if (ejercicio or EJERCICIO_BASE) == EJERCICIO_BASE
+        else f"Suma de las listas de personas beneficiarias publicadas en {ejercicio}.",
         "monto": base,
         "signo": "+",
         "queda": base,
     }]
-    programas, movimientos_visibles = _consolidar(movimientos, programa)
+    programas, movimientos_visibles = _consolidar(movimientos, programa, ejercicio)
     filas.extend(movimientos_visibles)
     elegido = next(item for item in programas if item["programa"] == programa)
     return {
         "programa": programa,
+        "ejercicio": ejercicio,
         "nombre": elegido["nombre"],
         "techo": elegido["techo"],
         "queda": elegido["queda"],
@@ -200,11 +242,19 @@ def resumen(programa: str, movimientos: list[Movimiento]) -> dict:
 
 
 def incremento_lista(
-    anteriores: dict[str, int], beneficiarios: list[tuple[int, str | None]],
+    anteriores: dict[str, int], beneficiarios: list[tuple[int, str | None]], liberar: tuple[int, ...] = (),
 ) -> tuple[int, dict[str, int]]:
-    """Conservar la marca máxima previa por solicitud, sin inferir liberaciones."""
+    """Conservar la marca máxima previa por solicitud.
+
+    Una liberación solo ocurre cuando se pide expresamente: nunca se infiere de
+    una lista más corta. La reasignación legítima libera una solicitud y publica
+    otra en la misma operación.
+    """
     marca = dict(anteriores)
     delta = 0
+    for solicitud_id in liberar:
+        previo = marca.pop(str(solicitud_id), 0)
+        delta -= previo
     for solicitud_id, monto in beneficiarios:
         pesos = _pesos_lista(monto)
         previo = marca.get(str(solicitud_id), 0)
@@ -237,10 +287,13 @@ def validar_movimiento(tipo: str, monto: str, motivo: str, acuerdo: str, origen:
     return dict(tipo=tipo, monto=pesos, motivo=motivo, acuerdo=acuerdo, origen=origen)
 
 
-def validar_saldo(programa: str, movimientos: list[Movimiento], tipo: str, monto: int) -> None:
-    saldo = Saldo(partida_de(programa).inicial)
+def validar_saldo(
+    programa: str, movimientos: list[Movimiento], tipo: str, monto: int, ejercicio: int = EJERCICIO_BASE,
+) -> None:
+    saldo = Saldo(partida_de(programa).inicial_de(ejercicio))
     for mov in movimientos:
-        saldo.incorporar(mov)
+        if mov.programa == programa:
+            saldo.incorporar(mov)
     if tipo == "bolsa_asignada" and saldo.asignada:
         raise Conflicto("La bolsa del ejercicio ya está registrada. Un cambio posterior se anota como adecuación o como aportación")
     if tipo == "adecuacion" and monto > max(0, saldo.disponible):

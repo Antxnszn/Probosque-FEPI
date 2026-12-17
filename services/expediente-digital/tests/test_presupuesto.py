@@ -29,7 +29,7 @@ def test_mismos_datos_por_lector_y_separacion_por_programa(entorno, clave):
     assert cuerpo["recurso"] == ("fideicomiso" if clave == "PSA" else "ordinario")
     assert [p["programa"] for p in cuerpo["programas"] if p["bolsa_registrada"]] == [clave]
     for lector in [FINANZAS, "area_tecnica", "comite"]:
-        respuesta = cliente.get(RUTA, params={"programa": clave}, headers=cabeceras(lector))
+        respuesta = cliente.get(RUTA, params={"programa": clave, "ejercicio": 2026}, headers=cabeceras(lector))
         assert respuesta.status_code == 200
         assert respuesta.json() == cuerpo
     assert movimiento(cliente, "bolsa_asignada", 100, programa=clave).status_code == 409
@@ -55,7 +55,7 @@ def test_incrementos_sin_doble_cargo_y_rollback(entorno):
     assert movimiento(cliente, "bolsa_asignada", 200).status_code == 201
     with Session() as db:
         def publicar(montos):
-            anotar_lista_publicada(db, "CC", montos, "S", "A", date(2026, 3, 5), 3)
+            anotar_lista_publicada(db, "CC", montos, "S", "A", date(2026, 3, 5), 3, 2026)
         publicar([(3, "15.50"), (4, "2"), (5, "")])
         publicar([(3, "15.50"), (4, "1")])
         publicar([(3, "20")])

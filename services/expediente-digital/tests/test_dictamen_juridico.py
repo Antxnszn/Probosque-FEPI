@@ -191,7 +191,7 @@ def test_exportacion_solo_lectura(entorno):
     assert cliente.get("/interno/v1/dictamenes-juridicos/exportar", headers=cabeceras("area_tecnica")).status_code == 403
 
 
-def test_migracion_0040_ida_y_vuelta(tmp_path, monkeypatch):
+def test_migraciones_0040_a_0042_ida_y_vuelta(tmp_path, monkeypatch):
     from alembic import command
     from alembic.config import Config
     from sqlalchemy import create_engine, inspect, text
@@ -201,6 +201,19 @@ def test_migracion_0040_ida_y_vuelta(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{base}")
     with engine.begin() as conexion:
         conexion.execute(text("CREATE TABLE solicitud (id INTEGER PRIMARY KEY)"))
+        conexion.execute(text(
+            "CREATE TABLE movimiento_presupuesto ("
+            "id INTEGER PRIMARY KEY, programa VARCHAR(8) NOT NULL, tipo VARCHAR(32) NOT NULL, "
+            "monto INTEGER NOT NULL, fecha DATE NOT NULL, motivo TEXT NOT NULL DEFAULT '', "
+            "acuerdo VARCHAR(120) NOT NULL DEFAULT '', origen VARCHAR(40) NOT NULL DEFAULT '', "
+            "sesion VARCHAR(120) NOT NULL DEFAULT '', detalle JSON, usuario_id INTEGER NOT NULL, "
+            "creado_en DATETIME NOT NULL)"
+        ))
+        conexion.execute(text(
+            "INSERT INTO movimiento_presupuesto VALUES "
+            "(1, 'CC', 'bolsa_asignada', 100, '2026-02-01', '', '', 'estado', '', NULL, 1, '2026-02-01'),"
+            "(2, 'CC', 'aportacion', 50, '2025-12-30', '', '', 'federacion', '', NULL, 1, '2025-12-30')"
+        ))
         conexion.execute(text("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)"))
         conexion.execute(text("INSERT INTO alembic_version VALUES ('20261216_0039')"))
     config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
@@ -209,8 +222,24 @@ def test_migracion_0040_ida_y_vuelta(tmp_path, monkeypatch):
     inspector = inspect(engine)
     assert "dictamen_juridico_proyeccion" in inspector.get_table_names()
     assert "dictamen_version" in {c["name"] for c in inspector.get_columns("solicitud")}
+    columnas = {c["name"] for c in inspector.get_columns("movimiento_presupuesto")}
+    assert {"ejercicio", "fuente", "operacion_id"} <= columnas
+    assert "movimiento_presupuesto_revision" in inspector.get_table_names()
+    with engine.connect() as conexion:
+        filas = conexion.execute(text(
+            "SELECT id, ejercicio, fuente FROM movimiento_presupuesto ORDER BY id"
+        )).all()
+        assert filas == [(1, 2026, "estado"), (2, None, "federacion")]
+        revisados = conexion.execute(text(
+            "SELECT movimiento_id FROM movimiento_presupuesto_revision"
+        )).scalars().all()
+        assert revisados == [2]
     command.downgrade(config, "20261216_0039")
     inspector = inspect(engine)
     assert "dictamen_juridico_proyeccion" not in inspector.get_table_names()
     assert "dictamen_version" not in {c["name"] for c in inspector.get_columns("solicitud")}
+    assert "movimiento_presupuesto_revision" not in inspector.get_table_names()
+    assert not {"ejercicio", "fuente", "operacion_id"} & {
+        c["name"] for c in inspector.get_columns("movimiento_presupuesto")
+    }
     engine.dispose()

@@ -58,8 +58,13 @@ def guardar_cuenta(
 
 
 @router.post("/finanzas/reintegros/{solicitud_id}/deposito")
-def guardar_deposito(solicitud_id: int, db: Session = Depends(sesion), quien: dict = Depends(actor)):
-    return casos.registrar_deposito(db, solicitud_id, quien)
+def guardar_deposito(
+    solicitud_id: int,
+    ejercicio: int | None = Form(None),
+    db: Session = Depends(sesion),
+    quien: dict = Depends(actor),
+):
+    return casos.registrar_deposito(db, solicitud_id, quien, ejercicio)
 
 
 @router.get("/juridica/reintegros")

@@ -16,6 +16,7 @@ from app.general.reintegro import CAUSAS
 from app.general.superficie import hectareas as superficie_pago
 from app.infraestructura.clientes.formalizacion import planes_de_pago
 from app.infraestructura.clientes.metricas import evaluar_cierres, indicadores as calcular_indicadores
+from app.infraestructura.persistencia.presupuesto import marcas_publicadas
 from app.infraestructura.documentos.cierre import (
     dinero,
     pdf_administrativo,
@@ -31,14 +32,15 @@ from app.programas.periodo import paquete_listo, periodo_de
 TIPOS = {"cierre", "terminacion", "reintegro"}
 
 
-def resultados_archivo(filas) -> dict[int, str]:
-    # El cierre histórico se calcula sin las marcas de publicación (H03).
+def resultados_archivo(filas, marcas: dict[str, dict]) -> dict[int, str]:
+    # La marca de lista publicada es la fuente autorizada del importe, igual que
+    # en pedidos y entregas. El cierre no vuelve a cotizar con otra fórmula (H03).
     con_avisos = [
         fila
         for fila in filas
         if any(p.estado == "avisado" for p in fila.pedidos) and not (fila.reintegro and fila.reintegro.deposito_en)
     ]
-    planes = planes_de_pago(con_avisos, {})
+    planes = planes_de_pago(con_avisos, marcas)
     datos = []
     for fila in filas:
         depositado = bool(fila.reintegro and fila.reintegro.deposito_en)
@@ -61,8 +63,8 @@ def resultados_archivo(filas) -> dict[int, str]:
     return evaluar_cierres(datos)
 
 
-def resultado_archivo(fila: Solicitud) -> str:
-    return resultados_archivo([fila])[fila.id]
+def resultado_archivo(fila: Solicitud, marcas: dict[str, dict]) -> str:
+    return resultados_archivo([fila], marcas)[fila.id]
 
 
 def _resumen(fila: Solicitud, resultado: str) -> str:
@@ -203,13 +205,14 @@ def pasar(fila: Solicitud | None, tipo: str | None, db: Session, quien: dict) ->
         raise NoEncontrado("La solicitud no existe")
     if fila.cierre_tipo:
         raise Conflicto("El expediente ya está en gestión documental")
-    derivado = resultado_archivo(fila) if tipo is None else ""
+    marcas = marcas_publicadas(db)
+    derivado = resultado_archivo(fila, marcas) if tipo is None else ""
     if tipo is None:
         tipo = derivado or "ninguno"
     if tipo not in TIPOS:
         raise DatoInvalido("El resultado es cierre o reintegro")
     if not derivado:
-        derivado = resultado_archivo(fila)
+        derivado = resultado_archivo(fila, marcas)
     if not derivado:
         raise DatoInvalido("El apoyo todavía no está listo para gestión documental")
     if tipo != derivado:
@@ -228,7 +231,7 @@ def pasar(fila: Solicitud | None, tipo: str | None, db: Session, quien: dict) ->
 
 def bandeja_pase(db: Session) -> list[dict]:
     filas = db.scalars(select(Solicitud).options(*CARGA).order_by(Solicitud.id.desc())).unique().all()
-    resultados = resultados_archivo(filas)
+    resultados = resultados_archivo(filas, marcas_publicadas(db))
     return [_pieza_archivo(fila, resultados[fila.id]) for fila in filas if resultados[fila.id]]
 
 
@@ -236,7 +239,7 @@ def detalle_pase(db: Session, solicitud_id: int) -> dict:
     fila = fila_de(db, solicitud_id)
     if fila is None or not en_periodo(fila):
         raise NoEncontrado("La solicitud no existe")
-    resultado = fila.cierre_tipo or resultado_archivo(fila)
+    resultado = fila.cierre_tipo or resultado_archivo(fila, marcas_publicadas(db))
     if not resultado:
         raise NoEncontrado("La solicitud no existe")
     return _pieza_archivo(fila, resultado)

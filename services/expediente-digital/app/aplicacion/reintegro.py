@@ -140,7 +140,7 @@ def registrar_cuenta(db: Session, solicitud_id: int, banco: str, clabe: str, qui
     return pieza(actual, fila)
 
 
-def registrar_deposito(db: Session, solicitud_id: int, quien: dict) -> dict:
+def registrar_deposito(db: Session, solicitud_id: int, quien: dict, ejercicio: int | None = None) -> dict:
     from sqlalchemy import select
 
     db.execute(select(Solicitud.id).where(Solicitud.id == solicitud_id).with_for_update())
@@ -168,6 +168,9 @@ def registrar_deposito(db: Session, solicitud_id: int, quien: dict) -> dict:
         monto=monto,
         motivo=motivo,
         acuerdo=actual.acuerdo,
+        # El ejercicio se pide en la operación. Si falta, se usa el año del aviso
+        # ya registrado en el expediente, nunca el reloj del servidor.
+        ejercicio=ejercicio or actual.aviso_en.year,
     )
     db.commit()
     return pieza(actual, fila)

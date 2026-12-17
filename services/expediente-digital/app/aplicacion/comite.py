@@ -338,6 +338,9 @@ def publicar_listas(
             acuerdo,
             cuerpo.fecha,
             quien["id"],
+            # El ejercicio procede de la fecha del acto enviada por el cliente.
+            # No se toma del reloj. Convocatorias expondrá la vigencia por contrato.
+            cuerpo.fecha.year,
         )
         beneficiarios = [
             _renglon_publico(fila, renglon)
