@@ -14,6 +14,7 @@ from app.general.acceso import puede_ver
 from app.general.errores import Conflicto, DatoInvalido, NoEncontrado
 from app.general.superficie import numero_superficie
 from app.general.superficie_solicitud import resumen_superficie
+from app.programas.rhf.postulacion import CONCEPTOS as CONCEPTOS_RHF
 from app.infraestructura.documentos.acuse import pdf_de_lineas
 from app.infraestructura.documentos.solicitudes import lineas_visita
 from app.infraestructura.geometria import carpeta_solicitud
@@ -49,6 +50,32 @@ def _texto(valor) -> str | None:
     return str(valor) if valor is not None else None
 
 
+def _visita_psa(fila: Solicitud) -> dict:
+    datos = (fila.informe_visita or {}).get("datos") or {}
+    if not isinstance(datos, dict):
+        datos = {}
+    coberturas: dict[str, str] = {}
+    for clave in ("templado", "tropical", "semiarida"):
+        valor = datos.get(f"psa_{clave}_cobertura")
+        if valor in (None, "") and datos.get("zona_forestal") == clave:
+            valor = datos.get("cobertura_forestal")
+        if valor not in (None, ""):
+            coberturas[clave] = str(valor)
+    tramos = datos.get("tramos")
+    if isinstance(tramos, list):
+        for parte in tramos:
+            if not isinstance(parte, dict):
+                continue
+            concepto = str(parte.get("concepto") or "")
+            if concepto in ("templado", "tropical", "semiarida") and parte.get("cobertura") not in (None, ""):
+                coberturas[concepto] = str(parte["cobertura"])
+    return {
+        "coberturas": coberturas,
+        "cuenca_alta": str(datos.get("cuenca_alta") or ""),
+        "cuenca_media": str(datos.get("cuenca_media") or ""),
+    }
+
+
 def contexto(db: Session, solicitud_id: int, quien: dict) -> dict:
     fila = _fila(db, solicitud_id, quien)
     resumen = resumen_superficie(fila)
@@ -62,6 +89,11 @@ def contexto(db: Session, solicitud_id: int, quien: dict) -> dict:
         "dictamen": fila.dictamen_tecnico or "",
         "declarada": _texto(resumen.get("declarada")),
         "comprobada": _texto(resumen.get("comprobada")),
+        "cantidades": {
+            clave: str((fila.datos_tecnicos or {}).get(clave) or "")
+            for clave, _nombre in CONCEPTOS_RHF
+        } if fila.programa == "RHF" else {},
+        "visita": _visita_psa(fila) if fila.programa == "PSA" else {},
         "validacion_superficie": dict(fila.validacion_superficie or {}),
         "documento_id": documento.id if documento else None,
         "documento_ruta": documento.ruta if documento else "",
@@ -141,6 +173,11 @@ def aplicar(db: Session, solicitud_id: int, cuerpo: dict, quien: dict) -> tuple[
     db.flush()
 
     conclusion = "Factible" if cuerpo["marca"] == "factible" else "No factible"
+    gabinete = dict(cuerpo.get("gabinete") or {})
+    if fila.programa == "PSA" and gabinete.get("puntuacion") is not None:
+        conclusion = f"{conclusion}. Puntaje: {gabinete['puntuacion']}"
+        if gabinete.get("monto"):
+            conclusion = f"{conclusion}. Monto propuesto: {gabinete['monto']} pesos"
     informe = dict(fila.informe_visita or {})
     informe["tecnico"] = (fila.informe_visita or {}).get("tecnico") or ""
     justificacion = (cuerpo.get("justificacion") or "").strip()

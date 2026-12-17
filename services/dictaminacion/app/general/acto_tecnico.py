@@ -19,6 +19,8 @@ class Contexto:
     dictamen: str
     declarada: Decimal | None
     comprobada: Decimal | None
+    cantidades: str = ""
+    visita: str = ""
 
 
 @dataclass(frozen=True)
@@ -45,6 +47,18 @@ class Final:
     superficie: str | None
 
 
+def _json(valor) -> str:
+    if not isinstance(valor, dict) or not valor:
+        return ""
+    return json.dumps(valor, sort_keys=True, ensure_ascii=False)
+
+
+def _cantidades(valor) -> str:
+    if not isinstance(valor, dict) or not valor:
+        return ""
+    return json.dumps({str(clave): str(numero) for clave, numero in valor.items()}, sort_keys=True, ensure_ascii=False)
+
+
 def decimal(valor) -> Decimal | None:
     if valor is None or str(valor).strip() == "":
         return None
@@ -67,6 +81,8 @@ def contexto(datos: dict) -> Contexto:
         dictamen=str(datos.get("dictamen") or "").strip(),
         declarada=decimal(datos.get("declarada")),
         comprobada=decimal(datos.get("comprobada")),
+        cantidades=_cantidades(datos.get("cantidades")),
+        visita=_json(datos.get("visita")),
     )
 
 
@@ -114,6 +130,8 @@ def validar(fila: Contexto, datos: Entrada, politica: PoliticaDictamen) -> Final
             anp_federal=datos.anp_federal,
             aprovechamiento_permitido=datos.aprovechamiento,
             sobreposicion=datos.sobreposicion,
+            cantidades=fila.cantidades,
+            visita=fila.visita,
         ),
         politica,
     )
