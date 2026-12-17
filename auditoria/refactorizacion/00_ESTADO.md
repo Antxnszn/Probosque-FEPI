@@ -411,3 +411,8 @@ BLOQUEADO por falta de fuente normativa legible. La URL acreditada de las Reglas
 Convocatorias 30, Dictaminación 82, Expediente Digital 246, Formalización y Seguimiento 42, Métricas y Cierre 15, Orquestador 64. Total de servicios 479. Frontend: compilación TypeScript y Vite aprobada y cinco ejecutores aprobados.
 
 Pendiente en el alcance de finalización: MIG-05, MIG-06, MIG-07, MIG-09 y MIG-10; la activación histórica del libro en Formalización; la identidad por servicio; la validación multisesión con cuentas distintas; y ARQ-14, bloqueada por el documento normativo.
+
+#### Visor Forestal y auditoría en este corte
+
+- Visor Forestal (`modules/probosque/backend`): 74 aprobadas y las mismas 5 fallidas. La causa reproducida es la base de datos forestal inaccesible desde el host (`localhost:5432` rechaza la conexión); el endpoint responde 503 de forma segura. No es una regresión local. Las pruebas requieren el almacén de datos forestales y un ejecutor de pruebas dentro de la red aislada, que la imagen del backend no incluye.
+- Auditoría: 5 pruebas estáticas aprobadas tras regenerar `auditoria/inventario_arquitectura.csv`. La prueba de navegador aprobó al apuntar al frontend aislado con `AUDIT_FRONTEND_URL=http://127.0.0.1:18973`.
