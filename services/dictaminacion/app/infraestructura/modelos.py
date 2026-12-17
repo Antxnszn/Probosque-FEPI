@@ -215,3 +215,57 @@ class PublicacionResolucion(Base):
     acuerdo: Mapped[str] = mapped_column(String(120), nullable=False, default="")
     respuesta: Mapped[str] = mapped_column(Text, nullable=False)
     creado_en: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class VerificacionComision(Base):
+    """Acto de la Comisión de Verificación Técnica del FIPASAHEM (PSAHEM).
+
+    El Reglamento Interno (artículos 31 a 34) le da la vigilancia y supervisión
+    en campo, la verificación del Anexo Técnico y el aval del puntaje obtenido.
+    No fija quórum ni votación: no se modelan.
+    """
+
+    __tablename__ = "verificacion_comision"
+    __table_args__ = (UniqueConstraint("solicitud_id", "visita", "acuerdo", name="uq_verificacion_comision_acto"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    solicitud_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    programa: Mapped[str] = mapped_column(String(8), nullable=False)
+    visita: Mapped[str] = mapped_column(String(120), nullable=False)
+    acuerdo: Mapped[str] = mapped_column(String(120), nullable=False)
+    fecha: Mapped[date] = mapped_column(Date, nullable=False)
+    puntaje: Mapped[int] = mapped_column(Integer, nullable=False)
+    aval: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    integrantes: Mapped[list | None] = mapped_column(JSON)
+    anexo: Mapped[dict | None] = mapped_column(JSON)
+    observaciones: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    irregularidades: Mapped[list | None] = mapped_column(JSON)
+    referencia_documental: Mapped[str] = mapped_column(String(240), default="", nullable=False)
+    emisor: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    actor_id: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    vigente: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    estado_previo: Mapped[str] = mapped_column(String(32), default="", nullable=False)
+    dictamen_juridico: Mapped[str] = mapped_column(String(20), default="", nullable=False)
+    dictamen_tecnico: Mapped[str] = mapped_column(String(20), default="", nullable=False)
+    puntaje_tecnico: Mapped[int | None] = mapped_column(Integer)
+    revertido_en: Mapped[datetime | None] = mapped_column(DateTime)
+    actualizado_en: Mapped[datetime | None] = mapped_column(DateTime)
+    creado_en: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class EventoVerificacionComision(Base):
+    """Bitácora idempotente de la verificación de la Comisión."""
+
+    __tablename__ = "verificacion_comision_evento"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    verificacion_id: Mapped[int] = mapped_column(ForeignKey("verificacion_comision.id"), nullable=False)
+    solicitud_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    tipo: Mapped[str] = mapped_column(String(24), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    operacion_id: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    huella: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    actor_id: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    datos: Mapped[dict | None] = mapped_column(JSON)
+    creado_en: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)

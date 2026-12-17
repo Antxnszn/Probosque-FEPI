@@ -287,3 +287,44 @@ class PublicacionConfirmada(BaseModel):
     acuerdo: str
     fecha: str
     actos: list[ActaResolucion]
+
+
+class EmisionComision(BaseModel):
+    """Verificación de campo de la Comisión de Verificación Técnica del FIPASAHEM."""
+
+    contexto: dict
+    version: int = Field(default=0, ge=0)
+
+
+class ActaComision(BaseModel):
+    id: int
+    solicitud_id: int
+    programa: str
+    visita: str
+    acuerdo: str
+    fecha: str
+    puntaje: int = Field(ge=0, le=100)
+    aval: bool
+    integrantes: list[dict]
+    anexo: dict
+    observaciones: str
+    irregularidades: list[dict]
+    referencia_documental: str
+    emisor: str
+    version: int = Field(ge=0)
+    vigente: bool
+    estado_previo: str
+    dictamen_juridico: str
+    dictamen_tecnico: str
+    puntaje_tecnico: int | None = None
+    revertido: bool
+    motivo_reversion: str = ""
+    creado_en: str | None = None
+    actualizado_en: str | None = None
+
+
+class IntegracionComision(BaseModel):
+    programa: str
+    asientos: list[Puesto]
+    fundamento: str
+    nota: str
