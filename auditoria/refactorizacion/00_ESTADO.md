@@ -354,3 +354,60 @@ Este corte conserva la rama `epic/refactorizacion-dominios-programas`, sin push 
 | ARQ-14 Viveros RHF | BLOQUEADO | No existe una fuente normativa acreditada de especies, cantidades, vales o excepciones |
 
 Comprobaciones de este corte: Convocatorias 30, Dictaminación 72, Expediente Digital 234, Formalización y Seguimiento 42, Métricas y Cierre 15, Orquestador 64 y auditoría 6: 463 pruebas aprobadas. Frontend: cinco ejecutores y build de TypeScript y Vite aprobados. Los puertos internos siguen siendo una exposición de desarrollo con token compartido; no se resolvió un modelo de identidad por servicio ni mTLS. La validación multisesión con dos cuentas simultáneas de la misma unidad no se ejecutó; la concurrencia probada usa dos peticiones simultáneas sobre el mismo acto.
+
+### Corte de finalización · libro por ejercicio, resoluciones y Comisión PSAHEM
+
+Se conserva la rama `epic/refactorizacion-dominios-programas`, sin push ni merge, y las 51 bajas preexistentes de `scripts/` fuera de los commits. La huella del índice permanece en `6aa18f17...c62643`.
+
+#### MIG-08 · primer incremento del libro presupuestal
+
+- El libro sigue en Expediente Digital como escritor único vigente. El traslado de la propiedad a Formalización y Seguimiento no se activó: requiere conciliación institucional de saldos históricos.
+- `movimiento_presupuesto` incorpora `ejercicio`, `fuente` y `operacion_id` (migración `20261216_0042`). La migración clasifica en 2026 solo los movimientos fechados dentro del único libro con referencias observadas; los demás quedan nulos y en `movimiento_presupuesto_revision`. No se usa el reloj del servidor.
+- `uq_bolsa_asignada` era único por programa y habría impedido la bolsa de un segundo ejercicio. La migración `20261216_0044` lo sustituye por unicidad por `(programa, ejercicio)` y conserva la unicidad por programa para registros sin ejercicio. La restricción se reproduce en el ORM.
+- Lectura y escritura por ejercicio: `GET /finanzas/presupuesto?ejercicio=`, asignación, adecuación, aportación y reintegro separados por ejercicio. Un ejercicio sin bolsa no hereda la base de 2026.
+- Idempotencia: la misma `operacion_id` con otro contenido se rechaza con 409. La liberación explícita de marcas (`lista_liberada`) permite liberación parcial, cancelación y reasignación sin inferir bajas de listas más cortas.
+- La publicación de listas valida la bolsa bajo el mismo bloqueo de partida antes de escribir actos en otro servicio.
+- H03, corregido: el cierre usa las mismas marcas publicadas que pedidos y entregas. Antes cotizaba con `{}` y podía exigir una segunda ministración que la bandeja de pedidos no ofrecía. Prueba nueva en `test_cierre.py`.
+- Pruebas del libro: aislamiento por programa y ejercicio, ejercicio sin base heredada, insuficiencia, dos asignaciones, reintento idempotente y clave incompatible, liberación parcial, cancelación, reasignación, conciliación, tope de publicación y fuente de financiamiento.
+
+#### MIG-04 · resoluciones del Comité
+
+- Dictaminación es el propietario. `resolucion_comite` guarda el acto con versión, vigencia e historial; `resolucion_comite_evento` es la bitácora idempotente y `publicacion_resolucion` conserva la respuesta de un lote completo (migración `20261216_0006`).
+- La emisión individual valida elegibilidad, sesión, acuerdo, motivo y fecha. La publicación valida el lote completo con las reglas ya existentes de `general/listas.py` y persiste todos los actos en una transacción. Una solicitud que conserva su lugar reutiliza el acto vigente.
+- Expediente conserva la custodia documental. `resolucion_comite` es la proyección de lectura: `acto_id`, `version_acto` y `origen_acto` (migración `20261216_0043`). Las filas históricas quedan con `acto_id` nulo. No hay escritura dual.
+- Rutas: `POST /interno/v1/resoluciones-comite`, `POST /resoluciones-comite/publicacion`, `GET /{solicitud_id}`, `GET /{solicitud_id}/historial`, `POST /{solicitud_id}/reversion`, exportación, importación, conciliación y reversión por lote.
+- `infra/migracion/resolucion_comite.py` ejecuta el manifiesto de solo lectura, importación idempotente, reconciliación y reversión. La reversión no revierte actos nuevos posteriores a la importación.
+- La resolución individual conserva la regla de una sola resolución vigente: un segundo envío solo se acepta como reintento con `X-Operacion-ID`; sin él responde 409.
+- Pruebas: 5 nuevas en Dictaminación y 2 nuevas en Expediente, además de las adaptadas.
+
+#### ARQ-13 · Comisión de Verificación Técnica de PSAHEM
+
+- Fuente normativa verificada: Reglamento Interno del Comité Técnico del FIPASAHEM, artículos 31 a 34 (última reforma publicada el 14 de octubre de 2022). La integración del artículo 33 es de dos representantes de PROBOSQUE, uno de la CONAFOR y uno de la Comisión del Agua del Estado de México. El Reglamento no fija quórum ni votación: no se modelaron.
+- Dictaminación persiste `verificacion_comision` y su bitácora (migración `20261216_0007`): visita, acuerdo, fecha, puntaje avalado, aval, integrantes, Anexo Técnico verificado, observaciones, irregularidades informadas al Comité Técnico y referencia documental.
+- Reglas: solo PSAHEM; exige dictamen jurídico procedente y técnico factible; asientos del catálogo sin repetir persona; el aval coincide con el puntaje técnico; no avalar exige observaciones.
+- Rutas internas en `/interno/v1/comisiones-psahem`, reenvío en el Orquestador y pantalla `/tramite/comision` del área técnica.
+- No se confunde la puntuación de gabinete con la verificación de la Comisión ni se atribuyen facultades del Comité Técnico.
+- Pruebas: 5 nuevas en Dictaminación.
+
+#### ARQ-14 · Viveros y control de planta de RHF
+
+BLOQUEADO por falta de fuente normativa legible. La URL acreditada de las Reglas de Operación RHF 2026 (`http://probosque.edomex.gob.mx/sites/probosque.edomex.gob.mx/files/files/convocatorias/2026/RestHidrologicoFtal/RORestHidrolgico-Ftal2026.pdf`) responde con una página del Web Application Firewall y no con el PDF. Los fragmentos recuperados de ejercicios anteriores no acreditan especies, cantidades, vencimientos ni excepciones del vivero 2026. No se inventaron reglas.
+
+#### EXT-05 · exposición de puertos
+
+- Los puertos publicados del Compose principal se restringieron a `127.0.0.1`. La configuración aislada de desarrollo se conserva. La identidad por servicio (hoy token interno compartido) sigue pendiente: no se declaró resuelta.
+
+#### Validación en el entorno aislado `fepi-ref-67201f3-fgdm2ste`
+
+- Compose de demostración con el override aislado existente en `/private/tmp/fepi-ref-67201f3.FGDm2stE/aislado.yml`; proyecto y bases independientes.
+- `alembic current` coincide con `alembic heads` en PostgreSQL real: Expediente `20261216_0044`, Dictaminación `20261216_0007`, Orquestador `20261216_0005`.
+- Salud 200 en los tres servicios.
+- Libro: alta de bolsa 2027 (201) sin alterar 2026 (techo 7 941 680, queda 7 935 680). Conciliación 2026 sin diferencias.
+- Comisión: acto PSAHEM de la solicitud 27 persistido y repetido idempotente con la misma operación.
+- Resolución de la solicitud 26: acto en Dictaminación (`id 1`, versión 1) y proyección en Expediente (`acto_id 1`, `version_acto 1`); reintento con la misma operación 201 y sin ella 409.
+
+#### Conteo de este corte
+
+Convocatorias 30, Dictaminación 82, Expediente Digital 246, Formalización y Seguimiento 42, Métricas y Cierre 15, Orquestador 64. Total de servicios 479. Frontend: compilación TypeScript y Vite aprobada y cinco ejecutores aprobados.
+
+Pendiente en el alcance de finalización: MIG-05, MIG-06, MIG-07, MIG-09 y MIG-10; la activación histórica del libro en Formalización; la identidad por servicio; la validación multisesión con cuentas distintas; y ARQ-14, bloqueada por el documento normativo.
