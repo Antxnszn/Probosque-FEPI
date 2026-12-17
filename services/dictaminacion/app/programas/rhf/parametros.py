@@ -4,6 +4,7 @@ import re
 
 from app.general.numeros import cantidad, numero
 from app.general.parametros import Contexto, Parametro, fila, marca, medida, pendiente
+from app.programas.rhf.planta import filas_planta
 
 ZONAS = {"templada": ("templada", 70), "calida": ("cálida", 40)}
 
@@ -67,7 +68,16 @@ def evaluar(ctx: Contexto) -> list[Parametro]:
             if vegetacion
             else pendiente("Tipo de vegetación", umbral)
         )
+        zona = visita.get("zona_climatica", "")
+        umbral_zona = "Elige la fila de la tabla de planta. No es la zona del año de preservación"
+        nombres = {"templada": "Templada", "calida": "Cálida"}
+        filas.append(
+            fila("Zona climática del predio", nombres[zona], umbral_zona, "registra")
+            if zona in nombres
+            else pendiente("Zona climática del predio", umbral_zona)
+        )
     filas.extend(_preservacion(ctx, anio, ha) for anio, ha in ctx.anios("preservacion"))
+    filas.extend(filas_planta(ctx))
     uno = max(0, ctx.superficie("modalidad_uno"))
     filas.append(
         fila(

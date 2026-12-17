@@ -6,6 +6,8 @@ import { Marco } from './Convocatorias';
 import { textoDesdePlano } from './especiesVisita';
 import { TablaParametros } from './TablaParametros';
 import { HectareasSolicitud, MedicionCampos, datosInforme, medicionInicial } from './parametrosVisita';
+import { mensajePlantaRestauracion } from './restauracionPlanta';
+import { mensajeVisitaPsahem } from './psaVolumen';
 import { MapaPoligono } from './MapaPoligono';
 import { accion, secundario } from './Cascaron';
 import { clavesFueraDeRestauracion, mensajeConceptosRestauracion } from './restauracionSuperficie';
@@ -2225,6 +2227,20 @@ function ValidacionDeSuperficie({ solicitud, fechaCierre, onCambio }: { solicitu
       setError('Marca el polígono en el mapa o sube el shapefile.');
       return;
     }
+    if (solicitud.programa === 'RHF') {
+      const planta = mensajePlantaRestauracion(solicitud.datos_tecnicos || {}, medicion);
+      if (planta) {
+        setError(planta);
+        return;
+      }
+    }
+    if (solicitud.programa === 'PSA') {
+      const volumen = mensajeVisitaPsahem(medicion);
+      if (volumen) {
+        setError(volumen);
+        return;
+      }
+    }
     setError('');
     setOcupado(true);
     try {
@@ -2312,7 +2328,7 @@ function ValidacionDeSuperficie({ solicitud, fechaCierre, onCambio }: { solicitu
       <HectareasSolicitud programa={solicitud.programa} datos={solicitud.datos_tecnicos || {}} tipo={solicitud.tipo} geografica={validacion?.geografica || (solicitud.tiene_poligono ? String(solicitud.superficie_ha) : null)} />
       {editable ? <form className="validacion-forma" onSubmit={guardar}>
         <div className="part-heading"><strong>Medición de la visita</strong></div>
-        <p className="nota">{solicitud.programa === 'PSA' ? 'La delegación marca cada formación forestal presente en el predio y anota su cobertura arbolada. La cuenca se anota una vez para todo el predio. El shapefile solo aporta el contorno y las hectáreas geográficas.' : solicitud.programa === 'RHF' ? 'La delegación anota la cobertura del predio y, en cada año de preservación, la zona climática y la sobrevivencia. Los polígonos de restauración se dibujan dentro del polígono de la solicitud.' : solicitud.programa === 'PS' ? 'La delegación anota el concepto I una vez y la sobrevivencia de cada año de mantenimiento. El shapefile solo aporta el contorno y las hectáreas geográficas.' : 'La delegación mide la densidad, la edad y la cobertura de bosque natural en cada tipo de terreno que declaró la solicitud y en cada zona forestal de ese tipo. El shapefile solo aporta el contorno y las hectáreas geográficas.'}</p>
+        <p className="nota">{solicitud.programa === 'PSA' ? 'La delegación marca cada formación forestal presente en el predio y anota su cobertura arbolada. La cuenca se anota una vez para todo el predio. El shapefile solo aporta el contorno y las hectáreas geográficas.' : solicitud.programa === 'RHF' ? 'La delegación anota la cobertura, la zona climática del predio y, en cada año de preservación, la zona y la sobrevivencia. La planta del diagnóstico se calcula con esa cobertura y esa zona. Los polígonos de restauración se dibujan dentro del polígono de la solicitud.' : solicitud.programa === 'PS' ? 'La delegación anota el concepto I una vez y la sobrevivencia de cada año de mantenimiento. El shapefile solo aporta el contorno y las hectáreas geográficas.' : 'La delegación mide la densidad, la edad y la cobertura de bosque natural en cada tipo de terreno que declaró la solicitud y en cada zona forestal de ese tipo. El shapefile solo aporta el contorno y las hectáreas geográficas.'}</p>
         <MedicionCampos programa={solicitud.programa} medicion={medicion} datosTecnicos={solicitud.datos_tecnicos || {}} limite={solicitud.poligono_solicitante?.vertices?.length ? solicitud.poligono_solicitante.vertices : (solicitud.vertices || [])} municipio={solicitud.municipio} onChange={setMedicion} />
         <TablaParametros id={solicitud.id} programa={solicitud.programa} medicion={medicion} />
         <label className="campo">Superficie comprobada (ha)<input type="number" min="0" step="any" value={comprobada} onChange={e => setComprobada(e.target.value)} /></label>

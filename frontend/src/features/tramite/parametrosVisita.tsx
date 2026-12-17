@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { TablaEspecies, esEntero, filasDesdeTexto, filasEspecie, inventarioLimpio, type FilaEspecie } from './especiesVisita';
 import { MapaRestauracion } from './MapaRestauracion';
 import { cabeEnPredio, hectareasDe, leerAnillo, leerAnillos, type Vertice } from './restauracionGeometria';
+import { lineasPlantaRestauracion, mensajePlantaRestauracion } from './restauracionPlanta';
+import { lecturaVolumenPsa, mensajeVisitaPsahem } from './psaVolumen';
 
 function numero(valor: string | undefined) {
   const limpio = (valor || '').trim().replace(',', '.');
@@ -74,9 +76,7 @@ function coberturaFormacion(medicion: Record<string, string>, formacion: string)
 }
 
 function zonaPreservacion(medicion: Record<string, string>, anio: string) {
-  const clave = `rhf_${anio}_zona`;
-  if (clave in medicion) return medicion[clave] || '';
-  return medicion.zona_climatica || '';
+  return medicion[`rhf_${anio}_zona`] || '';
 }
 
 function sobrevivenciaAnio(medicion: Record<string, string>, prefijo: 'rhf' | 'ps', anio: string) {
@@ -169,7 +169,7 @@ export function datosInforme(programa: string, medicion: Record<string, string>,
   const claves: Record<string, string[]> = {
     CC: ['incendio', 'compensacion_carbono', 'sitios'],
     PSA: ['cuenca_alta', 'cuenca_media', 'tala', 'plagas', 'incendio', 'cambio_suelo', 'clase_agua', 'lluvia', 'infiltracion', 'pendiente'],
-    RHF: ['cobertura_copa', 'cambio_suelo', 'tipo_vegetacion', 'plantas_vistas', 'obras_suelo'],
+    RHF: ['cobertura_copa', 'cambio_suelo', 'tipo_vegetacion', 'zona_climatica', 'plantas_vistas', 'obras_suelo'],
     PS: ['numero_poligonos', 'preparacion_terreno', 'area_natural', 'pinus_patula', 'comercializacion', 'siniestro', 'especies'],
   };
   const salida: Record<string, string | string[] | Tramo[] | FilaEspecie[] | Vertice[] | Vertice[][]> = {};
@@ -370,6 +370,8 @@ export function MedicionCampos({ programa, medicion, datosTecnicos, limite = [],
     }
     publicar(cerrados.slice(0, -1), []);
   }
+  const volumenPsa = programa === 'PSA' ? lecturaVolumenPsa(datosTecnicos.superficie_estatal, medicion) : null;
+  const avisoPsa = programa === 'PSA' ? mensajeVisitaPsahem(medicion) : '';
   return (
     <div className="medicion">
       {programa === 'CC' ? <>
@@ -441,12 +443,17 @@ export function MedicionCampos({ programa, medicion, datosTecnicos, limite = [],
         <Numero etiqueta="Lluvia del periodo (mm)" valor={medicion.lluvia || ''} onChange={(valor) => poner('lluvia', valor)} />
         <Numero etiqueta="Infiltración del suelo (mm/h)" valor={medicion.infiltracion || ''} onChange={(valor) => poner('infiltracion', valor)} />
         <Numero etiqueta="Pendiente (%)" valor={medicion.pendiente || ''} onChange={(valor) => poner('pendiente', valor)} />
-        <p className="nota" style={{ gridColumn: '1 / -1' }}>La lluvia, la infiltración y la pendiente, con la cuenca y el polígono, alimentan el volumen infiltrado. El metro cúbico no se escribe aquí.</p>
+        <p className="nota" style={{ gridColumn: '1 / -1' }}>La lluvia, la infiltración y la pendiente, con la cuenca alta y las hectáreas de la solicitud, alimentan el volumen. El metro cúbico no se escribe. Es una estimación: la Gaceta no publica esta cuenta.</p>
+        <label className="campo">Hectáreas de cuenca alta<input value={volumenPsa?.hectareas || 'Sin cálculo'} readOnly /></label>
+        <label className="campo">Lámina estimada<input value={volumenPsa?.lamina || 'Sin cálculo'} readOnly /></label>
+        <label className="campo">Volumen potencial infiltrado<input value={volumenPsa?.volumen || 'Sin cálculo'} readOnly /></label>
+        {avisoPsa ? <p className="aviso" style={{ gridColumn: '1 / -1' }}>{avisoPsa}</p> : null}
       </> : null}
       {programa === 'RHF' ? <>
         <Numero etiqueta="Cobertura arbórea (%)" valor={medicion.cobertura_copa || ''} onChange={(valor) => poner('cobertura_copa', valor)} />
         <Lista etiqueta="Cambio de uso de suelo forestal" valor={medicion.cambio_suelo || ''} opciones={SI_NO} onChange={(valor) => poner('cambio_suelo', valor)} />
         <Lista etiqueta="Tipo de vegetación" valor={medicion.tipo_vegetacion || ''} opciones={[{ valor: 'Bosque templado', nombre: 'Bosque templado' }, { valor: 'Bosque tropical', nombre: 'Bosque tropical' }, { valor: 'Otra vegetación forestal', nombre: 'Otra vegetación forestal' }]} onChange={(valor) => poner('tipo_vegetacion', valor)} />
+        {alguno(datosTecnicos, ['modalidad_dos', 'bosques_agua']) ? <Lista etiqueta="Zona climática del predio" valor={medicion.zona_climatica || ''} opciones={ZONAS_CLIMA} onChange={(valor) => poner('zona_climatica', valor)} /> : null}
         <div className="mapa-restauracion">
           <p className="nota">El contorno verde es el polígono de la solicitud. Con tres puntos, el primero se pone verde: tócalo para cerrar ese pedazo y empezar el siguiente. Las hectáreas salen del dibujo.</p>
           {limite.length >= 3 ? <MapaRestauracion limite={limite} cerrados={cerrados} activo={activo} municipio={municipio} onPunto={puntoRestauracion} onCerrar={cerrarPoligono} /> : <p className="aviso">La solicitud no tiene polígono.</p>}
@@ -465,6 +472,16 @@ export function MedicionCampos({ programa, medicion, datosTecnicos, limite = [],
             <Numero etiqueta="Sobrevivencia (%)" valor={sobrevivenciaAnio(medicion, 'rhf', anio)} onChange={(valor) => poner(`rhf_${anio}_sobrevivencia`, valor)} />
           </section>
         ))}
+        {alguno(datosTecnicos, ['modalidad_dos', 'bosques_agua', 'preservacion_2023', 'preservacion_2024', 'preservacion_2025']) ? (
+          <section className="tramo">
+            <h3>Planta que propone el diagnóstico</h3>
+            <p className="nota">No se captura a ojo. En zona templada, de 0 a 30 % son 600 a 800 plantas por hectárea y de 31 a 49 % son 250 a 400. El sistema deja el rango. La modalidad uno no lleva planta. En zona cálida la Gaceta no separa mínimo y máximo, así que no hay rango. Este dato queda para el vale; no sustituye a las plantas vistas.</p>
+            {lineasPlantaRestauracion(datosTecnicos, medicion).map((linea) => (
+              <label className="campo" key={linea.etiqueta}>{linea.etiqueta}<input value={linea.valor} readOnly /></label>
+            ))}
+            {mensajePlantaRestauracion(datosTecnicos, medicion) ? <p className="aviso">{mensajePlantaRestauracion(datosTecnicos, medicion)}</p> : null}
+          </section>
+        ) : null}
         <Numero etiqueta="Plantas vistas" valor={medicion.plantas_vistas || ''} entero onChange={(valor) => poner('plantas_vistas', valor)} />
         <Numero etiqueta="Obras de suelo vistas" valor={medicion.obras_suelo || ''} entero onChange={(valor) => poner('obras_suelo', valor)} />
         <p className="nota" style={{ gridColumn: '1 / -1' }}>El número de plantas y de obras vistas queda en esta medición. No es un umbral de la convocatoria.</p>

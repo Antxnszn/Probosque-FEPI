@@ -79,6 +79,20 @@ def test_cuenca_dominante_limites_y_datos_incompletos(alta, media, ha, fsc, tono
     assert filas[8].medido == "Río o arroyo permanente" and filas[8].tono == "registra"
 
 
+def test_psahem_estima_el_volumen_y_no_lo_calcula_si_la_cuenca_pasa_de_100():
+    filas = comparar(
+        "PSA",
+        {"superficie_estatal": "18"},
+        {"cuenca_alta": "40", "cuenca_media": "60", "lluvia": "120", "infiltracion": "25", "pendiente": "30", "clase_agua": "ninguno"},
+    )
+    volumen = filas[-1]
+    assert volumen.parametro == "Volumen potencial infiltrado"
+    assert volumen.medido == "1,800 m³" and volumen.tono == "registra"
+    assert "7.2 ha" in volumen.umbral and "25 mm" in volumen.umbral
+    fuera = comparar("PSA", {"superficie_estatal": "18"}, {"cuenca_alta": "60", "cuenca_media": "50", "lluvia": "120", "infiltracion": "25", "pendiente": "30"})
+    assert fuera[-1].etiqueta == "Sin cálculo"
+
+
 def test_preservacion_conserva_orden_y_limites_por_zona():
     solicitud = {
         "superficie_total": "0.5",
@@ -104,13 +118,36 @@ def test_preservacion_conserva_orden_y_limites_por_zona():
         "cumple",
         "no_cumple",
         "registra",
+        "no_aplica",
         "no_cumple",
         "cumple",
         "no_aplica",
+        "registra",
+        "no_aplica",
+        "no_aplica",
     ]
-    assert filas[5].medido == "Pino" and "2024" in filas[6].parametro
+    assert filas[5].medido == "Pino" and "2024" in filas[7].parametro
+    assert filas[10].medido == "250 a 400 plantas"
+    assert "Gaceta" in filas[11].umbral
     with pytest.raises(ValueError, match="límites"):
         parametros_de("RHF")(Contexto(7, "RHF", "", {}, visita, False))
+
+
+def test_planta_de_restauracion_suma_el_rango_templado_y_no_inventa_la_zona_calida():
+    templada = comparar(
+        "RHF",
+        {"modalidad_dos": "2.5", "preservacion_2024": "1.5", "modalidad_uno": "0", "bosques_agua": "0"},
+        {"cobertura_copa": "38", "zona_climatica": "templada", "rhf_2024_zona": "templada"},
+    )
+    plantas = [fila for fila in templada if fila.parametro.startswith("Planta")]
+    assert [fila.medido for fila in plantas] == ["625 a 1,000 plantas", "375 a 600 plantas", "1,000 a 1,600 plantas"]
+    calida = comparar(
+        "RHF",
+        {"bosques_agua": "1"},
+        {"cobertura_copa": "20", "zona_climatica": "calida"},
+    )
+    fila = next(item for item in calida if item.parametro.startswith("Planta"))
+    assert fila.etiqueta == "Sin rango publicado" and "Gaceta" in fila.umbral
 
 
 @pytest.mark.parametrize(

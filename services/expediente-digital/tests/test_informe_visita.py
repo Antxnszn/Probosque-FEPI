@@ -81,7 +81,8 @@ def test_sobrevivencia_por_modalidad(entorno, programa, clave):
     with Session() as db:
         db.get(Solicitud, 1).datos_tecnicos = {clave: '2'}
         db.commit()
-    assert client.put(RUTA, headers=cabeceras(), json=cuerpo(datos={'sobrevivencia': '0'})).status_code == 200
+    datos = {'tramos': [{'concepto': clave, 'zona': 'templada', 'sobrevivencia': '0'}]} if programa == 'RHF' else {'sobrevivencia': '0'}
+    assert client.put(RUTA, headers=cabeceras(), json=cuerpo(datos=datos)).status_code == 200
 
 
 def test_medicion_de_cada_programa(entorno):
@@ -89,7 +90,7 @@ def test_medicion_de_cada_programa(entorno):
     casos = [
         ('CC', {'zona_forestal': 'templada', 'densidad': '55', 'edad': '6', 'cobertura_natural': '35', 'incendio': 'no', 'compensacion_carbono': 'no'}, None),
         ('PSA', {'zona_forestal': 'templado', 'cobertura_forestal': '42', 'cuenca_alta': '40', 'cuenca_media': '60', 'tala': 'si', 'plagas': 'no', 'incendio': 'no', 'cambio_suelo': 'no', 'clase_agua': 'ninguno'}, None),
-        ('RHF', {'cobertura_copa': '38', 'cambio_suelo': 'no', 'tipo_vegetacion': 'Bosque templado', 'zona_climatica': 'templada', 'sobrevivencia': '62', 'poligonos': ['0.40', '0.18']}, {'preservacion_2024': '1.5'}),
+        ('RHF', {'cobertura_copa': '38', 'cambio_suelo': 'no', 'tipo_vegetacion': 'Bosque templado', 'zona_climatica': 'templada', 'poligonos': ['0.40', '0.18'], 'tramos': [{'concepto': 'preservacion_2024', 'zona': 'templada', 'sobrevivencia': '62'}]}, {'preservacion_2024': '1.5'}),
         ('PS', {'numero_poligonos': '3', 'preparacion_terreno': 'no', 'area_natural': 'si', 'pinus_patula': 'si', 'sobrevivencia': '40', 'comercializacion': 'no', 'siniestro': 'no', 'especies': 'Pinus patula'}, {'mantenimiento_2024': '3'}),
     ]
     for programa, datos, tecnicos in casos:
@@ -156,6 +157,39 @@ def test_tramos_de_los_otros_programas(entorno):
         fila.informe_visita = None
         db.commit()
     assert client.put(RUTA, headers=cabeceras(), json=cuerpo(datos={'tramos': [{'concepto': 'templado'}, {'concepto': 'templado'}]})).status_code == 422
+
+
+def test_psahem_no_deja_sumar_mas_de_100_en_la_cuenca_ni_partir_el_volumen(entorno):
+    client, Session = entorno
+    with Session() as db:
+        fila = db.get(Solicitud, 1)
+        fila.programa = 'PSA'
+        fila.informe_visita = None
+        db.commit()
+    assert client.put(RUTA, headers=cabeceras(), json=cuerpo(datos={'cuenca_alta': '60', 'cuenca_media': '50'})).status_code == 422
+    assert client.put(RUTA, headers=cabeceras(), json=cuerpo(datos={'lluvia': '120'})).status_code == 422
+    assert client.put(RUTA, headers=cabeceras(), json=cuerpo(datos={'cuenca_alta': '40', 'cuenca_media': '60', 'lluvia': '120', 'infiltracion': '25', 'pendiente': '30'})).status_code == 200
+
+
+def test_restauracion_exige_la_zona_del_concepto_que_entrega_planta(entorno):
+    client, Session = entorno
+    with Session() as db:
+        fila = db.get(Solicitud, 1)
+        fila.programa = 'RHF'
+        fila.informe_visita = None
+        fila.datos_tecnicos = {'modalidad_dos': '2.5', 'preservacion_2024': '1.5'}
+        db.commit()
+    assert client.put(RUTA, headers=cabeceras(), json=cuerpo(datos={'cobertura_copa': '38'})).status_code == 422
+    datos = {
+        'cobertura_copa': '38',
+        'zona_climatica': 'templada',
+        'tramos': [{'concepto': 'preservacion_2024', 'zona': 'calida', 'sobrevivencia': '62'}],
+    }
+    assert client.put(RUTA, headers=cabeceras(), json=cuerpo(datos=datos)).status_code == 200
+    with Session() as db:
+        db.get(Solicitud, 1).informe_visita = None
+        db.commit()
+    assert client.put(RUTA, headers=cabeceras(), json=cuerpo(datos={'cobertura_copa': '38', 'zona_climatica': 'otra'})).status_code == 422
 
 
 def test_restauracion_dentro_del_poligono_original(entorno):
