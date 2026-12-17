@@ -44,6 +44,7 @@ import { InformeVisita } from './features/tramite/InformeVisita';
 import { AvisosSolicitante, ExpedienteSolicitante, NuevaCuenta, QuejaSolicitante, ResultadosConvocatoria } from './features/tramite/Pantallas';
 import { BandejaComite, ExpedienteComite, ResultadosComite } from './features/tramite/Comite';
 import { ListasTecnica, SesionComite } from './features/tramite/ListasVista';
+import { ComisionPSAHEM } from './features/tramite/Comision';
 import { BandejaAdhesion, SubirAdhesion } from './features/tramite/Adhesion';
 import { BandejaFinanzas, ContratoFinanzas, DatosPagoFinanzas } from './features/tramite/Formalizacion';
 import { BandejaPeriodo, BandejaSeguimiento, ExpedientePeriodo, ExpedienteSeguimiento } from './features/tramite/Seguimiento';
@@ -75,6 +76,7 @@ export function App() {
           <Route path="/tramite/comite/sesion" element={<SesionComite />} />
           <Route path="/tramite/comite/resultados" element={<ResultadosComite />} />
           <Route path="/tramite/listas" element={<ListasTecnica />} />
+          <Route path="/tramite/comision" element={<ComisionPSAHEM />} />
           <Route path="/tramite/adhesion" element={<BandejaAdhesion />} />
           <Route path="/tramite/adhesion/:id" element={<SubirAdhesion />} />
           <Route path="/tramite/pedidos" element={<PaginaPedidos />} />

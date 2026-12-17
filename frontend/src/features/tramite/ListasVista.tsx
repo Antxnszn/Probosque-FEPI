@@ -387,6 +387,7 @@ export function ListasTecnica() {
     <Cascaron>
       <h1>Listas del ejercicio</h1>
       <p className="subtitle">En esta pantalla cada programa abre la lista del ejercicio, la misma que lee el comité. La superficie asignada queda en el expediente. El párrafo bajo el nombre es el orden de priorización.</p>
+      <p className="subtitle"><Link to="/tramite/comision">Comisión de Verificación Técnica de PSAHEM</Link></p>
       <ListasCalculadas ajustar />
     </Cascaron>
   );

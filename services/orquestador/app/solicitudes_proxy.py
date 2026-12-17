@@ -1062,3 +1062,35 @@ async def enviar(solicitud_id: int, cuenta: Cuenta = Depends(cuenta_actual)):
 @router.get("/catalogos/codigo-postal/{codigo}")
 async def catalogo_codigo_postal(codigo: str, cuenta: Cuenta = Depends(cuenta_actual)):
     return await pedir("GET", f"/interno/v1/catalogos/codigo-postal/{codigo}", cuenta)
+
+
+@router.get("/comision/integracion")
+async def integracion_comision(cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"area_tecnica", "comite"})
+    return await Servicio.DICTAMINACION.reenviar(
+        "GET", "/interno/v1/comisiones-psahem/integracion", cuenta
+    )
+
+
+@router.post("/comision/verificaciones")
+async def verificar_comision(cuerpo: dict, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"area_tecnica"})
+    return await Servicio.DICTAMINACION.reenviar(
+        "POST", "/interno/v1/comisiones-psahem/verificaciones", cuenta, cuerpo
+    )
+
+
+@router.get("/comision/verificaciones/{solicitud_id}")
+async def consultar_comision(solicitud_id: int, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"area_tecnica", "comite"})
+    return await Servicio.DICTAMINACION.reenviar(
+        "GET", f"/interno/v1/comisiones-psahem/verificaciones/{solicitud_id}", cuenta
+    )
+
+
+@router.get("/comision/verificaciones/{solicitud_id}/historial")
+async def historial_comision(solicitud_id: int, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"area_tecnica", "comite"})
+    return await Servicio.DICTAMINACION.reenviar(
+        "GET", f"/interno/v1/comisiones-psahem/verificaciones/{solicitud_id}/historial", cuenta
+    )
