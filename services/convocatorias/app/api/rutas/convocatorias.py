@@ -56,6 +56,12 @@ def publicar(convocatoria_id: int, db: Session = Depends(sesion), quien: dict = 
     return serializar(casos.publicar(db, convocatoria_id, quien), quien["fecha_operacion"])
 
 
+@router.post("/convocatorias/{convocatoria_id}/cerrar")
+def cerrar(convocatoria_id: int, db: Session = Depends(sesion), quien: dict = Depends(actor)):
+    exige(quien, {"uippe"})
+    return serializar(casos.cerrar(db, convocatoria_id, quien), quien["fecha_operacion"])
+
+
 @router.delete("/convocatorias/{convocatoria_id}")
 def eliminar(convocatoria_id: int, db: Session = Depends(sesion), quien: dict = Depends(actor)):
     exige(quien, {"convocatorias"})

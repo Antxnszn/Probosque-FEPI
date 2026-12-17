@@ -27,7 +27,11 @@ def listar(db: Session) -> list[Convocatoria]:
 def programa_ocupado(db: Session, claves: list[str], excepto: int | None = None) -> str | None:
     if not claves:
         return None
-    consulta = select(ConvocatoriaPrograma.programa).where(ConvocatoriaPrograma.programa.in_(claves))
+    consulta = (
+        select(ConvocatoriaPrograma.programa)
+        .join(Convocatoria, Convocatoria.id == ConvocatoriaPrograma.convocatoria_id)
+        .where(ConvocatoriaPrograma.programa.in_(claves), Convocatoria.estado != "historica")
+    )
     if excepto is not None:
         consulta = consulta.where(ConvocatoriaPrograma.convocatoria_id != excepto)
     return db.scalar(consulta)

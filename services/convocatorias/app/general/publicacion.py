@@ -60,6 +60,8 @@ def lectura(estado: str, inicio: date, fin: date, dia: date) -> str:
     """El ejercicio se consulta con el día operativo indicado por la plataforma."""
     if estado == "borrador":
         return "Borrador"
+    if estado == "historica":
+        return "Ejercicio cerrado"
     if dia < inicio:
         return "Recepción próxima"
     if dia > fin:

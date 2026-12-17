@@ -227,21 +227,121 @@ const CALCULO: Record<string, string> = {
   'Con cadena de custodia': 'Solicitudes beneficiarias que marcaron cadena de custodia o su mantenimiento.',
 };
 
+type Ejercicio = {
+  convocatoria_id: number;
+  titulo: string;
+  programa: string;
+  estado: string;
+  lectura: string;
+  aprobadas: number;
+  archivadas: number;
+  en_tramite: number;
+  puede_cerrar: boolean;
+};
+
 export function Indicadores() {
   const [filas, setFilas] = useState<Indicador[]>([]);
+  const [ejercicios, setEjercicios] = useState<Ejercicio[]>([]);
   const [programa, setPrograma] = useState('CC');
+  const [pasada, setPasada] = useState<number | null>(null);
   const [error, setError] = useState('');
+  const [ocupado, setOcupado] = useState('');
+
+  function cargar(convocatoriaId: number | null) {
+    const ruta = convocatoriaId === null ? '/indicadores' : `/indicadores?convocatoria_id=${convocatoriaId}`;
+    return Promise.all([
+      apiTramite<Indicador[]>(ruta),
+      apiTramite<Ejercicio[]>('/ejercicios'),
+    ]).then(([tableros, lista]) => {
+      setFilas(tableros);
+      setEjercicios(lista);
+    });
+  }
+
   useEffect(() => {
-    apiTramite<Indicador[]>('/indicadores').then(setFilas).catch((causa) => setError(causa instanceof Error ? causa.message : 'No se pudieron consultar los indicadores'));
-  }, []);
+    cargar(pasada).catch((causa) => setError(causa instanceof Error ? causa.message : 'No se pudieron consultar los indicadores'));
+  }, [pasada]);
+
+  async function llevar(convocatoriaId: number) {
+    setOcupado(`llevar-${convocatoriaId}`);
+    setError('');
+    try {
+      const resultado = await apiTramite<{ pasadas: number; omitidas: { motivo: string }[] }>(`/indicadores/llevar?convocatoria_id=${convocatoriaId}`, { method: 'POST' });
+      await cargar(pasada);
+      if (resultado.omitidas.length > 0) {
+        const motivos = [...new Set(resultado.omitidas.map((item) => item.motivo))];
+        setError(`${resultado.omitidas.length} apoyos de esta convocatoria no se pasaron. ${motivos.join(' ')}`);
+      }
+    } catch (causa) {
+      setError(causa instanceof Error ? causa.message : 'No se pudieron llevar los apoyos');
+    } finally {
+      setOcupado('');
+    }
+  }
+
+  async function cerrar(ejercicio: Ejercicio) {
+    setOcupado(`cerrar-${ejercicio.convocatoria_id}`);
+    setError('');
+    try {
+      await apiTramite(`/convocatorias/${ejercicio.convocatoria_id}/cerrar`, { method: 'POST' });
+      setPasada(null);
+      await cargar(null);
+    } catch (causa) {
+      setError(causa instanceof Error ? causa.message : 'No se pudo cerrar el ejercicio');
+    } finally {
+      setOcupado('');
+    }
+  }
+
   const actual = filas.find((fila) => fila.programa === programa);
+  const abiertas = ejercicios.filter((fila) => fila.estado !== 'historica');
+  const pasadas = ejercicios.filter((fila) => fila.estado === 'historica');
+  const vista = pasadas.find((fila) => fila.convocatoria_id === pasada);
   const padron = actual?.padron || [];
   return <Guardia puestos={['uippe']}>
     <h1>Indicadores del ejercicio</h1>
-    <p className="subtitle">En esta pantalla cada programa abre sus conteos, las cifras del expediente y el padrón de personas beneficiarias.</p>
+    <p className="subtitle">En esta pantalla cada programa abre sus conteos, las cifras del expediente y el padrón de personas beneficiarias. El padrón de una convocatoria cerrada no se suma con el de la siguiente.</p>
     {error ? <p className="aviso">{error}</p> : null}
+    {vista ? <section className="bloque">
+      <h2>Ejercicio cerrado</h2>
+      <p>{vista.titulo}. Estas personas se quedan en esta convocatoria.</p>
+      <button className="btn btn-outline" type="button" onClick={() => setPasada(null)}>Volver al ejercicio abierto</button>
+    </section> : <section className="bloque">
+      <h2>Apoyos que todavía no están aquí</h2>
+      <p>Cada convocatoria tiene su botón. Completa solo a quien ya es persona beneficiaria de esa convocatoria y aún no tiene pase: registra la visita de cumplimiento con las cifras que el expediente ya guardó, el paquete del programa y los avisos de pago por el monto de la lista. Quien sigue en trámite o quedó fuera no entra.</p>
+      <h2 style={{ marginTop: 20 }}>Cierre del ejercicio</h2>
+      <p>Se habilita por convocatoria cuando cada persona beneficiaria ya tiene cierre y está en archivo. Al cerrarlo, la convocatoria deja de estar vigente y pasa a convocatorias pasadas. Después se puede crear otra del mismo programa, con otras personas y otra lista.</p>
+      {abiertas.length === 0 ? <p className="nota">No hay una convocatoria abierta.</p> : <table>
+        <thead><tr><th>Convocatoria</th><th>Programa</th><th>En archivo</th><th></th></tr></thead>
+        <tbody>
+          {abiertas.map((fila) => <tr key={fila.convocatoria_id}>
+            <td>{fila.titulo}</td>
+            <td>{PROGRAMAS[fila.programa] || fila.programa}</td>
+            <td>{fila.archivadas} de {fila.aprobadas}{fila.en_tramite > 0 ? `. ${fila.en_tramite} siguen en trámite y se quedan en esta convocatoria.` : ''}</td>
+            <td className="acciones">
+              <button className="btn btn-outline" type="button" disabled={fila.aprobadas === 0 || fila.archivadas === fila.aprobadas || ocupado !== ''} onClick={() => llevar(fila.convocatoria_id)}>{ocupado === `llevar-${fila.convocatoria_id}` ? 'Llevando...' : 'Llevar pendientes'}</button>
+              <button className="btn btn-primary" type="button" disabled={!fila.puede_cerrar || ocupado !== ''} onClick={() => cerrar(fila)}>{ocupado === `cerrar-${fila.convocatoria_id}` ? 'Cerrando...' : 'Cerrar ejercicio'}</button>
+            </td>
+          </tr>)}
+        </tbody>
+      </table>}
+      {pasadas.length === 0 ? null : <>
+        <h2 style={{ marginTop: 20 }}>Convocatorias pasadas</h2>
+        <table>
+          <thead><tr><th>Convocatoria</th><th>Programa</th><th>En archivo</th><th></th></tr></thead>
+          <tbody>
+            {pasadas.map((fila) => <tr key={fila.convocatoria_id}>
+              <td>{fila.titulo}</td>
+              <td>{PROGRAMAS[fila.programa] || fila.programa}</td>
+              <td>{fila.archivadas} de {fila.aprobadas}</td>
+              <td><button className="btn btn-outline" type="button" onClick={() => { setPrograma(fila.programa); setPasada(fila.convocatoria_id); }}>Ver indicadores</button></td>
+            </tr>)}
+          </tbody>
+        </table>
+      </>}
+    </section>}
     <div className="technical-tabs" role="tablist" aria-label="Programas">
-      {ORDEN_INDICADORES.map((clave) => {
+      {(vista ? ORDEN_INDICADORES.filter((clave) => clave === vista.programa) : ORDEN_INDICADORES).map((clave) => {
         const fila = filas.find((item) => item.programa === clave);
         return (
           <button key={clave} type="button" role="tab" aria-selected={programa === clave} className={programa === clave ? 'technical-tab selected' : 'technical-tab'} onClick={() => setPrograma(clave)}>

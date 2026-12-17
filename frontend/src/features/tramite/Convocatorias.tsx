@@ -221,25 +221,27 @@ export function ListaPublica({ aplicar = false }: { aplicar?: boolean }) {
 
   useEffect(() => {
     apiTramite<Convocatoria[]>('/convocatorias')
-      .then((lista) => setFilas(lista.filter((fila) => fila.estado === 'publicada')))
+      .then((lista) => setFilas(lista.filter((fila) => fila.estado === 'publicada' || fila.estado === 'historica')))
       .catch((causa) => setError(mensajeDe(causa)));
   }, []);
 
-  const inicio = Math.min(pagina, Math.max(0, Math.ceil(filas.length / POR_PAGINA) - 1)) * POR_PAGINA;
-  const visibles = filas.slice(inicio, inicio + POR_PAGINA);
+  const vigentes = filas.filter((fila) => fila.estado === 'publicada');
+  const pasadas = filas.filter((fila) => fila.estado === 'historica');
+  const inicio = Math.min(pagina, Math.max(0, Math.ceil(vigentes.length / POR_PAGINA) - 1)) * POR_PAGINA;
+  const visibles = vigentes.slice(inicio, inicio + POR_PAGINA);
 
   return (
     <>
       <div className="fila">
         <div>
           <h1>{publica ? 'Convocatorias 2026' : 'Convocatorias'}</h1>
-          <p className="subtitle">{publica ? 'Consultas las convocatorias publicadas. Para solicitar, entra con tu cuenta.' : 'Ves las convocatorias abiertas y eliges una para solicitar.'}</p>
+          <p className="subtitle">{publica ? 'Consultas las convocatorias vigentes y las de ejercicios cerrados. Para solicitar, entra con tu cuenta.' : 'Ves las convocatorias abiertas y eliges una para solicitar. Un ejercicio cerrado se consulta aparte y no recibe solicitudes nuevas.'}</p>
         </div>
         {publica ? <Link className={accion} to="/tramite">Entrar para solicitar</Link> : null}
       </div>
       {error ? <p className="aviso">{error}</p> : null}
-      {filas.length === 0 ? <p className="nota">Todavía no hay convocatorias publicadas.</p> : null}
-      {filas.length > 0 ? (
+      {vigentes.length === 0 ? <p className="nota">Todavía no hay convocatorias vigentes.</p> : null}
+      {vigentes.length > 0 ? (
         <section className="tabla"><table>
           <thead><tr><th>Título</th><th>Recepción</th><th></th></tr></thead>
           <tbody>
@@ -258,7 +260,23 @@ export function ListaPublica({ aplicar = false }: { aplicar?: boolean }) {
           </tbody>
         </table></section>
       ) : null}
-      <Paginador pagina={pagina} total={filas.length} onPagina={setPagina} />
+      <Paginador pagina={pagina} total={vigentes.length} onPagina={setPagina} />
+      {pasadas.length === 0 ? null : <>
+        <h2 style={{ marginTop: 28 }}>Convocatorias pasadas</h2>
+        <p className="nota">El ejercicio ya cerró. Se consulta el documento y no se reciben solicitudes nuevas.</p>
+        <section className="tabla"><table>
+          <thead><tr><th>Título</th><th>Estado</th><th></th></tr></thead>
+          <tbody>
+            {pasadas.map((fila) => (
+              <tr key={fila.id}>
+                <td>{fila.titulo}</td>
+                <td>{fila.lectura}</td>
+                <td className="acciones"><Link className={secundario} to={`/tramite/convocatorias/${fila.id}`}>Ver</Link></td>
+              </tr>
+            ))}
+          </tbody>
+        </table></section>
+      </>}
     </>
   );
 }
@@ -286,18 +304,20 @@ export function AdminConvocatorias() {
       .catch((causa) => setError(mensajeDe(causa)));
   }
 
-  const inicio = Math.min(pagina, Math.max(0, Math.ceil(filas.length / POR_PAGINA) - 1)) * POR_PAGINA;
-  const visibles = filas.slice(inicio, inicio + POR_PAGINA);
+  const vigentes = filas.filter((fila) => fila.estado !== 'historica');
+  const pasadas = filas.filter((fila) => fila.estado === 'historica');
+  const inicio = Math.min(pagina, Math.max(0, Math.ceil(vigentes.length / POR_PAGINA) - 1)) * POR_PAGINA;
+  const visibles = vigentes.slice(inicio, inicio + POR_PAGINA);
 
   return (
     <>
       <div className="fila">
-        <div><h1>Convocatorias</h1><p className="subtitle">Aquí están las convocatorias del ejercicio, en borrador o ya publicadas.</p></div>
+        <div><h1>Convocatorias</h1><p className="subtitle">Aquí están las convocatorias abiertas, en borrador o ya publicadas. Las de un ejercicio cerrado quedan en la tabla de pasadas y no impiden crear otra del mismo programa.</p></div>
         <Link className={accion} to="/tramite/convocatorias/nueva">Crear</Link>
       </div>
       {error ? <p className="aviso">{error}</p> : null}
-      {filas.length === 0 ? <p className="nota">Todavía no hay convocatorias.</p> : null}
-      {filas.length > 0 ? (
+      {vigentes.length === 0 ? <p className="nota">Todavía no hay convocatorias abiertas.</p> : null}
+      {vigentes.length > 0 ? (
         <section className="tabla"><table>
           <thead><tr><th>Título</th><th>Programa</th><th>Fin</th><th>Estado</th><th></th></tr></thead>
           <tbody>
@@ -317,7 +337,23 @@ export function AdminConvocatorias() {
           </tbody>
         </table></section>
       ) : null}
-      <Paginador pagina={pagina} total={filas.length} onPagina={setPagina} />
+      <Paginador pagina={pagina} total={vigentes.length} onPagina={setPagina} />
+      {pasadas.length === 0 ? null : <>
+        <h2 style={{ marginTop: 28 }}>Convocatorias pasadas</h2>
+        <section className="tabla"><table>
+          <thead><tr><th>Título</th><th>Programa</th><th>Estado</th><th></th></tr></thead>
+          <tbody>
+            {pasadas.map((fila) => (
+              <tr key={fila.id}>
+                <td>{fila.titulo}</td>
+                <td>{nombresPrograma(fila)}</td>
+                <td><span className="estado">{fila.lectura}</span></td>
+                <td className="acciones"><Link className={secundario} to={`/tramite/convocatorias/${fila.id}`}>Ver</Link></td>
+              </tr>
+            ))}
+          </tbody>
+        </table></section>
+      </>}
     </>
   );
 }

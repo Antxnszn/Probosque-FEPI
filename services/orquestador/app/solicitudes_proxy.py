@@ -546,9 +546,62 @@ async def detalle_archivo(solicitud_id: int, cuenta: Cuenta = Depends(cuenta_act
 
 
 @router.get("/indicadores")
-async def indicadores(cuenta: Cuenta = Depends(cuenta_actual)):
+async def indicadores(convocatoria_id: int | None = None, cuenta: Cuenta = Depends(cuenta_actual)):
     exigir(cuenta, {"uippe"})
-    return await pedir("GET", "/interno/v1/indicadores", cuenta)
+    if convocatoria_id is not None:
+        return await pedir(
+            "GET", "/interno/v1/indicadores", cuenta, params={"convocatoria_id": convocatoria_id},
+        )
+    respuesta = await Servicio.CONVOCATORIAS.solicitar("GET", "/interno/v1/convocatorias", cuenta)
+    if respuesta.status_code != 200:
+        return JSONResponse(status_code=respuesta.status_code, content=datos_json(respuesta))
+    activas = [str(fila["id"]) for fila in datos_json(respuesta) if fila.get("estado") != "historica"]
+    return await pedir(
+        "GET", "/interno/v1/indicadores", cuenta, params={"activas": ",".join(activas) if activas else "ninguna"},
+    )
+
+
+@router.get("/ejercicios")
+async def ejercicios(cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"uippe"})
+    convocatorias = await Servicio.CONVOCATORIAS.solicitar("GET", "/interno/v1/convocatorias", cuenta)
+    conteos = await Servicio.EXPEDIENTE.solicitar("GET", "/interno/v1/ejercicios", cuenta)
+    if convocatorias.status_code != 200:
+        return JSONResponse(status_code=convocatorias.status_code, content=datos_json(convocatorias))
+    if conteos.status_code != 200:
+        return JSONResponse(status_code=conteos.status_code, content=datos_json(conteos))
+    por_id = {fila["convocatoria_id"]: fila for fila in datos_json(conteos)}
+    resultado = []
+    for fila in datos_json(convocatorias):
+        conteo = por_id.get(fila["id"], {})
+        programas = fila.get("programas") or []
+        aprobadas = conteo.get("aprobadas", 0)
+        archivadas = conteo.get("archivadas", 0)
+        resultado.append({
+            "convocatoria_id": fila["id"],
+            "titulo": fila["titulo"],
+            "programa": programas[0]["clave"] if programas else conteo.get("programa", ""),
+            "estado": fila["estado"],
+            "lectura": fila.get("lectura", ""),
+            "aprobadas": aprobadas,
+            "archivadas": archivadas,
+            "en_tramite": conteo.get("en_tramite", 0),
+            "puede_cerrar": fila["estado"] == "publicada" and aprobadas > 0 and archivadas == aprobadas,
+        })
+    return resultado
+
+
+@router.post("/indicadores/llevar")
+async def llevar_indicadores(convocatoria_id: int | None = None, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"uippe"})
+    params = {"convocatoria_id": convocatoria_id} if convocatoria_id is not None else None
+    try:
+        respuesta = await Servicio.EXPEDIENTE.solicitar(
+            "POST", "/interno/v1/indicadores/llevar", cuenta, params=params, espera=300,
+        )
+    except httpx.HTTPError as exc:
+        return JSONResponse(status_code=503, content={"detail": f"Expediente digital no responde: {exc.__class__.__name__}"})
+    return JSONResponse(status_code=respuesta.status_code, content=datos_json(respuesta))
 
 
 @router.post("/quejas")
