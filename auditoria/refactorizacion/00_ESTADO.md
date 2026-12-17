@@ -328,13 +328,21 @@ Se transfirió la propiedad funcional y de persistencia del dictamen jurídico d
 - Pruebas nuevas: 6 en Dictaminación (invariantes de superficie y procedencia, puntuación de PSA/MFS, conceptos de RHF, permisos, idempotencia, documento, reversión e importación) y 1 en Orquestador (saga técnica). Se adaptaron las pruebas de superficie y bandejas de Expediente para usar la proyección, conservando sus aserciones funcionales. Dictaminación 69, Expediente 234, Orquestador 46.
 - Entorno aislado: migraciones `20261216_0004` y `20261216_0041` aplicadas; CC, PSA, RHF, PS y MFS dictaminados en lo técnico, acto persistido, documento custodiado y escritor anterior en 410.
 
+### MIG-03 · Transferencia de la sesión del Comité
+
+- Dictaminación decide el quórum, la asistencia y la votación con las políticas por programa y persiste `sesion_comite` (programa, sesión, acuerdo, fecha, asientos y evaluación) con versión y bitácora idempotente `sesion_comite_evento`. Migración `20261216_0005` con reversión probada.
+- Expediente conserva el PDF del acta. Su ruta anterior responde 410 y la materialización recibe la evaluación ya confirmada. El Orquestador mantiene la ruta pública y ejecuta la saga.
+- Exportación, importación, reconciliación y reversión por lote implementadas y probadas. No se inventaron votos históricos: el acta nueva se registra con los asientos capturados.
+- Pruebas nuevas: 3 en Dictaminación (quórum, acta, idempotencia, reversión e importación) y 2 en Orquestador (saga y permisos). Se adaptó la prueba de acuse de Expediente. Dictaminación 72, Expediente 234, Orquestador 64.
+- Entorno aislado: acta CC con PDF custodiado, repetición idempotente, reversión y nuevo acuerdo validados.
+
 ### Corte de finalización integral · estado tras MIG-02
 
 Este corte conserva la rama `epic/refactorizacion-dominios-programas`, sin push ni merge, y las 51 bajas preexistentes de `scripts/` fuera de los commits. MIG-01 y MIG-02 están implementados, probados en el entorno aislado y documentados arriba.
 
 | Bloque | Estado | Motivo o evidencia |
 |---|---|---|
-| MIG-03 Sesiones del Comité | PENDIENTE | Hoy el acuse de sesión es un PDF sin entidad persistida. Falta definir el acta como agregado y su fuente histórica antes de transferirla; no hay votos históricos almacenados que exportar sin inventarlos |
+| MIG-03 Sesiones del Comité | COMPLETO | Acta persistida en Dictaminación (`sesion_comite`, migración `20261216_0005`), PDF materializado en Expediente con escritor anterior en 410, saga en el Orquestador, exportación/importación/reconciliación/reversión y validación aislada |
 | MIG-04 Resoluciones | PENDIENTE | Depende de MIG-03 y del corte del libro. `ResolucionComite` sigue en Expediente; el histórico requiere conciliación con listas, presupuesto y documentos |
 | MIG-05 Contratos y compromisos | PENDIENTE | Requiere el traslado del libro y la conciliación de importes, claves y documentos de Formalización |
 | MIG-06 Pedidos y ministraciones | PENDIENTE | Depende de MIG-05 y del libro serializado |
@@ -345,4 +353,4 @@ Este corte conserva la rama `epic/refactorizacion-dominios-programas`, sin push 
 | ARQ-13 Comisión PSAHEM | BLOQUEADO | No existe en el repositorio un reglamento o manual acreditado que defina integrantes, quórum, votos o campos |
 | ARQ-14 Viveros RHF | BLOQUEADO | No existe una fuente normativa acreditada de especies, cantidades, vales o excepciones |
 
-Comprobaciones de este corte: Convocatorias 30, Dictaminación 69, Expediente Digital 234, Formalización y Seguimiento 42, Métricas y Cierre 15, Orquestador 46 y auditoría 6: 442 pruebas aprobadas. Frontend: cinco ejecutores y build de TypeScript y Vite aprobados. Los puertos internos siguen siendo una exposición de desarrollo con token compartido; no se resolvió un modelo de identidad por servicio ni mTLS. La validación multisesión con dos cuentas simultáneas de la misma unidad no se ejecutó; la concurrencia probada usa dos peticiones simultáneas sobre el mismo acto.
+Comprobaciones de este corte: Convocatorias 30, Dictaminación 72, Expediente Digital 234, Formalización y Seguimiento 42, Métricas y Cierre 15, Orquestador 64 y auditoría 6: 463 pruebas aprobadas. Frontend: cinco ejecutores y build de TypeScript y Vite aprobados. Los puertos internos siguen siendo una exposición de desarrollo con token compartido; no se resolvió un modelo de identidad por servicio ni mTLS. La validación multisesión con dos cuentas simultáneas de la misma unidad no se ejecutó; la concurrencia probada usa dos peticiones simultáneas sobre el mismo acto.
