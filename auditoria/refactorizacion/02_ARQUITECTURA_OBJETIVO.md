@@ -61,3 +61,28 @@ Desviaciones justificadas:
 `api/rutas/` conserva los nombres de función y las firmas de los endpoints para no alterar los `operationId` ni los parámetros del OpenAPI. También conserva la autenticación, la autorización por puesto y la conversión de la respuesta.
 
 En Expediente Digital `api/presentacion.py` concentra la serialización. `contratos/` sigue siendo la frontera compartida. En los otros cuatro servicios los contratos de la API viven en `api/contratos.py`.
+
+## Corte efectivo tras MIG-01 y MIG-02
+
+```text
+Frontend (React/Vite)
+        |
+        v
+Orquestador (cuentas, sesion, permisos, trazas y sagas)
+   |            |              |              |              |
+   v            v              v              v              v
+Convocatorias  Expediente   Dictaminacion  Formalizacion  Metricas
+   |            |              |              |              |
+   v            v              v              v              v
+ DB propia    DB propia      DB propia      DB propia      DB propia
+ catalogo     solicitud      actos          reglas de      indicadores
+ anexos       documentos     juridico y     pago, libro   cierre
+              proyecciones   tecnico        y seguimiento
+```
+
+- El dictamen jurídico y el técnico se deciden y escriben en Dictaminación.
+- Expediente custodia los documentos FO-PB-505 y técnico, y mantiene proyecciones reversibles de lectura.
+- El Orquestador conserva las rutas públicas y ejecuta sagas idempotentes: contexto del custodio, acto en Dictaminación, proyección documental y confirmación.
+- Las claves de operación se persisten en los receptores. Una respuesta perdida se reintenta sin duplicar actos ni documentos.
+- La comunicación entre servicios usa contratos JSON internos con token compartido. El aislamiento por servicio o mTLS sigue pendiente.
+- Las responsabilidades que aún no se transfirieron siguen en Expediente: resolución, contrato, pedidos, seguimiento, libro y cierre.
