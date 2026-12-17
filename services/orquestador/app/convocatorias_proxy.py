@@ -1,7 +1,9 @@
+import httpx
 from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi.responses import JSONResponse
 
 from app.modelos import Cuenta
-from app.reenvio import empaquetar, reenviar
+from app.reenvio import Servicio, datos_json, empaquetar, reenviar
 from app.seguridad import cuenta_actual, cuenta_opcional, exigir
 
 router = APIRouter(prefix="/api/tramite/v1", tags=["convocatorias"])
@@ -38,6 +40,24 @@ async def cambiar(convocatoria_id: int, cuerpo: dict, cuenta: Cuenta = Depends(c
 async def publicar(convocatoria_id: int, cuenta: Cuenta = Depends(cuenta_actual)):
     exigir(cuenta, {"convocatorias"})
     return await reenviar("POST", f"/interno/v1/convocatorias/{convocatoria_id}/publicar", cuenta)
+
+
+@router.post("/convocatorias/{convocatoria_id}/cerrar")
+async def cerrar_ejercicio(convocatoria_id: int, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"uippe"})
+    try:
+        conteos = await Servicio.EXPEDIENTE.solicitar("GET", "/interno/v1/ejercicios", cuenta)
+    except httpx.HTTPError as exc:
+        return JSONResponse(status_code=503, content={"detail": f"Expediente digital no responde: {exc.__class__.__name__}"})
+    if conteos.status_code != 200:
+        return JSONResponse(status_code=conteos.status_code, content=datos_json(conteos))
+    fila = next((item for item in datos_json(conteos) if item["convocatoria_id"] == convocatoria_id), None)
+    if fila is None or fila["aprobadas"] == 0 or fila["archivadas"] != fila["aprobadas"]:
+        return JSONResponse(
+            status_code=422,
+            content={"detail": "El ejercicio se cierra cuando cada persona beneficiaria ya está en archivo"},
+        )
+    return await reenviar("POST", f"/interno/v1/convocatorias/{convocatoria_id}/cerrar", cuenta)
 
 
 @router.delete("/convocatorias/{convocatoria_id}")

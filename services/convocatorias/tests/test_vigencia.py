@@ -16,6 +16,7 @@ def test_hu04_c3_fecha_operacion_y_limites(dia, esperado):
     inicio, fin = date(2026, 1, 10), date(2026, 1, 20)
     assert lectura("publicada", inicio, fin, dia) == esperado
     assert lectura("borrador", inicio, fin, dia) == "Borrador"
+    assert lectura("historica", inicio, fin, dia) == "Ejercicio cerrado"
 
 
 def test_lectura_opcional_se_aplica_solo_a_convocatorias(entorno):

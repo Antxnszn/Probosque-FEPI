@@ -56,9 +56,34 @@ def detalle_archivo(solicitud_id: int, db: Session = Depends(sesion), quien: dic
 
 
 @router.get("/indicadores")
-def indicadores(db: Session = Depends(sesion), quien: dict = Depends(actor)):
+def indicadores(
+    convocatoria_id: int | None = None,
+    activas: str = "",
+    db: Session = Depends(sesion),
+    quien: dict = Depends(actor),
+):
     exige(quien, {"uippe"})
-    return casos.indicadores(db)
+    return casos.indicadores(db, convocatoria_id, activas)
+
+
+@router.get("/ejercicios")
+def ejercicios(db: Session = Depends(sesion), quien: dict = Depends(actor)):
+    from app.aplicacion.preparar_uippe import resumen_ejercicios
+
+    exige(quien, {"uippe"})
+    return resumen_ejercicios(db)
+
+
+@router.post("/indicadores/llevar")
+def llevar_indicadores(
+    convocatoria_id: int | None = None,
+    db: Session = Depends(sesion),
+    quien: dict = Depends(actor),
+):
+    from app.aplicacion.preparar_uippe import llevar
+
+    exige(quien, {"uippe"})
+    return llevar(db, quien, convocatoria_id)
 
 
 @router.post("/quejas")

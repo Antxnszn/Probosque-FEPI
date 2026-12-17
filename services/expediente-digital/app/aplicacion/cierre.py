@@ -263,14 +263,20 @@ def detalle_archivo(db: Session, solicitud_id: int) -> dict:
     return _pieza_archivo(fila, fila.cierre_tipo)
 
 
-def indicadores(db: Session) -> list[dict]:
-    filas = db.scalars(
-        select(Solicitud).options(
-            selectinload(Solicitud.resolucion),
-            selectinload(Solicitud.pedidos),
-            selectinload(Solicitud.visitas),
-        )
-    ).all()
+def indicadores(db: Session, convocatoria_id: int | None = None, activas: str = "") -> list[dict]:
+    consulta = select(Solicitud).options(
+        selectinload(Solicitud.resolucion),
+        selectinload(Solicitud.pedidos),
+        selectinload(Solicitud.visitas),
+    )
+    if convocatoria_id is not None:
+        consulta = consulta.where(Solicitud.convocatoria_id == convocatoria_id)
+    elif activas == "ninguna":
+        return calcular_indicadores([])
+    elif activas:
+        identificadores = [int(parte) for parte in activas.split(",") if parte.strip()]
+        consulta = consulta.where(Solicitud.convocatoria_id.in_(identificadores or [-1]))
+    filas = db.scalars(consulta).all()
     return calcular_indicadores(filas)
 
 

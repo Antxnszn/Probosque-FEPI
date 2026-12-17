@@ -14,7 +14,7 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from app.general.acceso import visible
-from app.general.errores import NoEncontrado
+from app.general.errores import Conflicto, NoEncontrado
 from app.general.estado import exigir_borrador, exigir_eliminable, exigir_publicada
 from app.general.listas import historico
 from app.general.publicacion import (
@@ -44,12 +44,7 @@ def _marcar(fila: Convocatoria, quien: dict, alta: bool = False) -> None:
 
 
 def _exigir_libre(db: Session, claves: list[str], excepto: int | None = None) -> None:
-    """Un programa con convocatoria no admite otra.
-
-    Es la regla global heredada del modelo de una convocatoria por programa. La
-    migración 0009 la retiró de la base para admitir historia; la decisión de
-    sustituirla por una regla por ejercicio sigue pendiente (EXT-01).
-    """
+    """Un programa admite una convocatoria abierta. La histórica no lo ocupa."""
     ocupado = repositorio.programa_ocupado(db, claves, excepto)
     if ocupado:
         raise ConvocatoriaInvalida(f"Ya existe una convocatoria de {programa_de(ocupado).nombre}")
@@ -135,6 +130,17 @@ def publicar(db: Session, convocatoria_id: int, quien: dict) -> Convocatoria:
     )
     fila.tipo = "individual"
     fila.estado = "publicada"
+    _marcar(fila, quien)
+    repositorio.confirmar(db)
+    return repositorio.carga(db, fila.id)
+
+
+def cerrar(db: Session, convocatoria_id: int, quien: dict) -> Convocatoria:
+    fila = _visible(repositorio.carga(db, convocatoria_id), quien)
+    if fila.estado == "historica":
+        raise Conflicto("El ejercicio de esta convocatoria ya está cerrado")
+    exigir_publicada(fila.estado)
+    fila.estado = "historica"
     _marcar(fila, quien)
     repositorio.confirmar(db)
     return repositorio.carga(db, fila.id)

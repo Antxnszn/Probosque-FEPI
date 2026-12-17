@@ -8,4 +8,4 @@ def administra(quien: dict) -> bool:
 def visible(fila, quien: dict) -> bool:
     if administra(quien) or quien.get("puesto") == "super_admin":
         return True
-    return fila.estado == "publicada"
+    return fila.estado in {"publicada", "historica"}

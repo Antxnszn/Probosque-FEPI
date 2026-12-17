@@ -204,3 +204,24 @@ def test_la_misma_publicacion_no_se_duplica(entorno):
     repetida = segunda.json()['listas'][0]
     assert repetida['vigente']['pdf_id'] == vigente['pdf_id']
     assert repetida['anteriores'] == []
+
+
+def test_cerrar_el_ejercicio_deja_consultar_la_historica_y_abrir_otra(entorno):
+    ident = crear(entorno)
+    assert pdf(entorno, ident).status_code == 200
+    assert publicar(entorno, ident).status_code == 200
+    repetida = entorno.post('/interno/v1/convocatorias', headers=cabeceras('convocatorias'), json=entrada())
+    assert repetida.status_code == 422
+    cerrada = entorno.post(
+        f'/interno/v1/convocatorias/{ident}/cerrar',
+        headers={**cabeceras('uippe'), 'X-Fecha-Operacion': '2026-06-01'},
+    )
+    assert cerrada.status_code == 200, cerrada.text
+    assert cerrada.json()['estado'] == 'historica'
+    assert cerrada.json()['lectura'] == 'Ejercicio cerrado'
+    otra = crear(entorno)
+    assert otra != ident
+    consulta = entorno.get(f'/interno/v1/convocatorias/{ident}', headers=cabeceras('', 'solicitante'))
+    assert consulta.status_code == 200 and consulta.json()['estado'] == 'historica'
+    todas = entorno.get('/interno/v1/convocatorias', headers=cabeceras('convocatorias')).json()
+    assert {fila['id'] for fila in todas} == {ident, otra}
