@@ -11,6 +11,7 @@ def lugar(fila: Candidatura) -> Lugar:
                 f"{fila.puntuacion} puntos de gabinete guardados en el dictamen. Si empatan, gana la mayor superficie factible "
                 f"y después {fila.texto_grupo}."
             ),
+            fila.puntuacion,
         )
     # El comparador histórico contrasta vectores de distinta longitud. El
     # recorrido completa con cero la posición que falta, sin dar puntos extra.

@@ -54,6 +54,7 @@ class Candidatura:
 class Lugar:
     claves: tuple[float, ...]
     texto: str
+    puntaje: int | None = None
 
 
 @dataclass(frozen=True)

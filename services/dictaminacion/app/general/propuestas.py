@@ -89,6 +89,7 @@ def recorrer(filas: list[Candidatura], saldo: int, preferencia: Preferencia, com
                 "motivo": "Procedente y factible.",
                 "hectareas": fila.hectareas,
                 "factores": lugar.texto,
+                "puntaje": lugar.puntaje,
                 "modalidad": fila.modalidad,
                 **resultado,
             }

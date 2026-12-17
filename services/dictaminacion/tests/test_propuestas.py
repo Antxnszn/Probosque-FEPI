@@ -99,6 +99,10 @@ def test_preferencia_antes_que_identificador(programa, a, b):
     lista = orden([persona(1, programa=programa, **b), persona(2, programa=programa, **a)], programa)
     assert [r["referencia"] for r in lista] == [2, 1]
     assert lista[0]["factores"]
+    if programa == "CC":
+        assert lista[0]["puntaje"] == 2
+    if programa == "PSA":
+        assert lista[0]["puntaje"] == a["puntuacion"]
 
 
 def test_puntos_visita_psa_formacion_dominante_y_empate():
@@ -117,6 +121,7 @@ def test_puntos_visita_psa_formacion_dominante_y_empate():
     )
     lugar = preferencia_de("PSA").lugar(fila)
     assert lugar.claves == (44, 1, 1, 1, 2, 6)
+    assert lugar.puntaje == 44
     assert "bosque tropical 5" in lugar.texto
 
 
