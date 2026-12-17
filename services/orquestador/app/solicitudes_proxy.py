@@ -897,18 +897,99 @@ async def dictamen_tecnico(
     conceptos: str = Form(""),
     cuenta: Cuenta = Depends(cuenta_actual),
 ):
+    """Saga idempotente del acto técnico: Dictaminación decide y Expediente materializa."""
     exigir(cuenta, {"area_tecnica"})
-    return await pedir(
-        "POST",
-        f"/interno/v1/solicitudes/{solicitud_id}/dictamen-tecnico",
-        cuenta,
-        archivos=[("marca", (None, marca)), ("superficie_factible", (None, superficie_factible)),
-                  ("justificacion_superficie", (None, justificacion_superficie)), ("fundamentacion", (None, fundamentacion)),
-                  ("excepciones", (None, excepciones)), ("superficie_arbolada", (None, superficie_arbolada)),
-                  ("anp_federal", (None, anp_federal)), ("aprovechamiento_permitido", (None, aprovechamiento_permitido)),
-                  ("sobreposicion_gabinete", (None, sobreposicion_gabinete)), ("puntuacion", (None, puntuacion)),
-                  ("conceptos", (None, conceptos)), ("emisor", (None, cuenta.nombre))],
-    )
+    datos = {
+        "marca": marca,
+        "superficie_factible": superficie_factible,
+        "justificacion_superficie": justificacion_superficie,
+        "fundamentacion": fundamentacion,
+        "excepciones": excepciones,
+        "superficie_arbolada": superficie_arbolada,
+        "anp_federal": anp_federal,
+        "aprovechamiento_permitido": aprovechamiento_permitido,
+        "sobreposicion_gabinete": sobreposicion_gabinete,
+        "puntuacion": puntuacion,
+        "conceptos": conceptos,
+        "emisor": cuenta.nombre,
+    }
+    try:
+        contexto_resp = await Servicio.EXPEDIENTE.solicitar(
+            "GET", f"/interno/v1/solicitudes/{solicitud_id}/dictamen-tecnico/contexto", cuenta
+        )
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail="Expediente digital no responde") from exc
+    if contexto_resp.status_code != 200:
+        return _error_interno(contexto_resp)
+    contexto = datos_json(contexto_resp)
+    operacion = _operacion_acto("dictamen-tecnico", solicitud_id, contexto, datos, cuenta)
+    try:
+        acto_resp = await Servicio.DICTAMINACION.solicitar(
+            "POST", "/interno/v1/dictamenes-tecnicos", cuenta, {"contexto": contexto, **datos},
+            operacion_id=operacion,
+        )
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail="Dictaminación no responde") from exc
+    if acto_resp.status_code != 200:
+        return _error_interno(acto_resp)
+    acto = datos_json(acto_resp)
+    try:
+        proyeccion = {
+            "operacion_id": operacion,
+            "version": int(acto["version"]),
+            "marca": acto["marca"],
+            "estado": acto["estado"],
+            "gabinete": acto["gabinete"],
+            "superficie": acto["superficie"],
+            "justificacion": acto["justificacion"],
+            "fundamentacion": acto["fundamentacion"],
+            "excepciones": acto["excepciones"],
+            "emisor": acto["emisor"],
+            "responsable_id": acto.get("responsable_id") or 0,
+        }
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail="Dictaminación no devolvió el acto técnico") from exc
+    try:
+        proyeccion_resp = await Servicio.EXPEDIENTE.solicitar(
+            "POST", f"/interno/v1/solicitudes/{solicitud_id}/dictamen-tecnico/proyeccion",
+            cuenta, proyeccion, servicio=True,
+        )
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail="El dictamen quedó registrado; reintente para materializarlo") from exc
+    if proyeccion_resp.status_code != 200:
+        raise HTTPException(status_code=503, detail="El dictamen quedó registrado; reintente para materializarlo")
+    resultado = datos_json(proyeccion_resp)
+    aplicada = resultado.get("proyeccion") or {}
+    if aplicada.get("documento_id"):
+        try:
+            confirmacion = await Servicio.DICTAMINACION.solicitar(
+                "POST", f"/interno/v1/dictamenes-tecnicos/{solicitud_id}/documento", cuenta,
+                {"documento_id": aplicada["documento_id"], "ruta": aplicada.get("documento_ruta") or "",
+                 "huella": aplicada.get("documento_huella") or ""},
+                operacion_id=hashlib.sha256(f"{operacion}:doc".encode("utf-8")).hexdigest(),
+                servicio=True,
+            )
+        except httpx.HTTPError as exc:
+            raise HTTPException(status_code=503, detail="El dictamen se materializó; reintente para confirmar el documento") from exc
+        if confirmacion.status_code != 200:
+            raise HTTPException(status_code=503, detail="El dictamen se materializó; reintente para confirmar el documento")
+    try:
+        detalle = await Servicio.EXPEDIENTE.solicitar("GET", f"/interno/v1/solicitudes/{solicitud_id}", cuenta)
+    except httpx.HTTPError:
+        detalle = None
+    if detalle is not None and detalle.status_code == 200:
+        return JSONResponse(status_code=200, content=datos_json(detalle))
+    return JSONResponse(status_code=200, content=resultado.get("solicitud") or {})
+
+
+def _operacion_acto(tipo: str, solicitud_id: int, contexto: dict, datos: dict, cuenta: Cuenta) -> str:
+    contenido = {
+        "ruta": tipo, "solicitud_id": solicitud_id, "version": contexto.get("version", 0),
+        "datos": datos, "usuario": cuenta.id,
+    }
+    return hashlib.sha256(
+        json.dumps(contenido, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")
+    ).hexdigest()
 
 
 @router.post("/solicitudes/{solicitud_id}/comprobante")

@@ -197,24 +197,10 @@ def dictamen_tecnico(
     quien: dict = Depends(actor),
 ):
     exige(quien, {"area_tecnica"})
-    fila = casos.dictamen_tecnico(
-        db,
-        solicitud_id,
-        marca=marca,
-        superficie_factible=superficie_factible,
-        justificacion_superficie=justificacion_superficie,
-        fundamentacion=fundamentacion,
-        excepciones=excepciones,
-        superficie_arbolada=superficie_arbolada,
-        anp_federal=anp_federal,
-        aprovechamiento_permitido=aprovechamiento_permitido,
-        sobreposicion_gabinete=sobreposicion_gabinete,
-        puntuacion=puntuacion,
-        conceptos=conceptos,
-        emisor=emisor,
-        quien=quien,
+    raise HTTPException(
+        status_code=410,
+        detail="El dictamen técnico se registra en Dictaminación; el escritor anterior está deshabilitado",
     )
-    return serializar(fila, quien)
 @router.put('/solicitudes/{solicitud_id}/visita')
 def programar_visita(solicitud_id: int, cuerpo: CitaVisitaEntrada, db: Session = Depends(sesion), quien: dict = Depends(actor)):
     exige(quien, {'area_tecnica'})

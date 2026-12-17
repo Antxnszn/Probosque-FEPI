@@ -177,3 +177,47 @@ class ReconciliacionJuridica(BaseModel):
 
 class ReversionImportacion(BaseModel):
     lote: str = Field(min_length=1, max_length=20)
+
+
+class EmisionTecnica(BaseModel):
+    """Comando del dictamen técnico. El contexto procede del custodio documental."""
+
+    contexto: dict
+    marca: str
+    superficie_factible: str = ""
+    justificacion_superficie: str = ""
+    fundamentacion: str = ""
+    excepciones: str = ""
+    superficie_arbolada: str = ""
+    anp_federal: str = ""
+    aprovechamiento_permitido: str = ""
+    sobreposicion_gabinete: str = ""
+    puntuacion: str = ""
+    conceptos: str = ""
+    emisor: str = ""
+
+
+class ActoTecnico(BaseModel):
+    solicitud_id: int
+    programa: str
+    marca: str
+    estado: str
+    gabinete: dict
+    superficie: str
+    justificacion: str
+    fundamentacion: str
+    excepciones: str
+    emisor: str
+    version: int = Field(ge=0)
+    estado_previo: str
+    dictamen_previo: str
+    datos_previos: dict
+    documento_estado: str
+    documento_id: int | None = None
+    documento_ruta: str = ""
+    documento_huella: str = ""
+    origen: str = ""
+    responsable_id: int = 0
+    revertido: bool
+    creado_en: str | None = None
+    actualizado_en: str | None = None

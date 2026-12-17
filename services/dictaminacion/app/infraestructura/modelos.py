@@ -56,14 +56,53 @@ class EventoDictamenJuridico(Base):
 
 
 class DictamenTecnico(Base):
+    """Acto técnico vigente por solicitud. La decisión es de Dictaminación."""
+
     __tablename__ = "dictamen_tecnico"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     solicitud_id: Mapped[int] = mapped_column(Integer, nullable=False, unique=True)
     cuenta_id: Mapped[int] = mapped_column(Integer, nullable=False)
-    procede: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    procede: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     texto: Mapped[str] = mapped_column(Text, default="")
     archivo_id: Mapped[int | None] = mapped_column(Integer)
+    creado_en: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    programa: Mapped[str | None] = mapped_column(String(8))
+    marca: Mapped[str | None] = mapped_column(String(20))
+    estado: Mapped[str | None] = mapped_column(String(32))
+    gabinete: Mapped[dict | None] = mapped_column(JSON)
+    superficie: Mapped[str | None] = mapped_column(String(80))
+    justificacion: Mapped[str | None] = mapped_column(Text)
+    fundamentacion: Mapped[str | None] = mapped_column(Text)
+    excepciones: Mapped[str | None] = mapped_column(Text)
+    emisor: Mapped[str | None] = mapped_column(String(200))
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    estado_previo: Mapped[str | None] = mapped_column(String(32))
+    dictamen_previo: Mapped[str | None] = mapped_column(String(20))
+    datos_previos: Mapped[dict | None] = mapped_column(JSON)
+    documento_estado: Mapped[str | None] = mapped_column(String(20))
+    documento_id: Mapped[int | None] = mapped_column(Integer)
+    documento_ruta: Mapped[str | None] = mapped_column(String(240))
+    documento_huella: Mapped[str | None] = mapped_column(String(64))
+    origen: Mapped[str | None] = mapped_column(String(20))
+    revertido_en: Mapped[datetime | None] = mapped_column(DateTime)
+    actualizado_en: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class EventoDictamenTecnico(Base):
+    """Bitácora idempotente del acto técnico."""
+
+    __tablename__ = "dictamen_tecnico_evento"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    dictamen_id: Mapped[int] = mapped_column(ForeignKey("dictamen_tecnico.id"), nullable=False)
+    solicitud_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    tipo: Mapped[str] = mapped_column(String(20), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    operacion_id: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    huella: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    actor_id: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    datos: Mapped[dict | None] = mapped_column(JSON)
     creado_en: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 

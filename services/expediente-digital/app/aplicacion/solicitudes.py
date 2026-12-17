@@ -56,7 +56,6 @@ from app.infraestructura.documentos.acuse import (
     pdf_de_lineas,
     texto_fecha,
 )
-from app.infraestructura.documentos.solicitudes import lineas_visita
 from app.infraestructura.documentos.formato_llenado import (
     CLASES as CLASES_LLENADO,
     actualizar_501,
@@ -732,91 +731,6 @@ def validar_superficie(db: Session, solicitud_id: int, cuerpo, quien: dict) -> d
     fila.validacion_superficie = registro
     db.commit()
     return resumen_superficie(fila)
-
-
-def dictamen_tecnico(
-    db: Session,
-    solicitud_id: int,
-    *,
-    marca: str,
-    superficie_factible: str,
-    justificacion_superficie: str,
-    fundamentacion: str,
-    excepciones: str,
-    superficie_arbolada: str,
-    anp_federal: str,
-    aprovechamiento_permitido: str,
-    sobreposicion_gabinete: str,
-    puntuacion: str,
-    conceptos: str,
-    emisor: str,
-    quien: dict,
-) -> Solicitud:
-    fila = vista(carga(db, solicitud_id, bloquear=True), quien)
-    decision = dictaminacion.tecnico(
-        fila,
-        marca=marca,
-        superficie_factible=superficie_factible,
-        justificacion=justificacion_superficie,
-        puntuacion=puntuacion,
-        conceptos=conceptos,
-        arbolada=superficie_arbolada,
-        anp=anp_federal,
-        aprovechamiento=aprovechamiento_permitido,
-        sobreposicion=sobreposicion_gabinete,
-    )
-    valor, superficie = decision.marca, decision.superficie
-    gabinete = decision.gabinete.model_dump(exclude_none=True)
-    for documento in list(fila.documentos):
-        if documento.clase == "dictamen_tecnico":
-            db.delete(documento)
-    db.flush()
-    conclusion = "Factible" if valor == "factible" else "No factible"
-    informe = dict(fila.informe_visita or {})
-    informe["tecnico"] = (fila.informe_visita or {}).get("tecnico") or ""
-    relativo = f"dictamen-tecnico-{uuid4().hex}.pdf"
-    (carpeta_solicitud(fila.id) / relativo).write_bytes(
-        pdf_de_lineas(
-            lineas_visita(
-                fila,
-                informe,
-                "Dictamen técnico",
-                f"{conclusion}. Superficie factible: {superficie if superficie is not None else 'Sin superficie'} ha. {('Superficies excluidas: ' + str(numero_superficie(justificacion_superficie)) + ' ha.') if numero_superficie(justificacion_superficie) is not None else justificacion_superficie.strip()}".strip(),
-                emisor.strip() or "Área técnica",
-                "Área responsable del programa",
-                "Este documento evalúa las condiciones del predio con el polígono de campo, la superficie comprobada y el diagnóstico de la delegación, y determina si la solicitud es factible.",
-            )
-        )
-    )
-    db.add(
-        DocumentoSolicitud(
-            solicitud_id=fila.id,
-            clase="dictamen_tecnico",
-            nombre="Dictamen técnico.pdf",
-            titulo="Dictamen técnico",
-            subido_por=quien["id"],
-            ruta=relativo,
-        )
-    )
-    fila.dictamen_tecnico = valor
-    registro = dict(fila.validacion_superficie or {})
-    registro["dictamen_superficie"] = {
-        "superficie_factible": str(superficie) if superficie is not None else None,
-        "justificacion": justificacion_superficie.strip(),
-        "fundamentacion": fundamentacion.strip(),
-        "excepciones": excepciones.strip(),
-        "responsable_id": quien["id"],
-        "fecha_dictamen": datetime.now(timezone.utc).isoformat(),
-        **gabinete,
-    }
-    fila.validacion_superficie = registro
-    fila.estado = decision.estado
-    marcar(fila, quien)
-    db.flush()
-    db.expire(fila, ["documentos"])
-    uniformar_nombres(fila)
-    db.commit()
-    return carga(db, fila.id)
 
 
 def programar_visita(db: Session, solicitud_id: int, cuerpo, quien: dict) -> Solicitud:

@@ -92,3 +92,19 @@ class ReversionProyeccion(BaseModel):
     operacion_id: str = Field(min_length=1, max_length=64)
     version: int = Field(ge=1)
     motivo: str = ""
+
+
+class ProyeccionTecnica(BaseModel):
+    """Acto técnico confirmado por Dictaminación que Expediente materializa."""
+
+    operacion_id: str = Field(min_length=1, max_length=64)
+    version: int = Field(ge=1)
+    marca: Literal["factible", "no_factible"]
+    estado: Literal["dictaminada_tecnico"]
+    gabinete: dict = Field(default_factory=dict)
+    superficie: str = ""
+    justificacion: str = ""
+    fundamentacion: str = ""
+    excepciones: str = ""
+    emisor: str = ""
+    responsable_id: int = 0

@@ -167,3 +167,54 @@ def test_cuerpo_de_documentos_invalido(monkeypatch, documentos):
             data={"procede": "procedente", "documentos": documentos},
         )
     assert respuesta.status_code == 422
+
+
+CONTEXTO_TECNICO = {
+    "solicitud_id": 3, "programa": "CC", "estado": "dictaminada_juridico", "juridico": "procedente",
+    "version": 0, "dictamen": "", "declarada": "10", "comprobada": "9", "validacion_superficie": {},
+}
+ACTO_TECNICO = {
+    "solicitud_id": 3, "programa": "CC", "marca": "factible", "estado": "dictaminada_tecnico",
+    "gabinete": {}, "superficie": "9", "justificacion": "", "fundamentacion": "Fundamento",
+    "excepciones": "", "emisor": "Área técnica", "version": 1, "estado_previo": "dictaminada_juridico",
+    "dictamen_previo": "", "datos_previos": {}, "documento_estado": "pendiente", "documento_id": None,
+    "documento_ruta": "", "documento_huella": "", "origen": "acto", "responsable_id": 42, "revertido": False,
+    "creado_en": None, "actualizado_en": None,
+}
+SOLICITUD_TECNICA = {"id": 3, "estado": "dictaminada_tecnico", "dictamen_tecnico": "factible"}
+
+
+def test_saga_tecnica_enruta_y_confirma(monkeypatch):
+    cuenta(monkeypatch, "area_tecnica")
+    llamadas = []
+
+    async def simular(self, metodo, url, headers, **opciones):
+        llamadas.append((metodo, url, headers, opciones))
+        if url.endswith("/dictamen-tecnico/contexto"):
+            return httpx.Response(200, json=CONTEXTO_TECNICO)
+        if url.endswith("/interno/v1/dictamenes-tecnicos"):
+            return httpx.Response(200, json=ACTO_TECNICO)
+        if url.endswith("/dictamen-tecnico/proyeccion"):
+            return httpx.Response(200, json={
+                "solicitud": SOLICITUD_TECNICA,
+                "proyeccion": {"documento_id": 77, "documento_ruta": "t.pdf", "documento_huella": "t" * 64},
+            })
+        if url.endswith("/documento"):
+            return httpx.Response(200, json={**ACTO_TECNICO, "documento_estado": "confirmado"})
+        if url.endswith("/solicitudes/3") and metodo == "GET":
+            return httpx.Response(200, json=SOLICITUD_TECNICA)
+        raise AssertionError(url)
+
+    monkeypatch.setattr(httpx.AsyncClient, "request", simular)
+    with TestClient(app) as cliente:
+        respuesta = cliente.post(
+            BASE + "/solicitudes/3/dictamen-tecnico",
+            data={"marca": "factible", "superficie_factible": "9", "fundamentacion": "Fundamento"},
+        )
+    assert respuesta.status_code == 200, respuesta.text
+    assert respuesta.json() == SOLICITUD_TECNICA
+    rutas = [url for _, url, _, _ in llamadas]
+    assert rutas[1].endswith("/interno/v1/dictamenes-tecnicos")
+    assert rutas[2].endswith("/dictamen-tecnico/proyeccion")
+    assert llamadas[1][2]["X-Puesto"] == "area_tecnica"
+    assert llamadas[2][2]["X-Clase"] == "servicio" and llamadas[2][2]["X-Puesto"] == "orquestador"

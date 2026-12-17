@@ -182,16 +182,18 @@ def test_dictamen_superficie_y_comite(entorno):
     assert client.put(ruta, headers=cabeceras(), json={'comprobada': '8', 'observaciones': 'Visita'}).status_code == 200
     with Session() as db:
         fila = db.get(Solicitud, 1); fila.estado = 'dictaminada_juridico'; fila.dictamen_juridico = 'procedente'; db.commit()
-    def dictamen(superficie, justificacion='', fundamentacion='Fundamento técnico del programa'):
-        return client.post('/interno/v1/solicitudes/1/dictamen-tecnico', headers=cabeceras('area_tecnica'),
-            data={'marca': 'factible', 'superficie_factible': superficie, 'justificacion_superficie': justificacion, 'fundamentacion': fundamentacion},
-            files={'archivo': ('dictamen.pdf', b'%PDF-1.4 prueba', 'application/pdf')})
-    assert dictamen('11').status_code == 422
-    assert dictamen('9').status_code == 422
-    assert dictamen('7').status_code == 422
-    respuesta = dictamen('7', 'Zona excluida')
+    respuesta = client.post(
+        '/interno/v1/solicitudes/1/dictamen-tecnico/proyeccion',
+        headers=cabeceras('orquestador', '', 'servicio', '0'),
+        json={
+            'operacion_id': 'op-superficie', 'version': 1, 'marca': 'factible',
+            'estado': 'dictaminada_tecnico', 'gabinete': {}, 'superficie': '7',
+            'justificacion': 'Zona excluida', 'fundamentacion': 'Fundamento técnico del programa',
+            'excepciones': '', 'emisor': 'Área técnica', 'responsable_id': 7,
+        },
+    )
     assert respuesta.status_code == 200, respuesta.text
-    assert respuesta.json()['estado'] == 'dictaminada_tecnico'
+    assert respuesta.json()['solicitud']['estado'] == 'dictaminada_tecnico'
     detalle = client.get('/interno/v1/comite/solicitudes/1', headers=cabeceras('comite'))
     assert detalle.status_code == 200
     assert detalle.json()['dictamen_superficie']['superficie_factible'] == '7'

@@ -250,11 +250,17 @@ def test_migracion_alembic_ida_y_vuelta(tmp_path, monkeypatch):
     columnas = {c["name"] for c in inspector.get_columns("dictamen_juridico")}
     assert {"version", "marca", "revision", "documento_estado", "origen"} <= columnas
     assert "dictamen_juridico_evento" in inspector.get_table_names()
+    tecnicas = {c["name"] for c in inspector.get_columns("dictamen_tecnico")}
+    assert {"version", "marca", "gabinete", "superficie", "documento_estado"} <= tecnicas
+    assert "dictamen_tecnico_evento" in inspector.get_table_names()
     command.downgrade(config, "20261102_0002")
     inspector = inspect(engine)
     columnas = {c["name"] for c in inspector.get_columns("dictamen_juridico")}
     assert "version" not in columnas and "marca" not in columnas
     assert "dictamen_juridico_evento" not in inspector.get_table_names()
+    tecnicas = {c["name"] for c in inspector.get_columns("dictamen_tecnico")}
+    assert "version" not in tecnicas and "gabinete" not in tecnicas
+    assert "dictamen_tecnico_evento" not in inspector.get_table_names()
     command.upgrade(config, "head")
     assert "dictamen_juridico_evento" in inspect(engine).get_table_names()
     engine.dispose()

@@ -5,8 +5,10 @@ from sqlalchemy.orm import Session
 
 from app.api.contratos import (
     ActoJuridico,
+    ActoTecnico,
     DocumentoJuridico,
     EmisionJuridica,
+    EmisionTecnica,
     ImportacionJuridica,
     ReconciliacionJuridica,
     ReversionImportacion,
@@ -15,6 +17,7 @@ from app.api.contratos import (
 from app.api.dependencias import actor, exige
 from app.api.errores import ejecutar
 from app.aplicacion import actos_juridicos as casos
+from app.aplicacion import actos_tecnicos as casos_tecnicos
 from app.infraestructura.base_datos import sesion
 
 router = APIRouter(prefix="/interno/v1", tags=["dictamenes"])
@@ -139,5 +142,97 @@ def revertir(
         solicitud_id=solicitud_id,
         motivo=cuerpo.motivo,
         actor=quien,
+        operacion_id=_operacion(operacion_id),
+    )
+
+
+@router.get("/dictamenes-tecnicos/exportar")
+def exportar_tecnico(db: Session = Depends(sesion), quien: dict = Depends(actor)):
+    servicio(quien)
+    return casos_tecnicos.exportar(db)
+
+
+@router.post("/dictamenes-tecnicos/importar")
+def importar_tecnico(cuerpo: ImportacionJuridica, db: Session = Depends(sesion), quien: dict = Depends(actor)):
+    servicio(quien, {"orquestador", "expediente-digital"})
+    return ejecutar(casos_tecnicos.importar, db=db, registros=cuerpo.registros, lote=cuerpo.lote, actor=quien)
+
+
+@router.post("/dictamenes-tecnicos/reconciliar")
+def reconciliar_tecnico(cuerpo: ReconciliacionJuridica, db: Session = Depends(sesion), quien: dict = Depends(actor)):
+    servicio(quien)
+    return casos_tecnicos.reconciliar(db, cuerpo.registros)
+
+
+@router.post("/dictamenes-tecnicos/importar/revertir")
+def revertir_importacion_tecnica(
+    cuerpo: ReversionImportacion,
+    operacion_id: str = Header(default="", alias="X-Operacion-ID"),
+    db: Session = Depends(sesion),
+    quien: dict = Depends(actor),
+):
+    servicio(quien)
+    return ejecutar(casos_tecnicos.revertir_importacion, db=db, lote=cuerpo.lote, actor=quien,
+                    operacion_id=_operacion(operacion_id))
+
+
+@router.post("/dictamenes-tecnicos", response_model=ActoTecnico)
+def emitir_tecnico(
+    cuerpo: EmisionTecnica,
+    operacion_id: str = Header(default="", alias="X-Operacion-ID"),
+    db: Session = Depends(sesion),
+    quien: dict = Depends(actor),
+):
+    exige(quien, {"area_tecnica"})
+    return ejecutar(
+        casos_tecnicos.emitir,
+        db=db,
+        datos_contexto=cuerpo.contexto,
+        datos_entrada=cuerpo.model_dump(exclude={"contexto"}),
+        actor=quien,
+        operacion_id=_operacion(operacion_id),
+    )
+
+
+@router.get("/dictamenes-tecnicos/{solicitud_id}", response_model=ActoTecnico | None)
+def consultar_tecnico(solicitud_id: int, db: Session = Depends(sesion), quien: dict = Depends(actor)):
+    lectura(quien)
+    return casos_tecnicos.consultar(db, solicitud_id)
+
+
+@router.post("/dictamenes-tecnicos/{solicitud_id}/documento", response_model=ActoTecnico)
+def documento_tecnico(
+    solicitud_id: int,
+    cuerpo: DocumentoJuridico,
+    operacion_id: str = Header(default="", alias="X-Operacion-ID"),
+    db: Session = Depends(sesion),
+    quien: dict = Depends(actor),
+):
+    servicio(quien, {"orquestador"})
+    if not operacion_id:
+        raise HTTPException(status_code=422, detail="Falta X-Operacion-ID")
+    return ejecutar(
+        casos_tecnicos.registrar_documento,
+        db=db, solicitud_id=solicitud_id, documento_id=cuerpo.documento_id,
+        ruta=cuerpo.ruta, huella_documento=cuerpo.huella, actor=quien,
+        operacion_id=_operacion(operacion_id),
+    )
+
+
+@router.post("/dictamenes-tecnicos/{solicitud_id}/reversion", response_model=ActoTecnico)
+def revertir_tecnico(
+    solicitud_id: int,
+    cuerpo: ReversionJuridica,
+    operacion_id: str = Header(default="", alias="X-Operacion-ID"),
+    db: Session = Depends(sesion),
+    quien: dict = Depends(actor),
+):
+    if quien["clase"] != "servicio":
+        exige(quien, {"area_tecnica"})
+    else:
+        servicio(quien)
+    return ejecutar(
+        casos_tecnicos.revertir,
+        db=db, solicitud_id=solicitud_id, motivo=cuerpo.motivo, actor=quien,
         operacion_id=_operacion(operacion_id),
     )
