@@ -102,6 +102,7 @@ class Ordenada(BaseModel):
     referencia: int
     motivo: str
     factores: str
+    puntaje: int | None = None
     hectareas: float | None = Field(allow_inf_nan=False)
     monto: float | None = Field(allow_inf_nan=False)
     detalle: str

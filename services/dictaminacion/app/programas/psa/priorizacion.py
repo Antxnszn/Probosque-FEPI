@@ -70,7 +70,7 @@ def lugar(fila: Candidatura) -> Lugar:
             "Si empatan los puntos, se usan el río, la cobertura de 75 a 100 %, el cambio de uso, el menor daño y el grupo. "
             "Después gana quien envió primero."
         )
-    return Lugar((orden, rio, alta, cambio, dano, fila.rango), explicacion)
+    return Lugar((orden, rio, alta, cambio, dano, fila.rango), explicacion, orden)
 
 
 PREFERENCIA = Preferencia(lugar, minimo=20)

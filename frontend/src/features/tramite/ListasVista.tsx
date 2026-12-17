@@ -41,8 +41,44 @@ function TablaPrograma({ programa, recorrido, ajustes, onAjuste }: {
 }) {
   // El límite visible al entrar se conserva mientras se editan las asignaciones.
   const [topes] = useState(() => new Map(recorrido.ordenadas.map((item) => [item.fila.id, item.hectareas])));
-  const conRecurso = recorrido.ordenadas.filter((item) => item.corte === 'beneficiario').length;
-  const enEspera = recorrido.ordenadas.filter((item) => item.corte === 'espera').length;
+  const filas = recorrido.ordenadas.map((item, indice) => ({ item, lugar: indice + 1 }));
+  const beneficiarios = filas.filter(({ item }) => item.corte === 'beneficiario');
+  const espera = filas.filter(({ item }) => item.corte !== 'beneficiario');
+  const conRecurso = beneficiarios.length;
+  const enEspera = espera.length;
+  function renglones(lista: { item: (typeof recorrido.ordenadas)[number]; lugar: number }[]) {
+    return lista.map(({ item, lugar }) => {
+      const tope = topes.has(item.fila.id) ? topes.get(item.fila.id) : item.hectareas;
+      return (
+        <tr key={item.fila.id}>
+          <td>{lugar}</td>
+          <td>{item.puntaje == null ? 'Sin puntaje' : item.puntaje}</td>
+          <td>{item.fila.folio || 'Sin folio'}</td>
+          <td>{item.fila.nombre_predio || 'Sin predio'}</td>
+          <td>{item.fila.municipio || '—'}</td>
+          <td>{item.fila.delegacion || '—'}</td>
+          <td>{item.factores}</td>
+          <td>
+            {onAjuste ? (
+              <input
+                aria-label={`Superficie de ${item.fila.folio || item.fila.id}`}
+                value={ajustes[item.fila.id] ?? item.ajuste ?? (tope == null ? '' : String(tope))}
+                onChange={(evento) => {
+                  const escrito = evento.target.value;
+                  const numero = Number(escrito.replace(',', '.'));
+                  if (tope != null && Number.isFinite(numero) && numero > tope) onAjuste(item.fila.id, String(tope));
+                  else onAjuste(item.fila.id, escrito);
+                }}
+                style={{ width: 88 }}
+              />
+            ) : item.hectareas == null ? 'Sin superficie' : `${item.hectareas.toLocaleString('es-MX', { maximumFractionDigits: 2 })} ha`}
+          </td>
+          <td>{item.monto == null ? item.detalle : `${pesos(item.monto)}. ${item.detalle}`}</td>
+          <td>{etiquetaCorte(item.corte)}</td>
+        </tr>
+      );
+    });
+  }
   return (
     <section className="bloque">
       <div className="consulta-cabecera">
@@ -54,67 +90,24 @@ function TablaPrograma({ programa, recorrido, ajustes, onAjuste }: {
       </div>
       <BarraBolsa bolsa={recorrido.bolsa} queda={recorrido.queda} />
       {recorrido.pendientes ? <p className="nota" style={{ marginTop: 8 }}>{recorrido.pendientes} {recorrido.pendientes === 1 ? 'solicitud sigue' : 'solicitudes siguen'} sin los dos dictámenes y no entra a estas listas.</p> : null}
-      <h3 style={{ marginTop: 16 }}>Factibles, en el orden que se recorre</h3>
-      <p className="nota">{conRecurso} {conRecurso === 1 ? 'cabe' : 'caben'} en la bolsa y {enEspera} {enEspera === 1 ? 'queda' : 'quedan'} en espera. La lista propuesta ocupa {pesos(recorrido.bolsa - recorrido.queda)} de {pesos(recorrido.bolsa)}. Quedan {pesos(recorrido.queda)}. El lugar sigue los criterios de priorización de las reglas de operación. La fecha de envío separa a quienes quedan iguales. En Restauración, las reglas asignan el recurso por la fecha de registro y la preferencia se usa en el mismo día. El recorrido usa el monto completo y no propone hectáreas parciales. Si el siguiente ya no cabe, ese y los de después pasan a espera. El lugar no se arrastra.</p>
+      <p className="nota">{conRecurso} {conRecurso === 1 ? 'cabe' : 'caben'} en la bolsa y {enEspera} {enEspera === 1 ? 'queda' : 'quedan'} fuera. Esta pestaña solo muestra {PROGRAMAS[programa] || programa}. La lista propuesta ocupa {pesos(recorrido.bolsa - recorrido.queda)} de {pesos(recorrido.bolsa)}. Quedan {pesos(recorrido.queda)}.</p>
+      <h3 style={{ marginTop: 16 }}>Beneficiarios de {CORTO[programa]}</h3>
       <div className="tabla" style={{ overflowX: 'auto', marginTop: 8 }}>
         <table>
-          <thead><tr><th>Lugar</th><th>Folio</th><th>Predio</th><th>Municipio</th><th>Delegación</th><th>Factores del lugar</th><th>Superficie</th><th>Monto</th><th>Lista</th></tr></thead>
-          <tbody>
-            {recorrido.ordenadas.map((item, indice) => (
-              <tr key={item.fila.id}>
-                <td>{indice + 1}</td>
-                <td>{item.fila.folio || 'Sin folio'}</td>
-                <td>{item.fila.nombre_predio || 'Sin predio'}</td>
-                <td>{item.fila.municipio || '—'}</td>
-                <td>{item.fila.delegacion || '—'}</td>
-                <td>{item.factores}</td>
-                <td>{item.hectareas == null ? 'Sin superficie' : `${item.hectareas.toLocaleString('es-MX', { maximumFractionDigits: 2 })} ha`}</td>
-                <td>{item.monto == null ? item.detalle : `${pesos(item.monto)}. ${item.detalle}`}</td>
-                <td>{etiquetaCorte(item.corte)}</td>
-              </tr>
-            ))}
-          </tbody>
+          <thead><tr><th>Lugar</th><th>Puntaje</th><th>Folio</th><th>Predio</th><th>Municipio</th><th>Delegación</th><th>Factores del lugar</th><th>Superficie</th><th>Monto</th><th>Lista</th></tr></thead>
+          <tbody>{renglones(beneficiarios)}</tbody>
         </table>
-        {recorrido.ordenadas.length === 0 ? <p className="nota" style={{ padding: 16 }}>No hay solicitudes factibles en este programa.</p> : null}
+        {beneficiarios.length === 0 ? <p className="nota" style={{ padding: 16 }}>No hay beneficiarios en {CORTO[programa]}.</p> : null}
       </div>
-      {onAjuste ? (
-        <>
-          <h3 style={{ marginTop: 16 }}>Superficie factible</h3>
-          <p className="nota">El dictamen técnico no se mueve. Lo que se puede elegir es la superficie de una solicitud factible, y solo hacia abajo, hasta el máximo que dejó el dictamen. El sistema no propone un reparto parcial para hacer caber a más solicitudes. Una superficie en cero, o debajo del mínimo pagable, no la vuelve no factible: sigue en el orden y pasa a espera, y quienes van después conservan su lugar. Subir la superficie por encima del dictamen queda bloqueado.</p>
-          <div className="tabla" style={{ overflowX: 'auto', marginTop: 8 }}>
-            <table>
-              <thead><tr><th>Folio</th><th>Calculada en el dictamen</th><th>Ajuste</th><th>Monto resultante</th></tr></thead>
-              <tbody>
-                {recorrido.ordenadas.map((item) => {
-                  const tope = topes.has(item.fila.id) ? topes.get(item.fila.id) : item.hectareas;
-                  return (
-                    <tr key={item.fila.id}>
-                      <td>{item.fila.folio || 'Sin folio'}<br />{item.fila.nombre_predio || 'Sin predio'}</td>
-                      <td>{tope == null ? 'Sin superficie en el dictamen' : `${tope.toLocaleString('es-MX', { maximumFractionDigits: 2 })} ha. ${item.detalle}`}</td>
-                      <td>
-                        <input
-                          aria-label={`Ajuste de ${item.fila.folio || item.fila.id}`}
-                          value={ajustes[item.fila.id] ?? item.ajuste ?? (tope == null ? '' : String(tope))}
-                          onChange={(evento) => {
-                            const escrito = evento.target.value;
-                            const numero = Number(escrito.replace(',', '.'));
-                            if (tope != null && Number.isFinite(numero) && numero > tope) onAjuste(item.fila.id, String(tope));
-                            else onAjuste(item.fila.id, escrito);
-                          }}
-                          style={{ width: 88 }}
-                        />
-                      </td>
-                      <td>{item.monto == null ? 'Sin cuota' : pesos(item.monto)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            {recorrido.ordenadas.length === 0 ? <p className="nota" style={{ padding: 16 }}>No hay solicitudes factibles para ajustar.</p> : null}
-          </div>
-        </>
-      ) : null}
-      <h3 style={{ marginTop: 16 }}>No factibles</h3>
+      <h3 style={{ marginTop: 16 }}>Espera de {CORTO[programa]}</h3>
+      <div className="tabla" style={{ overflowX: 'auto', marginTop: 8 }}>
+        <table>
+          <thead><tr><th>Lugar</th><th>Puntaje</th><th>Folio</th><th>Predio</th><th>Municipio</th><th>Delegación</th><th>Factores del lugar</th><th>Superficie</th><th>Monto</th><th>Lista</th></tr></thead>
+          <tbody>{renglones(espera)}</tbody>
+        </table>
+        {espera.length === 0 ? <p className="nota" style={{ padding: 16 }}>No hay solicitudes en espera en {CORTO[programa]}.</p> : null}
+      </div>
+      <h3 style={{ marginTop: 16 }}>No factibles de {CORTO[programa]}</h3>
       <div className="tabla" style={{ overflowX: 'auto', marginTop: 8 }}>
         <table>
           <thead><tr><th>Folio</th><th>Predio</th><th>Municipio</th><th>Motivo</th></tr></thead>
@@ -369,13 +362,13 @@ export function ListasCalculadas({ ajustar, votar = false }: { ajustar: boolean;
       </div>
       <p className="nota">Cada apartado muestra el saldo disponible de Finanzas antes de aplicar la propuesta. La barra indica cuánto quedaría si se publicara.</p>
       <TablaPrograma
-        key={programa}
+        key={`lista-${programa}`}
         programa={programa}
         recorrido={recorrido}
         ajustes={edicion.ajustes}
         onAjuste={ajustar ? edicion.ajustar : undefined}
       />
-      {votar ? <VotoSesion key={programa} programa={programa} comite={recorrido.comite} actualizando={edicion.pendientes || cargando} /> : null}
+      {votar ? <VotoSesion key={`voto-${programa}`} programa={programa} comite={recorrido.comite} actualizando={edicion.pendientes || cargando} /> : null}
     </>
   );
 }

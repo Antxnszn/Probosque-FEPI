@@ -29,6 +29,7 @@ export type Cerrada = {
   modalidad: string;
   detalle: string;
   factores: string;
+  puntaje: number | null;
   corte: Corte;
   motivo_espera: string;
 };

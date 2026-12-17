@@ -35,6 +35,7 @@ class Exclusion(BaseModel):
 class Calculo(BaseModel):
     motivo: str
     factores: str
+    puntaje: int | None = None
     hectareas: float | None = Field(allow_inf_nan=False)
     monto: float | None = Field(allow_inf_nan=False)
     detalle: str

@@ -18,6 +18,7 @@ def lugar(fila: Candidatura) -> Lugar:
             f"Regla 8.1.2: {concepto}; {fila.texto_grupo}. El apoyo de años anteriores, el riesgo de deforestación, "
             "la tala, el área natural, la cuenca y la zona urbana no están en el expediente. Si empatan, gana quien envió primero."
         ),
+        orden,
     )
 
 
