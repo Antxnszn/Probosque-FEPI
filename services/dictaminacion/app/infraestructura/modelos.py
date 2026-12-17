@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.infraestructura.base_datos import Base
@@ -115,4 +115,40 @@ class Resolucion(Base):
     programa: Mapped[str] = mapped_column(String(8), default="")
     resultado: Mapped[str] = mapped_column(String(20), nullable=False)
     texto: Mapped[str] = mapped_column(Text, default="")
+    creado_en: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class SesionComite(Base):
+    """Acta de sesión del Comité: asistencia, votación y acuerdo."""
+
+    __tablename__ = "sesion_comite"
+    __table_args__ = (UniqueConstraint("programa", "sesion", "acuerdo", name="uq_sesion_comite_acta"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    programa: Mapped[str] = mapped_column(String(8), nullable=False)
+    sesion: Mapped[str] = mapped_column(String(120), nullable=False)
+    acuerdo: Mapped[str] = mapped_column(String(120), nullable=False)
+    fecha: Mapped[str] = mapped_column(String(40), nullable=False)
+    asientos: Mapped[list | None] = mapped_column(JSON)
+    evaluacion: Mapped[dict | None] = mapped_column(JSON)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    revertido_en: Mapped[datetime | None] = mapped_column(DateTime)
+    actualizado_en: Mapped[datetime | None] = mapped_column(DateTime)
+    creado_en: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class EventoSesionComite(Base):
+    """Bitácora idempotente del acta de sesión."""
+
+    __tablename__ = "sesion_comite_evento"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    sesion_id: Mapped[int] = mapped_column(ForeignKey("sesion_comite.id"), nullable=False)
+    programa: Mapped[str] = mapped_column(String(8), nullable=False, default="")
+    tipo: Mapped[str] = mapped_column(String(20), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    operacion_id: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    huella: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    actor_id: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    datos: Mapped[dict | None] = mapped_column(JSON)
     creado_en: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

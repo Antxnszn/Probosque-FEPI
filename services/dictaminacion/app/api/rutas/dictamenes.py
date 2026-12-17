@@ -4,10 +4,12 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy.orm import Session
 
 from app.api.contratos import (
+    ActaComite,
     ActoJuridico,
     ActoTecnico,
     DocumentoJuridico,
     EmisionJuridica,
+    EmisionSesion,
     EmisionTecnica,
     ImportacionJuridica,
     ReconciliacionJuridica,
@@ -17,6 +19,7 @@ from app.api.contratos import (
 from app.api.dependencias import actor, exige
 from app.api.errores import ejecutar
 from app.aplicacion import actos_juridicos as casos
+from app.aplicacion import actos_sesion as casos_sesion
 from app.aplicacion import actos_tecnicos as casos_tecnicos
 from app.infraestructura.base_datos import sesion
 
@@ -236,3 +239,70 @@ def revertir_tecnico(
         db=db, solicitud_id=solicitud_id, motivo=cuerpo.motivo, actor=quien,
         operacion_id=_operacion(operacion_id),
     )
+
+
+@router.get("/sesiones-comite/exportar")
+def exportar_sesiones(db: Session = Depends(sesion), quien: dict = Depends(actor)):
+    servicio(quien)
+    return casos_sesion.exportar(db)
+
+
+@router.post("/sesiones-comite/importar")
+def importar_sesiones(cuerpo: ImportacionJuridica, db: Session = Depends(sesion), quien: dict = Depends(actor)):
+    servicio(quien, {"orquestador", "expediente-digital"})
+    return ejecutar(casos_sesion.importar, db=db, registros=cuerpo.registros, lote=cuerpo.lote, actor=quien)
+
+
+@router.post("/sesiones-comite/reconciliar")
+def reconciliar_sesiones(cuerpo: ReconciliacionJuridica, db: Session = Depends(sesion), quien: dict = Depends(actor)):
+    servicio(quien)
+    return casos_sesion.reconciliar(db, cuerpo.registros)
+
+
+@router.post("/sesiones-comite/importar/revertir")
+def revertir_importacion_sesiones(
+    cuerpo: ReversionImportacion,
+    operacion_id: str = Header(default="", alias="X-Operacion-ID"),
+    db: Session = Depends(sesion),
+    quien: dict = Depends(actor),
+):
+    servicio(quien)
+    return ejecutar(casos_sesion.revertir_importacion, db=db, lote=cuerpo.lote, actor=quien,
+                    operacion_id=_operacion(operacion_id))
+
+
+@router.post("/sesiones-comite", response_model=ActaComite)
+def emitir_sesion(
+    cuerpo: EmisionSesion,
+    operacion_id: str = Header(default="", alias="X-Operacion-ID"),
+    db: Session = Depends(sesion),
+    quien: dict = Depends(actor),
+):
+    exige(quien, {"comite"})
+    return ejecutar(casos_sesion.emitir, db=db, datos=cuerpo.model_dump(), actor=quien,
+                    operacion_id=_operacion(operacion_id))
+
+
+@router.get("/sesiones-comite/{programa}/{sesion}/{acuerdo}", response_model=ActaComite | None)
+def consultar_sesion(programa: str, sesion: str, acuerdo: str, db: Session = Depends(sesion),
+                     quien: dict = Depends(actor)):
+    lectura(quien)
+    return casos_sesion.consultar(db, programa, sesion, acuerdo)
+
+
+@router.post("/sesiones-comite/{programa}/{sesion}/{acuerdo}/reversion", response_model=ActaComite)
+def revertir_sesion(
+    programa: str,
+    sesion: str,
+    acuerdo: str,
+    cuerpo: ReversionJuridica,
+    operacion_id: str = Header(default="", alias="X-Operacion-ID"),
+    db: Session = Depends(sesion),
+    quien: dict = Depends(actor),
+):
+    if quien["clase"] != "servicio":
+        exige(quien, {"comite"})
+    else:
+        servicio(quien)
+    return ejecutar(casos_sesion.revertir, db=db, programa=programa, sesion=sesion, acuerdo=acuerdo,
+                    motivo=cuerpo.motivo, actor=quien, operacion_id=_operacion(operacion_id))

@@ -221,3 +221,28 @@ class ActoTecnico(BaseModel):
     revertido: bool
     creado_en: str | None = None
     actualizado_en: str | None = None
+
+
+class EmisionSesion(BaseModel):
+    """Acta de una sesión del Comité, con la asistencia y votación capturadas."""
+
+    programa: str
+    sesion: str
+    acuerdo: str
+    fecha: str
+    asientos: list[dict] = Field(default_factory=list)
+    version: int = Field(default=0, ge=0)
+
+
+class ActaComite(BaseModel):
+    id: int
+    programa: str
+    sesion: str
+    acuerdo: str
+    fecha: str
+    asientos: list[dict]
+    evaluacion: dict
+    version: int = Field(ge=0)
+    revertido: bool
+    creado_en: str | None = None
+    actualizado_en: str | None = None

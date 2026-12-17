@@ -47,8 +47,14 @@ def _texto_corto(texto: str, tope: int = 90) -> str:
 
 
 def pdf_acuse(cuerpo: AcuseEntrada) -> bytes:
+    return pdf_acuse_confirmado(cuerpo, dictaminacion.asistencia(cuerpo))
+
+
+def pdf_acuse_confirmado(cuerpo: AcuseEntrada, evaluacion) -> bytes:
+    from app.contratos.dictaminacion import Asistencia
+
+    comite = evaluacion if isinstance(evaluacion, Asistencia) else Asistencia.model_validate(evaluacion)
     programa = (cuerpo.programa or "").strip().upper()
-    comite = dictaminacion.asistencia(cuerpo)
     nombre = NOMBRES_PROGRAMA.get(programa, programa)
     lineas: list[tuple[int, str]] = [
         (18, "PROBOSQUE"),

@@ -5,14 +5,14 @@ Solo convierten HTTP y delegan los casos de uso.
 
 from datetime import date
 
-from fastapi import APIRouter, Depends, File, Form, Header, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
-from app.api.dependencias import acceso_comite, actor
+from app.api.dependencias import acceso_comite, actor, servicio
 from app.api.rutas.solicitudes import serializar
 from app.aplicacion import comite as casos
-from app.contratos.comite import AcuseEntrada, PublicarListasEntrada
+from app.contratos.comite import AcuseEntrada, MaterializarAcuse, PublicarListasEntrada
 from app.infraestructura.base_datos import sesion
 from app.infraestructura.documentos.comite import guardar_acuse_sesion
 from app.infraestructura.modelos import ResolucionComite
@@ -41,8 +41,17 @@ def datos_resolucion(fila: ResolucionComite | None):
 @router.post("/acuse")
 def acuse_sesion(cuerpo: AcuseEntrada, quien: dict = Depends(actor)):
     acceso_comite(quien)
-    contenido = casos.pdf_acuse(cuerpo)
-    nombre = guardar_acuse_sesion(contenido, cuerpo.programa)
+    raise HTTPException(
+        status_code=410,
+        detail="El acta de sesión se registra en Dictaminación; el escritor anterior está deshabilitado",
+    )
+
+
+@router.post("/acuse/materializar")
+def materializar_acuse(cuerpo: MaterializarAcuse, quien: dict = Depends(actor)):
+    servicio(quien, {"orquestador"})
+    contenido = casos.pdf_acuse_confirmado(cuerpo.cuerpo, cuerpo.evaluacion)
+    nombre = guardar_acuse_sesion(contenido, cuerpo.cuerpo.programa)
     return Response(
         content=contenido,
         media_type="application/pdf",

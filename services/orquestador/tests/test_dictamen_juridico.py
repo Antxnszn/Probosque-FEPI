@@ -218,3 +218,55 @@ def test_saga_tecnica_enruta_y_confirma(monkeypatch):
     assert rutas[2].endswith("/dictamen-tecnico/proyeccion")
     assert llamadas[1][2]["X-Puesto"] == "area_tecnica"
     assert llamadas[2][2]["X-Clase"] == "servicio" and llamadas[2][2]["X-Puesto"] == "orquestador"
+
+
+ACTA = {"id": 1, "programa": "CC", "sesion": "S-1", "acuerdo": "A-1", "fecha": "2026-12-14",
+        "asientos": [], "evaluacion": {"fecha": "14/12/2026", "votos": [], "voz": []},
+        "version": 1, "revertido": False}
+
+
+def test_saga_de_acta_de_comite(monkeypatch):
+    cuenta(monkeypatch, "comite")
+    llamadas = []
+    fallos = {"materializar": 1}
+
+    async def simular(self, metodo, url, headers, **opciones):
+        llamadas.append((metodo, url, headers, opciones))
+        if url.endswith("/sesiones-comite"):
+            return httpx.Response(200, json=ACTA)
+        if url.endswith("/acuse/materializar"):
+            if fallos["materializar"]:
+                fallos["materializar"] -= 1
+                return httpx.Response(500, json={"detail": "Sin espacio"})
+            return httpx.Response(200, content=b"%PDF-1.4 acta", headers={
+                "content-type": "application/pdf",
+                "content-disposition": 'inline; filename="acuse-sesion-cc.pdf"',
+            })
+        raise AssertionError(url)
+
+    monkeypatch.setattr(httpx.AsyncClient, "request", simular)
+    cuerpo = {"programa": "CC", "sesion": "S-1", "acuerdo": "A-1", "fecha": "2026-12-14", "asientos": []}
+    with TestClient(app) as cliente:
+        primera = cliente.post(BASE + "/comite/acuse", json=cuerpo)
+        segunda = cliente.post(BASE + "/comite/acuse", json=cuerpo)
+    assert primera.status_code == 503
+    assert segunda.status_code == 200 and segunda.content == b"%PDF-1.4 acta"
+    assert "acuse-sesion-cc.pdf" in segunda.headers["content-disposition"]
+    rutas = [url for _, url, _, _ in llamadas]
+    assert rutas[0].endswith("/sesiones-comite") and rutas[1].endswith("/acuse/materializar")
+    assert rutas[2].endswith("/sesiones-comite") and rutas[3].endswith("/acuse/materializar")
+    assert llamadas[1][2]["X-Clase"] == "servicio" and llamadas[1][2]["X-Puesto"] == "orquestador"
+
+
+def test_acta_rechaza_puesto_ajeno(monkeypatch):
+    cuenta(monkeypatch, "area_tecnica")
+    llamadas = []
+
+    async def simular(self, metodo, url, headers, **opciones):
+        llamadas.append(url)
+        return httpx.Response(500)
+
+    monkeypatch.setattr(httpx.AsyncClient, "request", simular)
+    with TestClient(app) as cliente:
+        assert cliente.post(BASE + "/comite/acuse", json={}).status_code == 403
+    assert llamadas == []

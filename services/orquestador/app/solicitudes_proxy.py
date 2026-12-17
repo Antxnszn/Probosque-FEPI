@@ -3,7 +3,7 @@ import json
 
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from app.publicaciones import publicar_con_recuperacion
 from app.reenvio import Servicio, datos_json, empaquetar, pedir, reenviar
@@ -189,8 +189,34 @@ async def resolver_comite(solicitud_id: int, resultado: str = Form(...), numero_
 
 @router.post("/comite/acuse")
 async def acuse_comite(cuerpo: dict, cuenta: Cuenta = Depends(cuenta_actual)):
+    """El acta se decide y persiste en Dictaminación; Expediente materializa el PDF."""
     exigir(cuenta, {"comite"})
-    return await pedir("POST", "/interno/v1/comite/acuse", cuenta, cuerpo)
+    try:
+        acto = await Servicio.DICTAMINACION.solicitar(
+            "POST", "/interno/v1/sesiones-comite", cuenta, cuerpo
+        )
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail="Dictaminación no responde") from exc
+    if acto.status_code != 200:
+        return _error_interno(acto)
+    acta = datos_json(acto)
+    try:
+        documento = await Servicio.EXPEDIENTE.solicitar(
+            "POST",
+            "/interno/v1/comite/acuse/materializar",
+            cuenta,
+            {"cuerpo": cuerpo, "evaluacion": acta["evaluacion"]},
+            servicio=True,
+        )
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail="El acta quedó registrada; reintente para materializarla") from exc
+    if documento.status_code != 200:
+        raise HTTPException(status_code=503, detail="El acta quedó registrada; reintente para materializarla")
+    return Response(
+        content=documento.content,
+        media_type=documento.headers.get("content-type", "application/pdf"),
+        headers={"content-disposition": documento.headers.get("content-disposition", 'inline; filename="acuse.pdf"')},
+    )
 
 
 @router.get("/comite/convocatorias/{convocatoria_id}/lista")

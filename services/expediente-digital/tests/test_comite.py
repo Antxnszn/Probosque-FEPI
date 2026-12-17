@@ -155,6 +155,7 @@ def test_acuse_de_sesion_aprobada(entorno):
     from fastapi import HTTPException
     from app.aplicacion.comite import pdf_acuse
     from app.contratos.comite import AcuseEntrada
+    from app.infraestructura.clientes import dictaminacion
     cliente, _, carpeta = entorno
     asientos = [
         {'id': 'presidencia', 'presencia': 'estuvo', 'voto': 'aprueba'},
@@ -168,12 +169,16 @@ def test_acuse_de_sesion_aprobada(entorno):
         {'id': 'ejidos', 'presencia': 'no_estuvo', 'voto': ''},
         {'id': 'contraloria', 'presencia': 'estuvo', 'voto': ''},
     ]
-    cuerpo = {'programa': 'CC', 'sesion': '10', 'acuerdo': '10', 'fecha': '2026-12-14', 'asientos': asientos}
-    assert cliente.post('/interno/v1/comite/acuse', headers=headers('area_tecnica'), json=cuerpo).status_code == 403
+    cuerpo = AcuseEntrada(programa='CC', sesion='10', acuerdo='10', fecha='2026-12-14', asientos=asientos)
+    assert cliente.post('/interno/v1/comite/acuse', headers=headers('area_tecnica'), json=cuerpo.model_dump()).status_code == 403
+    assert cliente.post('/interno/v1/comite/acuse', headers=headers(), json=cuerpo.model_dump()).status_code == 410
     with pytest.raises(HTTPException) as falta:
         pdf_acuse(AcuseEntrada(programa='CC', sesion='10', acuerdo='10', fecha='2026-12-14', asientos=asientos[:4]))
     assert falta.value.status_code == 422
-    respuesta = cliente.post('/interno/v1/comite/acuse', headers=headers(), json=cuerpo)
+    evaluacion = dictaminacion.asistencia(cuerpo)
+    datos = {'cuerpo': cuerpo.model_dump(), 'evaluacion': evaluacion.model_dump()}
+    assert cliente.post('/interno/v1/comite/acuse/materializar', headers=headers(), json=datos).status_code == 403
+    respuesta = cliente.post('/interno/v1/comite/acuse/materializar', headers=headers('orquestador', 'servicio'), json=datos)
     assert respuesta.status_code == 200
     assert respuesta.content.startswith(b'%PDF-')
     assert 'Presidencia: Estuvo. Aprueba.'.encode('latin-1') in respuesta.content

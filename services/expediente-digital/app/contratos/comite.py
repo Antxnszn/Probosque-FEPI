@@ -38,3 +38,10 @@ class PublicarListasEntrada(BaseModel):
     fecha: date | None = None
     motivo: str = ""
     audiencia: bool = False
+
+
+class MaterializarAcuse(BaseModel):
+    """Acta ya decidida por Dictaminación que Expediente convierte en documento."""
+
+    cuerpo: AcuseEntrada
+    evaluacion: dict
