@@ -53,6 +53,7 @@ GRUPOS = {
 }
 ANIOS_REFRENDO = {2023, 2024, 2025}
 EDAD_MINIMA = 18
+MENSAJE_MENOR_DE_EDAD = f"La persona debe tener {EDAD_MINIMA} años cumplidos"
 
 
 def edad_cumplida(nacimiento: date, hoy: date) -> int:
@@ -71,7 +72,7 @@ def validar_nacimiento(nacimiento: date | None, papel: str, hoy: date | None = N
     if nacimiento > referencia:
         raise DatoInvalido("La fecha de nacimiento no puede ser futura")
     if edad_cumplida(nacimiento, referencia) < EDAD_MINIMA:
-        raise DatoInvalido("La persona debe tener 18 años cumplidos")
+        raise DatoInvalido(MENSAJE_MENOR_DE_EDAD)
 
 
 def _grupos_validos(valor: str, exigir: bool) -> bool:

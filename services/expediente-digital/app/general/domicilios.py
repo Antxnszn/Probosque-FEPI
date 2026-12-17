@@ -11,6 +11,7 @@ from collections.abc import Callable
 from app.general.errores import DatoInvalido
 
 PATRON = re.compile(r"\d{5}")
+MENSAJE_CODIGO_INEXISTENTE = "El código postal no existe"
 
 
 def normalizar(texto: str) -> str:
@@ -34,7 +35,7 @@ def validar_codigo_postal(
     if asentamientos is None:
         return
     if not asentamientos:
-        raise DatoInvalido("El código postal no existe")
+        raise DatoInvalido(MENSAJE_CODIGO_INEXISTENTE)
     estados = {normalizar(item.estado) for item in asentamientos}
     municipios = {normalizar(item.municipio) for item in asentamientos}
     nombres = {normalizar(item.nombre) for item in asentamientos}

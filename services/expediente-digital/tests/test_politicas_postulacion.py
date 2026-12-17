@@ -41,6 +41,21 @@ def test_psa_compara_ambas_superficies_del_convenio():
         validar(datos, Decimal("1"))
 
 
+def test_rhf_no_repite_la_superficie_en_los_conceptos():
+    validar = postulacion_de("RHF").validar_datos
+    datos = {
+        "superficie_total": "275.5937",
+        "modalidad_uno": "100",
+        "modalidad_dos": "100",
+        "bosques_agua": "75.5937",
+    }
+    validar(datos)
+    with pytest.raises(DatoInvalido, match="modalidad uno"):
+        validar({**datos, "modalidad_uno": "275.5937", "modalidad_dos": "275.5937", "bosques_agua": "275.5937"})
+    with pytest.raises(DatoInvalido, match="no puede ser mayor"):
+        validar({**datos, "bosques_agua": "300"})
+
+
 def test_mfs_conserva_dependencias_y_certificacion():
     datos = datos_tecnicos({"fsc_cadena": "si", "recursos_pmf": "sin marca", "otro_programa_donde": "PS"})
     assert datos == {"fsc_cadena": "si"}

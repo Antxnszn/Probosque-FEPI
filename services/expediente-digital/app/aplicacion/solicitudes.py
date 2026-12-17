@@ -906,6 +906,9 @@ def enviar(db: Session, solicitud_id: int, cuerpo, quien: dict) -> Solicitud:
     convenio = postulacion_de(fila.programa).validar_convenio
     if convenio:
         convenio(fila.datos_tecnicos or {}, numero_superficie(fila.superficie_ha))
+    revisar_datos = postulacion_de(fila.programa).validar_datos
+    if revisar_datos:
+        revisar_datos(fila.datos_tecnicos or {})
     marcar_enviada(db, fila, quien)
     db.commit()
     return carga(db, fila.id)

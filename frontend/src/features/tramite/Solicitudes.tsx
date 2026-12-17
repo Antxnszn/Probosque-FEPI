@@ -8,6 +8,7 @@ import { TablaParametros } from './TablaParametros';
 import { HectareasSolicitud, MedicionCampos, datosInforme, medicionInicial } from './parametrosVisita';
 import { MapaPoligono } from './MapaPoligono';
 import { accion, secundario } from './Cascaron';
+import { clavesFueraDeRestauracion, mensajeConceptosRestauracion } from './restauracionSuperficie';
 const POR_PAGINA = 5;
 
 const MUNICIPIOS: { delegacion: string; nombres: string[] }[] = [
@@ -225,6 +226,7 @@ function lineasTecnicas(programa: string, valores: Record<string, string>) {
 
 function DatosTecnicos({ programa, valores, onChange, notaTotal, hectareasPredio, marcar }: { programa: string; valores: Record<string, string>; onChange: (valores: Record<string, string> | ((actual: Record<string, string>) => Record<string, string>)) => void; notaTotal?: string; hectareasPredio?: number | null; marcar?: boolean }) {
   const secciones = SECCIONES_TECNICAS[programa] || [];
+  const fueraDeRestauracion = programa === 'RHF' ? clavesFueraDeRestauracion(valores) : new Set<string>();
   function poner(clave: string, valor: string) {
     onChange((actual) => ({ ...actual, [clave]: valor }));
   }
@@ -241,6 +243,7 @@ function DatosTecnicos({ programa, valores, onChange, notaTotal, hectareasPredio
               const texto = valores[linea.clave] || '';
               const superficiePsa = programa === 'PSA' && SUPERFICIES_PSA.includes(linea.clave);
               const excede = superficiePsa && texto.trim() !== '' && (hectareasPredio == null || !Number.isFinite(numeroDe(texto)) || numeroDe(texto) < 0 || numeroDe(texto) > (hectareasPredio || 0) + 0.00005);
+              const fuera = fueraDeRestauracion.has(linea.clave);
               const faltaAnio = Boolean(linea.anio && marcar && !anioConvenioValido(texto));
               return (
               <Fragment key={linea.clave}>
@@ -266,7 +269,7 @@ function DatosTecnicos({ programa, valores, onChange, notaTotal, hectareasPredio
                   </div>
                 ) : (
                   <div className="field-group">
-                    <Texto etiqueta={linea.etiqueta} valor={texto} placeholder="" tipo={linea.numero ? 'number' : 'text'} falta={Boolean((marcar && !texto.trim()) || excede)} onChange={(valor) => poner(linea.clave, valor)} />
+                    <Texto etiqueta={linea.etiqueta} valor={texto} placeholder="" tipo={linea.numero ? 'number' : 'text'} falta={Boolean((marcar && !texto.trim()) || excede || fuera)} onChange={(valor) => poner(linea.clave, valor)} />
                     {linea.clave === 'superficie_total' && notaTotal ? <p className="field-helper">{notaTotal}</p> : null}
                     {excede ? <p className="aviso">{hectareasPredio != null ? `Tiene que ser un número entre 0 y ${textoHectareas(hectareasPredio)} ha.` : 'Falta el polígono del predio para comparar esta superficie.'}</p> : null}
                   </div>
@@ -479,12 +482,44 @@ function personasDelRegistro(tipoPersona: string, lista: Persona[]) {
   });
 }
 
+const EDAD_MINIMA = 18;
+const MENSAJE_MENOR_DE_EDAD = `La persona debe tener ${EDAD_MINIMA} años cumplidos`;
+const MENSAJE_CODIGO_INEXISTENTE = 'El código postal no existe';
+
+type ConsultaPostal = { codigo: string; estado: 'pendiente' | 'valido' | 'inexistente' | 'omitido' };
+
+function partesNacimiento(nacimiento: string) {
+  const [anio, mes, dia] = nacimiento.trim().slice(0, 10).split('-').map(Number);
+  if (!Number.isInteger(anio) || !Number.isInteger(mes) || !Number.isInteger(dia)) return null;
+  const fecha = new Date(anio, mes - 1, dia);
+  if (fecha.getFullYear() !== anio || fecha.getMonth() !== mes - 1 || fecha.getDate() !== dia) return null;
+  return { anio, mes, dia };
+}
+
 function edadCumplida(nacimiento: string, hoy = new Date()) {
-  const [anio, mes, dia] = nacimiento.split('-').map(Number);
-  if (!anio || !mes || !dia) return -1;
-  let edad = hoy.getFullYear() - anio;
-  if (hoy.getMonth() + 1 < mes || (hoy.getMonth() + 1 === mes && hoy.getDate() < dia)) edad -= 1;
+  const partes = partesNacimiento(nacimiento);
+  if (!partes) return -1;
+  let edad = hoy.getFullYear() - partes.anio;
+  if (hoy.getMonth() + 1 < partes.mes || (hoy.getMonth() + 1 === partes.mes && hoy.getDate() < partes.dia)) edad -= 1;
   return edad;
+}
+
+function mensajeEdad(nacimiento: string, hoy = new Date()) {
+  if (!partesNacimiento(nacimiento)) return '';
+  if (edadCumplida(nacimiento, hoy) >= EDAD_MINIMA) return '';
+  return MENSAJE_MENOR_DE_EDAD;
+}
+
+function mensajeCodigoPostal(codigo: string, consulta?: ConsultaPostal) {
+  if (!consulta || consulta.codigo !== codigo.trim() || consulta.estado !== 'inexistente') return '';
+  return MENSAJE_CODIGO_INEXISTENTE;
+}
+
+function codigoPostalPermiteAvanzar(codigo: string, consulta?: ConsultaPostal) {
+  const limpio = codigo.trim();
+  if (!/^\d{5}$/.test(limpio)) return false;
+  if (!consulta || consulta.codigo !== limpio) return true;
+  return consulta.estado === 'valido' || consulta.estado === 'omitido';
 }
 
 function registroCompleto(persona: Persona) {
@@ -492,7 +527,7 @@ function registroCompleto(persona: Persona) {
     persona.nombre.trim()
     && persona.primer_apellido.trim()
     && persona.fecha_nacimiento
-    && edadCumplida(persona.fecha_nacimiento) >= 18
+    && edadCumplida(persona.fecha_nacimiento) >= EDAD_MINIMA
     && persona.sexo.trim()
     && /^[A-Z0-9]{18}$/i.test(persona.curp.trim())
     && persona.tipo_identificacion
@@ -967,6 +1002,8 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
   const firmaDomicilio = useRef<string | null>(null);
   const [partes, setPartes] = useState<{ shp?: File; shx?: File; dbf?: File }>({});
   const [colonias, setColonias] = useState<Record<string, string[]>>({});
+  const [consultasPostales, setConsultasPostales] = useState<Record<string, ConsultaPostal>>({});
+  const codigoVigente = useRef<Record<string, string>>({});
   const [marcas, setMarcas] = useState<Record<number, MarcaDoc>>(() => {
     const lista = cuenta?.puesto === 'delegacion' ? solicitud?.revision_delegacion : cuenta?.puesto === 'unidad_juridica' ? solicitud?.revision_juridica : [];
     return Object.fromEntries((lista || []).map((item) => [item.archivo_id, item.borrador || { correcto: item.correcto, nota: item.nota || '', version: 0 }]));
@@ -1058,9 +1095,21 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
 
   async function completarCodigoPostal(papel: string, persona: Persona) {
     const codigo = persona.codigo_postal.trim();
-    if (!/^\d{5}$/.test(codigo)) return;
+    codigoVigente.current[papel] = codigo;
+    if (!/^\d{5}$/.test(codigo)) {
+      setConsultasPostales((actual) => {
+        if (!actual[papel]) return actual;
+        const siguiente = { ...actual };
+        delete siguiente[papel];
+        return siguiente;
+      });
+      return;
+    }
+    setConsultasPostales((actual) => ({ ...actual, [papel]: { codigo, estado: 'pendiente' } }));
     try {
       const datos = await apiTramite<{ estado: string; municipio: string; ciudad: string; asentamientos: { nombre: string }[] }>(`/catalogos/codigo-postal/${codigo}`);
+      if (codigoVigente.current[papel] !== codigo) return;
+      setConsultasPostales((actual) => ({ ...actual, [papel]: { codigo, estado: 'valido' } }));
       setColonias((actual) => ({ ...actual, [papel]: datos.asentamientos.map((item) => item.nombre) }));
       actualizar(papel, {
         ...persona,
@@ -1069,8 +1118,12 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
         localidad_domicilio: datos.ciudad || persona.localidad_domicilio,
         colonia: datos.asentamientos.length === 1 ? datos.asentamientos[0].nombre : persona.colonia,
       });
-    } catch {
+    } catch (causa) {
+      if (codigoVigente.current[papel] !== codigo) return;
       setColonias((actual) => ({ ...actual, [papel]: [] }));
+      const mensaje = causa instanceof Error ? causa.message : '';
+      const estado = mensaje === MENSAJE_CODIGO_INEXISTENTE ? 'inexistente' : 'omitido';
+      setConsultasPostales((actual) => ({ ...actual, [papel]: { codigo, estado } }));
     }
   }
 
@@ -1163,8 +1216,15 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
     if (indice === 3 && programa === 'CC' && !tiposIgualesAlTotal(datosTecnicos)) return 'La suma de maderable, navideña y reforestación tiene que ser igual a la superficie total del predio.';
     if (indice === 3 && programa === 'PSA' && (datosTecnicos.anio_convenio || '').trim() && !anioConvenioValido(datosTecnicos.anio_convenio)) return 'El año del convenio se escribe con cuatro dígitos.';
     if (indice === 3 && programa === 'PSA' && !superficiesPsaDentro(datosTecnicos, hectareasPredio)) return hectareasPredio != null ? `La superficie estatal y la del convenio tienen que caber en el polígono del predio, de ${textoHectareas(hectareasPredio)} ha.` : 'Falta el polígono del predio para comparar las superficies.';
+    if (indice === 3 && programa === 'RHF' && mensajeConceptosRestauracion(datosTecnicos)) return mensajeConceptosRestauracion(datosTecnicos);
     if (indice === 3) return 'Faltan datos técnicos de la solicitud.';
-    if (indice === 4) return 'Faltan datos del FO-PB-502. Cada persona lleva fecha de nacimiento, sexo, CURP de 18 caracteres, identificación y domicilio.';
+    if (indice === 4) {
+      const filas = personasDelRegistro(tipo, personas);
+      if (filas.some((persona) => mensajeEdad(persona.fecha_nacimiento))) return MENSAJE_MENOR_DE_EDAD;
+      if (filas.some((persona) => mensajeCodigoPostal(persona.codigo_postal, consultasPostales[persona.papel]))) return MENSAJE_CODIGO_INEXISTENTE;
+      if (filas.some((persona) => consultasPostales[persona.papel]?.codigo === persona.codigo_postal.trim() && consultasPostales[persona.papel]?.estado === 'pendiente')) return 'Se está consultando el código postal.';
+      return 'Faltan datos del FO-PB-502. Cada persona lleva fecha de nacimiento, sexo, CURP de 18 caracteres, identificación y domicilio.';
+    }
     if (indice === 5) return 'Faltan documentos de la solicitud.';
     return 'Faltan la declaratoria o el aviso de privacidad.';
   }
@@ -1197,6 +1257,7 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
       return !tieneCertificado || Boolean(tipoCertificado.trim());
     }
     if (indice === 3) {
+      if (programa === 'RHF' && mensajeConceptosRestauracion(datosTecnicos)) return false;
       const completos = (SECCIONES_TECNICAS[programa] || []).every((seccion) => seccion.lineas.every((linea) => {
         if (linea.marca) return linea.detalle && datosTecnicos[linea.clave] === 'si' ? Boolean((datosTecnicos[linea.detalle.clave] || '').trim()) : true;
         return Boolean((datosTecnicos[linea.clave] || '').trim());
@@ -1209,7 +1270,7 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
     }
     if (indice === 4) {
       const filas = personasDelRegistro(tipo, personas);
-      return filas.length > 0 && filas.every(registroCompleto);
+      return filas.length > 0 && filas.every((persona) => registroCompleto(persona) && codigoPostalPermiteAvanzar(persona.codigo_postal, consultasPostales[persona.papel]));
     }
     if (indice === 5) return documentos.filter((item) => item.requerido).every((item) => Boolean(archivos[item.clave] || item.cargado));
     if (indice === 6) return declaratoria && aviso;
@@ -1433,6 +1494,9 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
               {paso === 3 ? (
                 <div>
                   <DatosTecnicos programa={programa} valores={datosTecnicos} marcar={marcarFaltantes} hectareasPredio={hectareasPredio} onChange={setDatosTecnicos} notaTotal={hectareasDe(vertices) != null ? `Sale del polígono: ${textoHectareas(hectareasDe(vertices) || 0)} ha. El dato se puede corregir si el cálculo queda corto o se pasa.` : undefined} />
+                  {programa === 'RHF' && mensajeConceptosRestauracion(datosTecnicos) ? (
+                    <p className="aviso">{mensajeConceptosRestauracion(datosTecnicos)}</p>
+                  ) : null}
                   {programa === 'CC' && datosTecnicos.superficie_total?.trim() && TIPOS_CARBONO.some((clave) => (datosTecnicos[clave] || '').trim()) ? (
                     <p className={tiposIgualesAlTotal(datosTecnicos) ? 'field-helper' : 'aviso'}>
                       {tiposIgualesAlTotal(datosTecnicos)
@@ -1443,7 +1507,7 @@ function Editor({ solicitud, convocatoria, programaUrl, onCambio }: { solicitud:
                 </div>
               ) : null}
               {paso === 4 ? (
-                <Registro502 personas={personasDelRegistro(tipo, personas)} marcar={marcarFaltantes} onChange={actualizar} colonias={colonias} onCodigoPostal={completarCodigoPostal} />
+                <Registro502 personas={personasDelRegistro(tipo, personas)} marcar={marcarFaltantes} onChange={actualizar} colonias={colonias} consultas={consultasPostales} onCodigoPostal={completarCodigoPostal} />
               ) : null}
               {paso === 5 ? (
                 <div>
@@ -1596,7 +1660,7 @@ function personasIniciales(solicitud: Solicitud | null) {
   });
 }
 
-function Registro502({ personas, marcar, onChange, colonias, onCodigoPostal }: { personas: Persona[]; marcar?: boolean; onChange: (papel: string, persona: Persona) => void; colonias: Record<string, string[]>; onCodigoPostal: (papel: string, persona: Persona) => void }) {
+function Registro502({ personas, marcar, onChange, colonias, consultas, onCodigoPostal }: { personas: Persona[]; marcar?: boolean; onChange: (papel: string, persona: Persona) => void; colonias: Record<string, string[]>; consultas: Record<string, ConsultaPostal>; onCodigoPostal: (papel: string, persona: Persona) => void }) {
   if (personas.length === 0) return <p className="helper">Primero se captura el nombre en Solicitante.</p>;
   return (
     <div>
@@ -1604,6 +1668,8 @@ function Registro502({ personas, marcar, onChange, colonias, onCodigoPostal }: {
       {personas.map((persona) => {
         const cambiar = (campo: keyof Persona, valor: string) => onChange(persona.papel, { ...persona, [campo]: valor });
         const vacio = (valor: string) => Boolean(marcar && !valor.trim());
+        const avisoEdad = mensajeEdad(persona.fecha_nacimiento);
+        const avisoCodigo = mensajeCodigoPostal(persona.codigo_postal, consultas[persona.papel]);
         return (
           <Fragment key={persona.papel}>
             <div className="part-heading"><strong>{FILAS_PERSONA.find((fila) => fila.papel === persona.papel)?.etiqueta || persona.papel}</strong></div>
@@ -1613,7 +1679,10 @@ function Registro502({ personas, marcar, onChange, colonias, onCodigoPostal }: {
             </div>
             <div className="field-row">
               <div className="field-group"><Texto etiqueta="Segundo apellido" valor={persona.segundo_apellido} placeholder="" onChange={(valor) => cambiar('segundo_apellido', valor)} /></div>
-              <div className="field-group"><Texto etiqueta="Fecha de nacimiento" valor={persona.fecha_nacimiento} placeholder="" tipo="date" requerido falta={vacio(persona.fecha_nacimiento)} onChange={(valor) => cambiar('fecha_nacimiento', valor)} /></div>
+              <div className="field-group">
+                <Texto etiqueta="Fecha de nacimiento" valor={persona.fecha_nacimiento} placeholder="" tipo="date" requerido falta={vacio(persona.fecha_nacimiento) || Boolean(avisoEdad)} onChange={(valor) => cambiar('fecha_nacimiento', valor)} />
+                {avisoEdad ? <p className="aviso">{avisoEdad}</p> : null}
+              </div>
             </div>
             <div className="field-row">
               <div className={vacio(persona.sexo) ? 'field-group campo-falta' : 'field-group'}>
@@ -1703,12 +1772,13 @@ function Registro502({ personas, marcar, onChange, colonias, onCodigoPostal }: {
             <div className="field-row">
               <div className="field-group"><Texto etiqueta="Entidad" valor={persona.entidad_domicilio} placeholder="" onChange={(valor) => cambiar('entidad_domicilio', valor)} /></div>
               <div className="field-group">
-                <Texto etiqueta="Código postal" valor={persona.codigo_postal} placeholder="" requerido falta={Boolean(marcar && !/^\d{5}$/.test(persona.codigo_postal.trim()))} onChange={(valor) => {
+                <Texto etiqueta="Código postal" valor={persona.codigo_postal} placeholder="" requerido falta={Boolean(marcar && !/^\d{5}$/.test(persona.codigo_postal.trim())) || Boolean(avisoCodigo)} onChange={(valor) => {
                   const limpio = valor.replace(/\D/g, '').slice(0, 5);
                   cambiar('codigo_postal', limpio);
-                  if (/^\d{5}$/.test(limpio)) onCodigoPostal(persona.papel, { ...persona, codigo_postal: limpio });
+                  onCodigoPostal(persona.papel, { ...persona, codigo_postal: limpio });
                 }} />
                 {persona.codigo_postal.trim() && !/^\d{5}$/.test(persona.codigo_postal.trim()) ? <p className="aviso">El código postal lleva 5 dígitos.</p> : null}
+                {avisoCodigo ? <p className="aviso">{avisoCodigo}</p> : null}
               </div>
             </div>
           </Fragment>
@@ -2261,7 +2331,7 @@ function ValidacionDeSuperficie({ solicitud, fechaCierre, onCambio }: { solicitu
         <FilaLectura etiqueta="Comprobada" valor={validacion?.comprobada != null ? `${validacion.comprobada} ha` : 'No disponible'} />
         <FilaLectura etiqueta="Observaciones" valor={validacion?.observaciones || 'Sin observaciones'} />
       </dl>}
-      {editable ? null : <>
+      {editable || !solicitud.informe_visita ? null : <>
         {textoDesdePlano(solicitud.programa, medicion) ? <p className="nota">{textoDesdePlano(solicitud.programa, medicion)}</p> : null}
         <TablaParametros id={solicitud.id} programa={solicitud.programa} medicion={medicion} />
       </>}
@@ -2397,10 +2467,7 @@ export function Lectura({ solicitud, convocatoria, marcas, onMarca, onNota, onCa
       </div>
     );
   }
-  const cuentaLectura = leerCuenta();
-  const documentacionAprobada = !['borrador', 'enviada', 'subsanacion'].includes(solicitud.estado);
-  const citaFijada = solicitud.programa === 'MFS' || Boolean(solicitud.fecha_visita);
-  const mostrarSuperficie = cuentaLectura?.puesto !== 'delegacion' || (documentacionAprobada && citaFijada);
+  const mostrarSuperficie = Boolean(solicitud.fecha_visita);
   return (
     <div className="review-grid">
       {solicitud.comunicaciones_subsanacion?.length ? <details><summary>Historial de comunicaciones de subsanación</summary>{solicitud.comunicaciones_subsanacion.map((item, n) => <p key={n}>{item.titulo || 'Documento'}: {item.nota} {item.fecha || ''}</p>)}</details> : null}

@@ -34,6 +34,7 @@ class Postulacion:
     campo_por_modalidad: Callable[[dict], str | None] | None = None
     limitar: Callable[[Decimal | None, Decimal | None], str | None] | None = None
     validar_convenio: Callable[[dict, Decimal | None], None] | None = None
+    validar_datos: Callable[[dict], None] | None = None
     marcas: tuple[str, ...] = ()
     dependencias: tuple[tuple[str, str], ...] = ()
     variante_501: str = "A"
