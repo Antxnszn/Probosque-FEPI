@@ -3,7 +3,7 @@
 import pytest
 from test_validacion_superficie import cabeceras, entorno  # noqa: F401
 
-from app.general.domicilios import validar_codigo_postal
+from app.general.domicilios import MENSAJE_CODIGO_INEXISTENTE, validar_codigo_postal
 from app.general.errores import DatoInvalido
 from app.infraestructura.catalogos import postal
 from app.infraestructura.configuracion import settings
@@ -40,7 +40,9 @@ def test_consulta_con_ceros_iniciales_y_varias_colonias(entorno, catalogo):  # n
 
 def test_codigo_inexistente_o_mal_formado(entorno, catalogo):  # noqa: F811
     cliente, _ = entorno
-    assert cliente.get("/interno/v1/catalogos/codigo-postal/99999", headers=cabeceras("")).status_code == 404
+    inexistente = cliente.get("/interno/v1/catalogos/codigo-postal/99999", headers=cabeceras(""))
+    assert inexistente.status_code == 404
+    assert inexistente.json()["detail"] == MENSAJE_CODIGO_INEXISTENTE
     assert cliente.get("/interno/v1/catalogos/codigo-postal/123", headers=cabeceras("")).status_code == 422
 
 

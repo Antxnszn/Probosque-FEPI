@@ -5,11 +5,12 @@ import re
 import shutil
 import subprocess
 import zipfile
-from datetime import date, datetime
+from datetime import date
 from io import BytesIO
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
+from app.infraestructura.documentos.acuse import texto_fecha
 from app.programas.postulacion import postulacion_de
 from app.infraestructura.modelos import PersonaSolicitud, Solicitud
 
@@ -116,17 +117,17 @@ def _llenar_501_a(raiz: ET.Element, fila: Solicitud, firma: str) -> None:
         "identificacion": 1, "curp": 2, "fo_pb_502": 3, "tenencia": 4,
         "acta_predio": 5, "acta_eleccion": 6, "acta_constitutiva": 7, "carta_poder": 8,
         "proyecto_tecnico": 9, "registro_plantacion": 10, "constancia_plantacion": 10,
+        "certificado_manejo": 11,
     }.items():
         if clase in presentes:
             _valor(_celda(tablas[9], renglon, 1), "X")
+    momento = _momento(fila)
     quien = next((persona for persona in _personas(fila) if persona.papel == "titular"), None)
-    _antefirma(_celda(tablas[10], 0, 0), [_nombre(quien), firma])
+    _firmar(_celda(tablas[10], 0, 0), quien, firma, momento)
     secretaria = next((persona for persona in _personas(fila) if persona.papel == "secretaria"), None)
     tesoreria = next((persona for persona in _personas(fila) if persona.papel == "tesoreria"), None)
-    if secretaria is not None:
-        _antefirma(_celda(tablas[10], 0, 2), [_nombre(secretaria)])
-    if tesoreria is not None:
-        _antefirma(_celda(tablas[10], 0, 4), [_nombre(tesoreria)])
+    _firmar(_celda(tablas[10], 0, 2), secretaria, firma, momento)
+    _firmar(_celda(tablas[10], 0, 4), tesoreria, firma, momento)
 
 
 def _llenar_501_b(raiz: ET.Element, fila: Solicitud, firma: str) -> None:
@@ -148,7 +149,7 @@ def _llenar_501_b(raiz: ET.Element, fila: Solicitud, firma: str) -> None:
             _valor(_celda(predio, 4, 1), fila.localidad or "")
     quien = next((persona for persona in _personas(fila) if persona.papel == "titular"), None)
     if len(tablas) > 7:
-        _antefirma(_celda(tablas[7], 0, 0), [_nombre(quien), firma])
+        _firmar(_celda(tablas[7], 0, 0), quien, firma, _momento(fila))
     if len(tablas) > 9:
         _llenar_recepcion(fila, _celda(tablas[0], 0, 0), _celda(tablas[4], 2, 2), None, _celda(tablas[9], 0, 0), None)
         _observaciones_en_lineas(raiz, fila.observaciones or "")
@@ -196,9 +197,8 @@ def _llenar_502(raiz: ET.Element, fila: Solicitud, persona: PersonaSolicitud, fi
     _valor(_celda(datos, 37, 3), persona.municipio_domicilio or "")
     _valor(_celda(datos, 39, 1), persona.entidad_domicilio or "")
     _valor(_celda(datos, 39, 3), persona.codigo_postal or "")
-    _valor(_celda(cierre, 1, 0), _fecha(fila.entregado_en or fila.modificado_en))
-    if persona.papel == "titular":
-        _valor(_celda(cierre, 1, 2), lineas=[_nombre(persona), firma])
+    _valor(_celda(cierre, 1, 0), _momento(fila))
+    _valor(_celda(cierre, 1, 2), lineas=[_nombre(persona), firma])
 
 
 WP = "{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}"
@@ -348,8 +348,14 @@ def _dia(valor: date | None) -> str:
     return valor.strftime("%d/%m/%Y") if valor else ""
 
 
-def _fecha(valor: datetime | None) -> str:
-    return valor.strftime("%d/%m/%Y") if valor else ""
+def _momento(fila: Solicitud) -> str:
+    return texto_fecha(fila.entregado_en or fila.modificado_en)
+
+
+def _firmar(celda: ET.Element, persona: PersonaSolicitud | None, firma: str, momento: str) -> None:
+    if persona is None:
+        return
+    _antefirma(celda, [linea for linea in (_nombre(persona), firma, momento) if linea])
 
 
 def _tablas(raiz: ET.Element) -> list[ET.Element]:

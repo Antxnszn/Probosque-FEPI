@@ -5,6 +5,7 @@ import re
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.api.dependencias import actor
+from app.general.domicilios import MENSAJE_CODIGO_INEXISTENTE
 from app.infraestructura.catalogos import postal
 
 router = APIRouter(prefix="/interno/v1/catalogos", tags=["catalogos"])
@@ -18,7 +19,7 @@ def codigo_postal(codigo: str, _quien: dict = Depends(actor)):
     if asentamientos is None:
         raise HTTPException(status_code=503, detail="El catálogo postal no está disponible")
     if not asentamientos:
-        raise HTTPException(status_code=404, detail="El código postal no existe")
+        raise HTTPException(status_code=404, detail=MENSAJE_CODIGO_INEXISTENTE)
     primero = asentamientos[0]
     return {
         "codigo_postal": codigo.strip(),

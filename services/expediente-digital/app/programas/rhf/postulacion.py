@@ -1,6 +1,8 @@
 from decimal import Decimal
 
+from app.general.errores import DatoInvalido
 from app.general.requisitos import Documento, Postulacion, positivo
+from app.general.superficie import numero_superficie
 
 MINIMO_PREDIO = Decimal("0.5")
 MINIMO_POLIGONO = Decimal("0.25")
@@ -33,6 +35,41 @@ TECNICOS = (
     ('preservacion_2025', 'Preservación 2025 (ha)'),
 )
 
+CONCEPTOS = (
+    ("modalidad_uno", "La modalidad uno"),
+    ("modalidad_dos", "La modalidad dos"),
+    ("bosques_agua", "Bosques de Agua"),
+    ("preservacion_2023", "La preservación 2023"),
+    ("preservacion_2024", "La preservación 2024"),
+    ("preservacion_2025", "La preservación 2025"),
+)
+
+
+def validar_conceptos(datos: dict) -> None:
+    """Cada hectárea entra en un solo concepto y la suma no pasa de la superficie a incorporar."""
+    total = numero_superficie(str(datos.get("superficie_total") or "").replace(",", "."))
+    if total is None:
+        raise DatoInvalido("La superficie a incorporar tiene que ser un número de 0 en adelante")
+    suma = Decimal(0)
+    for clave, nombre in CONCEPTOS:
+        texto = str(datos.get(clave) or "").strip().replace(",", ".")
+        if not texto:
+            continue
+        numero = numero_superficie(texto)
+        if numero is None:
+            raise DatoInvalido(f"{nombre} tiene que ser un número de 0 en adelante")
+        if numero > total:
+            raise DatoInvalido(f"{nombre} no puede ser mayor que la superficie a incorporar")
+        suma += numero
+    if suma == 0:
+        raise DatoInvalido("Indica las hectáreas de al menos un concepto")
+    if suma > total:
+        raise DatoInvalido(
+            "La suma de modalidad uno, modalidad dos, Bosques de Agua y las preservaciones "
+            "no puede ser mayor que la superficie a incorporar. Cada hectárea entra en un solo concepto"
+        )
+
+
 POSTULACION = Postulacion(
     tecnicos=TECNICOS,
     nombre="Restauración Hidrológico-Forestal",
@@ -40,5 +77,6 @@ POSTULACION = Postulacion(
     admite_previos=True,
     adicionales=documentos,
     limitar=limite,
+    validar_datos=validar_conceptos,
     celdas_501=((2, 1, ("superficie_total",)), (3, 0, tuple(clave for clave, _ in TECNICOS[1:]))),
 )

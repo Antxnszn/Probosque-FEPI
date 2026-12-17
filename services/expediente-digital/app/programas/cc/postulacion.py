@@ -30,9 +30,5 @@ POSTULACION = Postulacion(
     tenencia="Tenencia: carpeta básica, PHINA, ADDATE, escritura, título o constancia municipal",
     limitar=limite,
     adicionales=documentos,
-    formatos=(
-        Documento("fo_pb_501_llenado", "FO-PB-501. Solicitud única", "El sistema lo llena al enviar", obligatorio=False),
-        Documento("fo_pb_502_llenado", "FO-PB-502", "El sistema lo llena al enviar", obligatorio=False),
-    ),
     celdas_501=((6, 0, tuple(clave for clave, _ in TECNICOS)),),
 )
