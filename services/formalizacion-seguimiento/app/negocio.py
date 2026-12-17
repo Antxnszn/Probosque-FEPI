@@ -6,9 +6,9 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.actor import actor, exige
-from app.db import sesion
-from app.modelos import Contrato, Informe, Ministracion, SeguimientoDocumento
+from app.api.dependencias import actor, exige
+from app.infraestructura.base_datos import sesion
+from app.infraestructura.modelos import Contrato, Informe, Ministracion, SeguimientoDocumento
 
 router = APIRouter(prefix="/interno/v1", tags=["formalizacion"])
 

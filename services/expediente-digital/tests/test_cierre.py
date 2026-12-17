@@ -7,10 +7,10 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.config import settings
-from app.db import Base, sesion
+from app.infraestructura.configuracion import settings
+from app.infraestructura.base_datos import Base, sesion
 from app.main import app
-from app.modelos import Solicitud
+from app.infraestructura.modelos import Solicitud
 
 PDF = b'%PDF-1.4\n%%EOF'
 
@@ -96,7 +96,7 @@ def cerrar(cliente, identificador, tipo):
 
 def avisos_de_pago(identificador):
     from datetime import datetime
-    from app.modelos import DocumentoSolicitud, PedidoPago
+    from app.infraestructura.modelos import DocumentoSolicitud, PedidoPago
     generador = app.dependency_overrides[sesion]()
     db = next(generador)
     try:
@@ -225,3 +225,34 @@ def test_el_cierre_deja_los_tres_archivos_y_la_queja_se_responde(entorno):
     assert por_programa['RHF']['disponibles'][1]['nombre'] == 'Plantas vistas'
     assert por_programa['CC']['padron'][0]['nombre'] == 'Diego Nava'
     assert cliente.get('/interno/v1/indicadores', headers=cabecera('seguimiento', '8')).status_code == 403
+
+
+def test_el_cierre_usa_las_mismas_marcas_publicadas_que_los_pedidos(entorno, monkeypatch):
+    # H03: el cierre no cotiza con otra fórmula; recibe la marca de lista publicada.
+    from datetime import datetime
+    from app.aplicacion import cierre as modulo_cierre
+    from app.infraestructura.modelos import MovimientoPresupuesto
+
+    generador = app.dependency_overrides[sesion]()
+    db = next(generador)
+    try:
+        db.add(MovimientoPresupuesto(
+            programa='CC', tipo='lista_publicada', monto=500, fecha=date(2026, 2, 1),
+            motivo='Publicación de prueba', acuerdo='A-1', sesion='S-1', usuario_id=7,
+            creado_en=datetime.utcnow(), detalle={'solicitudes': {'1': 500}},
+        ))
+        db.commit()
+    finally:
+        generador.close()
+
+    capturado = {}
+
+    def planes(filas, marcas):
+        capturado['marcas'] = marcas
+        return {}
+
+    monkeypatch.setattr(modulo_cierre, 'planes_de_pago', planes)
+    respuesta = entorno.get('/interno/v1/seguimiento/archivo', headers=cabecera('seguimiento', '8'))
+    assert respuesta.status_code == 200
+    assert capturado['marcas']['CC'] == {'1': 500}
+    assert all(marcas == {} for programa, marcas in capturado['marcas'].items() if programa != 'CC')

@@ -1,11 +1,12 @@
+import hashlib
 import json
 
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse, Response
 
-from app.config import settings
-from app.convocatorias_proxy import cabeceras, empaquetar, poner_nombres, reenviar
+from app.publicaciones import publicar_con_recuperacion
+from app.reenvio import Servicio, datos_json, empaquetar, pedir, reenviar
 from app.modelos import Cuenta
 from app.seguridad import cuenta_actual, exigir
 
@@ -17,50 +18,23 @@ def _solicitante(cuenta: Cuenta) -> None:
         raise HTTPException(status_code=403, detail="Solo quien solicita puede modificar su solicitud")
 
 
-async def pedir(
-    method: str,
-    ruta: str,
-    cuenta: Cuenta | None,
-    cuerpo: dict | None = None,
-    archivos: list[tuple] | None = None,
-) -> Response:
+async def obtener_convocatoria(convocatoria_id: int, cuenta: Cuenta, ausencia: str) -> dict:
     try:
-        async with httpx.AsyncClient(timeout=60) as cliente:
-            opciones: dict = {"headers": cabeceras(cuenta)}
-            if cuerpo is not None:
-                opciones["json"] = cuerpo
-            if archivos is not None:
-                opciones["files"] = archivos
-            respuesta = await cliente.request(method, f"{settings.expediente_digital_url}{ruta}", **opciones)
-    except httpx.HTTPError as exc:
-        return JSONResponse(status_code=503, content={"detail": f"Expediente digital no responde: {exc.__class__.__name__}"})
-    tipo = respuesta.headers.get("content-type", "")
-    if "application/json" in tipo:
-        datos = respuesta.json()
-        if respuesta.status_code < 300:
-            datos = poner_nombres(datos)
-        return JSONResponse(status_code=respuesta.status_code, content=datos)
-    cabecera = {}
-    if respuesta.headers.get("content-disposition"):
-        cabecera["content-disposition"] = respuesta.headers["content-disposition"]
-    return Response(content=respuesta.content, status_code=respuesta.status_code, media_type=tipo, headers=cabecera)
-
-
-async def convocatoria_abierta(convocatoria_id: int, programa: str, cuenta: Cuenta) -> list[str]:
-    try:
-        async with httpx.AsyncClient(timeout=30) as cliente:
-            respuesta = await cliente.get(
-                f"{settings.convocatorias_url}/interno/v1/convocatorias/{convocatoria_id}",
-                headers=cabeceras(cuenta),
-            )
+        respuesta = await Servicio.CONVOCATORIAS.solicitar(
+            "GET", f"/interno/v1/convocatorias/{convocatoria_id}", cuenta, espera=30,
+        )
     except httpx.HTTPError as exc:
         raise HTTPException(status_code=503, detail="Convocatorias no responde") from exc
     if respuesta.status_code != 200:
-        raise HTTPException(status_code=404, detail="La convocatoria no está publicada")
-    fila = respuesta.json()
-    from app.convocatorias_proxy import aplicar_lectura
+        raise HTTPException(status_code=404, detail=ausencia)
+    fila = datos_json(respuesta)
+    if not isinstance(fila, dict) or "lectura" not in fila:
+        raise HTTPException(502, "Convocatorias no devolvió la lectura de vigencia")
+    return fila
 
-    aplicar_lectura(fila)
+
+async def convocatoria_abierta(convocatoria_id: int, programa: str, cuenta: Cuenta) -> list[str]:
+    fila = await obtener_convocatoria(convocatoria_id, cuenta, "La convocatoria no está publicada")
     if fila.get("estado") != "publicada" or fila.get("lectura") != "Recepción abierta":
         raise HTTPException(status_code=422, detail="La recepción de esta convocatoria no está abierta")
     claves = {item["clave"] for item in fila.get("programas", [])}
@@ -106,6 +80,11 @@ async def programar_visita(solicitud_id: int, cuerpo: dict, cuenta: Cuenta = Dep
     exigir(cuenta, {'area_tecnica'})
     datos = {**cuerpo, 'responsable_nombre': cuenta.nombre}
     return await pedir('PUT', f'/interno/v1/solicitudes/{solicitud_id}/visita', cuenta, datos)
+
+
+@router.post("/solicitudes/{solicitud_id}/parametros")
+async def parametros_visita(solicitud_id: int, cuerpo: dict, cuenta: Cuenta = Depends(cuenta_actual)):
+    return await pedir("POST", f"/interno/v1/solicitudes/{solicitud_id}/parametros", cuenta, cuerpo)
 
 
 @router.get('/solicitudes/{solicitud_id}/informe-visita')
@@ -163,6 +142,13 @@ async def evidencia_visita(solicitud_id: int, archivo: UploadFile = File(...), c
     return await pedir("POST", f"/interno/v1/solicitudes/{solicitud_id}/validacion-superficie/evidencia", cuenta, archivos=[(campo, carga)])
 
 
+@router.get("/listas/propuesta")
+async def propuesta_listas(convocatoria_id: int | None = None, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"area_tecnica", "comite"})
+    filtro = f"?convocatoria_id={convocatoria_id}" if convocatoria_id is not None else ""
+    return await pedir("GET", "/interno/v1/listas/propuesta" + filtro, cuenta)
+
+
 @router.get("/listas/solicitudes")
 async def listar_listas(cuenta: Cuenta = Depends(cuenta_actual)):
     exigir(cuenta, {"area_tecnica", "comite"})
@@ -203,8 +189,34 @@ async def resolver_comite(solicitud_id: int, resultado: str = Form(...), numero_
 
 @router.post("/comite/acuse")
 async def acuse_comite(cuerpo: dict, cuenta: Cuenta = Depends(cuenta_actual)):
+    """El acta se decide y persiste en Dictaminación; Expediente materializa el PDF."""
     exigir(cuenta, {"comite"})
-    return await pedir("POST", "/interno/v1/comite/acuse", cuenta, cuerpo)
+    try:
+        acto = await Servicio.DICTAMINACION.solicitar(
+            "POST", "/interno/v1/sesiones-comite", cuenta, cuerpo
+        )
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail="Dictaminación no responde") from exc
+    if acto.status_code != 200:
+        return _error_interno(acto)
+    acta = datos_json(acto)
+    try:
+        documento = await Servicio.EXPEDIENTE.solicitar(
+            "POST",
+            "/interno/v1/comite/acuse/materializar",
+            cuenta,
+            {"cuerpo": cuerpo, "evaluacion": acta["evaluacion"]},
+            servicio=True,
+        )
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail="El acta quedó registrada; reintente para materializarla") from exc
+    if documento.status_code != 200:
+        raise HTTPException(status_code=503, detail="El acta quedó registrada; reintente para materializarla")
+    return Response(
+        content=documento.content,
+        media_type=documento.headers.get("content-type", "application/pdf"),
+        headers={"content-disposition": documento.headers.get("content-disposition", 'inline; filename="acuse.pdf"')},
+    )
 
 
 @router.get("/comite/convocatorias/{convocatoria_id}/lista")
@@ -218,39 +230,23 @@ async def publicar_listas_convocatoria(convocatoria_id: int, cuerpo: dict, cuent
     exigir(cuenta, {"comite"})
     programa = str((cuerpo or {}).get("programa") or "").strip().upper()
     try:
-        async with httpx.AsyncClient(timeout=60) as cliente:
-            consulta = await cliente.get(
-                f"{settings.convocatorias_url}/interno/v1/convocatorias/{convocatoria_id}",
-                headers=cabeceras(cuenta),
-            )
+        consulta = await Servicio.CONVOCATORIAS.solicitar(
+            "GET", f"/interno/v1/convocatorias/{convocatoria_id}", cuenta,
+        )
     except httpx.HTTPError:
         return JSONResponse(status_code=503, content={"detail": "Convocatorias no responde"})
     if consulta.status_code != 200:
         detalle = "La convocatoria no existe"
         if "application/json" in consulta.headers.get("content-type", ""):
-            detalle = consulta.json().get("detail") or detalle
+            detalle = datos_json(consulta).get("detail") or detalle
         return JSONResponse(status_code=consulta.status_code, content={"detail": detalle})
-    fila = consulta.json()
+    fila = datos_json(consulta)
     if fila.get("estado") != "publicada":
         return JSONResponse(status_code=409, content={"detail": "La convocatoria todavía no está publicada"})
     claves = {item.get("clave") for item in fila.get("programas") or []}
     if programa not in claves:
         return JSONResponse(status_code=422, content={"detail": "Ese programa no está en la convocatoria"})
-    try:
-        async with httpx.AsyncClient(timeout=60) as cliente:
-            hecha = await cliente.post(
-                f"{settings.expediente_digital_url}/interno/v1/comite/convocatorias/{convocatoria_id}/publicar-listas",
-                headers=cabeceras(cuenta),
-                json=cuerpo,
-            )
-    except httpx.HTTPError:
-        return JSONResponse(status_code=503, content={"detail": "Expediente digital no responde"})
-    if hecha.status_code >= 300:
-        detalle = "No se pudo publicar la lista"
-        if "application/json" in hecha.headers.get("content-type", ""):
-            detalle = hecha.json().get("detail") or detalle
-        return JSONResponse(status_code=hecha.status_code, content={"detail": detalle})
-    return await reenviar("POST", f"/interno/v1/convocatorias/{convocatoria_id}/listas", cuenta, hecha.json())
+    return await publicar_con_recuperacion(convocatoria_id, cuerpo, cuenta, programa)
 
 
 @router.post("/comite/convocatorias/{convocatoria_id}/publicar")
@@ -790,13 +786,119 @@ async def dictamen_juridico(
     documentos: str = Form("[]"),
     cuenta: Cuenta = Depends(cuenta_actual),
 ):
+    """Saga idempotente: Dictaminación decide y escribe; Expediente custodia y proyecta."""
     exigir(cuenta, {"unidad_juridica"})
-    return await pedir(
-        "POST",
-        f"/interno/v1/solicitudes/{solicitud_id}/dictamen-juridico",
-        cuenta,
-        archivos=[("procede", (None, procede)), ("documentos", (None, documentos)), ("emisor", (None, cuenta.nombre))],
-    )
+    try:
+        marcas = json.loads(documentos or "[]")
+    except json.JSONDecodeError as exc:
+        raise HTTPException(status_code=422, detail="La revisión de documentos no se pudo leer") from exc
+    if not isinstance(marcas, list):
+        raise HTTPException(status_code=422, detail="La revisión de documentos no se pudo leer")
+    try:
+        contexto_resp = await Servicio.EXPEDIENTE.solicitar(
+            "GET", f"/interno/v1/solicitudes/{solicitud_id}/dictamen-juridico/contexto", cuenta
+        )
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail="Expediente digital no responde") from exc
+    if contexto_resp.status_code != 200:
+        return _error_interno(contexto_resp)
+    contexto = datos_json(contexto_resp)
+    operacion = _operacion_dictamen(solicitud_id, contexto, procede, marcas, cuenta)
+    try:
+        acto_resp = await Servicio.DICTAMINACION.solicitar(
+            "POST",
+            "/interno/v1/dictamenes-juridicos",
+            cuenta,
+            {
+                "contexto": contexto,
+                "procede": procede,
+                "documentos": marcas,
+                "emisor": cuenta.nombre,
+            },
+            operacion_id=operacion,
+        )
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail="Dictaminación no responde") from exc
+    if acto_resp.status_code != 200:
+        return _error_interno(acto_resp)
+    acto = datos_json(acto_resp)
+    try:
+        proyeccion = {
+            "operacion_id": operacion,
+            "version": int(acto["version"]),
+            "marca": acto["marca"],
+            "estado": acto["estado"],
+            "revision": acto["revision"],
+            "criterio": acto.get("criterio") or "",
+            "emisor": acto.get("emisor") or "",
+        }
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail="Dictaminación no devolvió el acto jurídico") from exc
+    try:
+        proyeccion_resp = await Servicio.EXPEDIENTE.solicitar(
+            "POST",
+            f"/interno/v1/solicitudes/{solicitud_id}/dictamen-juridico/proyeccion",
+            cuenta,
+            proyeccion,
+            servicio=True,
+        )
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail="El dictamen quedó registrado; reintente para materializarlo") from exc
+    if proyeccion_resp.status_code != 200:
+        raise HTTPException(status_code=503, detail="El dictamen quedó registrado; reintente para materializarlo")
+    resultado = datos_json(proyeccion_resp)
+    solicitud = resultado.get("solicitud")
+    aplicada = resultado.get("proyeccion") or {}
+    if not solicitud:
+        raise HTTPException(status_code=502, detail="Expediente no devolvió la solicitud proyectada")
+    if aplicada.get("documento_id"):
+        try:
+            confirmacion = await Servicio.DICTAMINACION.solicitar(
+                "POST",
+                f"/interno/v1/dictamenes-juridicos/{solicitud_id}/documento",
+                cuenta,
+                {
+                    "documento_id": aplicada["documento_id"],
+                    "ruta": aplicada.get("documento_ruta") or "",
+                    "huella": aplicada.get("documento_huella") or "",
+                },
+                operacion_id=hashlib.sha256(f"{operacion}:doc".encode("utf-8")).hexdigest(),
+                servicio=True,
+            )
+        except httpx.HTTPError as exc:
+            raise HTTPException(status_code=503, detail="El dictamen se materializó; reintente para confirmar el documento") from exc
+        if confirmacion.status_code != 200:
+            raise HTTPException(status_code=503, detail="El dictamen se materializó; reintente para confirmar el documento")
+    try:
+        detalle = await Servicio.EXPEDIENTE.solicitar("GET", f"/interno/v1/solicitudes/{solicitud_id}", cuenta)
+    except httpx.HTTPError:
+        detalle = None
+    if detalle is not None and detalle.status_code == 200:
+        return JSONResponse(status_code=200, content=datos_json(detalle))
+    return JSONResponse(status_code=200, content=solicitud)
+
+
+def _operacion_dictamen(solicitud_id: int, contexto: dict, procede: str, marcas: list, cuenta: Cuenta) -> str:
+    datos = {
+        "ruta": "dictamen-juridico",
+        "solicitud_id": solicitud_id,
+        "version": contexto.get("version", 0),
+        "procede": (procede or "").strip().lower(),
+        "documentos": marcas,
+        "usuario": cuenta.id,
+    }
+    return hashlib.sha256(
+        json.dumps(datos, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")
+    ).hexdigest()
+
+
+def _error_interno(respuesta: httpx.Response) -> JSONResponse:
+    if "application/json" in respuesta.headers.get("content-type", ""):
+        try:
+            return JSONResponse(status_code=respuesta.status_code, content=respuesta.json())
+        except ValueError:
+            pass
+    return JSONResponse(status_code=respuesta.status_code, content={"detail": "Respuesta interna inválida"})
 
 
 @router.put('/solicitudes/{solicitud_id}/revision-documental/borrador')
@@ -821,18 +923,99 @@ async def dictamen_tecnico(
     conceptos: str = Form(""),
     cuenta: Cuenta = Depends(cuenta_actual),
 ):
+    """Saga idempotente del acto técnico: Dictaminación decide y Expediente materializa."""
     exigir(cuenta, {"area_tecnica"})
-    return await pedir(
-        "POST",
-        f"/interno/v1/solicitudes/{solicitud_id}/dictamen-tecnico",
-        cuenta,
-        archivos=[("marca", (None, marca)), ("superficie_factible", (None, superficie_factible)),
-                  ("justificacion_superficie", (None, justificacion_superficie)), ("fundamentacion", (None, fundamentacion)),
-                  ("excepciones", (None, excepciones)), ("superficie_arbolada", (None, superficie_arbolada)),
-                  ("anp_federal", (None, anp_federal)), ("aprovechamiento_permitido", (None, aprovechamiento_permitido)),
-                  ("sobreposicion_gabinete", (None, sobreposicion_gabinete)), ("puntuacion", (None, puntuacion)),
-                  ("conceptos", (None, conceptos)), ("emisor", (None, cuenta.nombre))],
-    )
+    datos = {
+        "marca": marca,
+        "superficie_factible": superficie_factible,
+        "justificacion_superficie": justificacion_superficie,
+        "fundamentacion": fundamentacion,
+        "excepciones": excepciones,
+        "superficie_arbolada": superficie_arbolada,
+        "anp_federal": anp_federal,
+        "aprovechamiento_permitido": aprovechamiento_permitido,
+        "sobreposicion_gabinete": sobreposicion_gabinete,
+        "puntuacion": puntuacion,
+        "conceptos": conceptos,
+        "emisor": cuenta.nombre,
+    }
+    try:
+        contexto_resp = await Servicio.EXPEDIENTE.solicitar(
+            "GET", f"/interno/v1/solicitudes/{solicitud_id}/dictamen-tecnico/contexto", cuenta
+        )
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail="Expediente digital no responde") from exc
+    if contexto_resp.status_code != 200:
+        return _error_interno(contexto_resp)
+    contexto = datos_json(contexto_resp)
+    operacion = _operacion_acto("dictamen-tecnico", solicitud_id, contexto, datos, cuenta)
+    try:
+        acto_resp = await Servicio.DICTAMINACION.solicitar(
+            "POST", "/interno/v1/dictamenes-tecnicos", cuenta, {"contexto": contexto, **datos},
+            operacion_id=operacion,
+        )
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail="Dictaminación no responde") from exc
+    if acto_resp.status_code != 200:
+        return _error_interno(acto_resp)
+    acto = datos_json(acto_resp)
+    try:
+        proyeccion = {
+            "operacion_id": operacion,
+            "version": int(acto["version"]),
+            "marca": acto["marca"],
+            "estado": acto["estado"],
+            "gabinete": acto["gabinete"],
+            "superficie": acto["superficie"],
+            "justificacion": acto["justificacion"],
+            "fundamentacion": acto["fundamentacion"],
+            "excepciones": acto["excepciones"],
+            "emisor": acto["emisor"],
+            "responsable_id": acto.get("responsable_id") or 0,
+        }
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail="Dictaminación no devolvió el acto técnico") from exc
+    try:
+        proyeccion_resp = await Servicio.EXPEDIENTE.solicitar(
+            "POST", f"/interno/v1/solicitudes/{solicitud_id}/dictamen-tecnico/proyeccion",
+            cuenta, proyeccion, servicio=True,
+        )
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail="El dictamen quedó registrado; reintente para materializarlo") from exc
+    if proyeccion_resp.status_code != 200:
+        raise HTTPException(status_code=503, detail="El dictamen quedó registrado; reintente para materializarlo")
+    resultado = datos_json(proyeccion_resp)
+    aplicada = resultado.get("proyeccion") or {}
+    if aplicada.get("documento_id"):
+        try:
+            confirmacion = await Servicio.DICTAMINACION.solicitar(
+                "POST", f"/interno/v1/dictamenes-tecnicos/{solicitud_id}/documento", cuenta,
+                {"documento_id": aplicada["documento_id"], "ruta": aplicada.get("documento_ruta") or "",
+                 "huella": aplicada.get("documento_huella") or ""},
+                operacion_id=hashlib.sha256(f"{operacion}:doc".encode("utf-8")).hexdigest(),
+                servicio=True,
+            )
+        except httpx.HTTPError as exc:
+            raise HTTPException(status_code=503, detail="El dictamen se materializó; reintente para confirmar el documento") from exc
+        if confirmacion.status_code != 200:
+            raise HTTPException(status_code=503, detail="El dictamen se materializó; reintente para confirmar el documento")
+    try:
+        detalle = await Servicio.EXPEDIENTE.solicitar("GET", f"/interno/v1/solicitudes/{solicitud_id}", cuenta)
+    except httpx.HTTPError:
+        detalle = None
+    if detalle is not None and detalle.status_code == 200:
+        return JSONResponse(status_code=200, content=datos_json(detalle))
+    return JSONResponse(status_code=200, content=resultado.get("solicitud") or {})
+
+
+def _operacion_acto(tipo: str, solicitud_id: int, contexto: dict, datos: dict, cuenta: Cuenta) -> str:
+    contenido = {
+        "ruta": tipo, "solicitud_id": solicitud_id, "version": contexto.get("version", 0),
+        "datos": datos, "usuario": cuenta.id,
+    }
+    return hashlib.sha256(
+        json.dumps(contenido, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")
+    ).hexdigest()
 
 
 @router.post("/solicitudes/{solicitud_id}/comprobante")
@@ -842,17 +1025,8 @@ async def comprobante(solicitud_id: int, cuerpo: dict, cuenta: Cuenta = Depends(
 
 
 async def plazo_convocatoria(convocatoria_id: int, cuenta: Cuenta) -> str:
-    try:
-        async with httpx.AsyncClient(timeout=30) as cliente:
-            respuesta = await cliente.get(
-                f"{settings.convocatorias_url}/interno/v1/convocatorias/{convocatoria_id}",
-                headers=cabeceras(cuenta),
-            )
-    except httpx.HTTPError as exc:
-        raise HTTPException(status_code=503, detail="Convocatorias no responde") from exc
-    if respuesta.status_code != 200:
-        raise HTTPException(status_code=404, detail="La convocatoria no está disponible")
-    fin = (respuesta.json() or {}).get("vigencia_fin")
+    fila = await obtener_convocatoria(convocatoria_id, cuenta, "La convocatoria no está disponible")
+    fin = fila.get("vigencia_fin")
     if not fin:
         raise HTTPException(status_code=422, detail="La convocatoria no tiene fecha de cierre")
     return fin
@@ -882,4 +1056,41 @@ async def enviar(solicitud_id: int, cuenta: Cuenta = Depends(cuenta_actual)):
         f"/interno/v1/solicitudes/{solicitud_id}/enviar",
         cuenta,
         {"documentos": documentos},
+    )
+
+
+@router.get("/catalogos/codigo-postal/{codigo}")
+async def catalogo_codigo_postal(codigo: str, cuenta: Cuenta = Depends(cuenta_actual)):
+    return await pedir("GET", f"/interno/v1/catalogos/codigo-postal/{codigo}", cuenta)
+
+
+@router.get("/comision/integracion")
+async def integracion_comision(cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"area_tecnica", "comite"})
+    return await Servicio.DICTAMINACION.reenviar(
+        "GET", "/interno/v1/comisiones-psahem/integracion", cuenta
+    )
+
+
+@router.post("/comision/verificaciones")
+async def verificar_comision(cuerpo: dict, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"area_tecnica"})
+    return await Servicio.DICTAMINACION.reenviar(
+        "POST", "/interno/v1/comisiones-psahem/verificaciones", cuenta, cuerpo
+    )
+
+
+@router.get("/comision/verificaciones/{solicitud_id}")
+async def consultar_comision(solicitud_id: int, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"area_tecnica", "comite"})
+    return await Servicio.DICTAMINACION.reenviar(
+        "GET", f"/interno/v1/comisiones-psahem/verificaciones/{solicitud_id}", cuenta
+    )
+
+
+@router.get("/comision/verificaciones/{solicitud_id}/historial")
+async def historial_comision(solicitud_id: int, cuenta: Cuenta = Depends(cuenta_actual)):
+    exigir(cuenta, {"area_tecnica", "comite"})
+    return await Servicio.DICTAMINACION.reenviar(
+        "GET", f"/interno/v1/comisiones-psahem/verificaciones/{solicitud_id}/historial", cuenta
     )

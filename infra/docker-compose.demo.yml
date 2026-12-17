@@ -65,6 +65,7 @@ services:
       DATABASE_URL: postgresql+asyncpg://fepi_convocatorias:demo_local_solo_pruebas@db:5432/fepi_convocatorias
       INTERNO_TOKEN: demo_local_token
       ARCHIVOS_DIR: /datos
+      CATALOGO_POSTAL: /workspace/data/catalogo_postal/cpdescarga.txt
       UV_PROJECT_ENVIRONMENT: /app/.venv
       PYTHONPATH: /workspace/services/convocatorias
       PYTHONDONTWRITEBYTECODE: "1"
@@ -83,7 +84,11 @@ services:
       SYNC_DATABASE_URL: postgresql+psycopg://fepi_expediente_digital:demo_local_solo_pruebas@db:5432/fepi_expediente_digital
       DATABASE_URL: postgresql+asyncpg://fepi_expediente_digital:demo_local_solo_pruebas@db:5432/fepi_expediente_digital
       INTERNO_TOKEN: demo_local_token
+      DICTAMINACION_URL: http://dictaminacion:8013
+      FORMALIZACION_SEGUIMIENTO_URL: http://formalizacion-seguimiento:8014
+      METRICAS_CIERRE_URL: http://metricas-cierre:8015
       ARCHIVOS_DIR: /datos
+      CATALOGO_POSTAL: /workspace/data/catalogo_postal/cpdescarga.txt
       UV_PROJECT_ENVIRONMENT: /app/.venv
       PYTHONPATH: /workspace/services/expediente-digital
       PYTHONDONTWRITEBYTECODE: "1"
@@ -102,6 +107,13 @@ services:
       SYNC_DATABASE_URL: postgresql+psycopg://fepi_dictaminacion:demo_local_solo_pruebas@db:5432/fepi_dictaminacion
       DATABASE_URL: postgresql+asyncpg://fepi_dictaminacion:demo_local_solo_pruebas@db:5432/fepi_dictaminacion
       INTERNO_TOKEN: demo_local_token
+      UV_PROJECT_ENVIRONMENT: /app/.venv
+      PYTHONPATH: /workspace/services/dictaminacion
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ..:/workspace:ro
+    working_dir: /workspace/services/dictaminacion
+    command: ["sh", "-c", "uv run --no-sync --directory /workspace/services/dictaminacion alembic upgrade head && uv run --no-sync --directory /workspace/services/dictaminacion uvicorn app.main:app --host 0.0.0.0 --port 8013"]
     depends_on:
       db-init:
         condition: service_completed_successfully
@@ -112,6 +124,13 @@ services:
       SYNC_DATABASE_URL: postgresql+psycopg://fepi_formalizacion_seguimiento:demo_local_solo_pruebas@db:5432/fepi_formalizacion_seguimiento
       DATABASE_URL: postgresql+asyncpg://fepi_formalizacion_seguimiento:demo_local_solo_pruebas@db:5432/fepi_formalizacion_seguimiento
       INTERNO_TOKEN: demo_local_token
+      UV_PROJECT_ENVIRONMENT: /app/.venv
+      PYTHONPATH: /workspace/services/formalizacion-seguimiento
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ..:/workspace:ro
+    working_dir: /workspace/services/formalizacion-seguimiento
+    command: ["sh", "-c", "uv run --no-sync --directory /workspace/services/formalizacion-seguimiento alembic upgrade head && uv run --no-sync --directory /workspace/services/formalizacion-seguimiento uvicorn app.main:app --host 0.0.0.0 --port 8014"]
     depends_on:
       db-init:
         condition: service_completed_successfully
@@ -122,6 +141,13 @@ services:
       SYNC_DATABASE_URL: postgresql+psycopg://fepi_metricas_cierre:demo_local_solo_pruebas@db:5432/fepi_metricas_cierre
       DATABASE_URL: postgresql+asyncpg://fepi_metricas_cierre:demo_local_solo_pruebas@db:5432/fepi_metricas_cierre
       INTERNO_TOKEN: demo_local_token
+      UV_PROJECT_ENVIRONMENT: /app/.venv
+      PYTHONPATH: /workspace/services/metricas-cierre
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ..:/workspace:ro
+    working_dir: /workspace/services/metricas-cierre
+    command: ["sh", "-c", "uv run --no-sync --directory /workspace/services/metricas-cierre alembic upgrade head && uv run --no-sync --directory /workspace/services/metricas-cierre uvicorn app.main:app --host 0.0.0.0 --port 8015"]
     depends_on:
       db-init:
         condition: service_completed_successfully

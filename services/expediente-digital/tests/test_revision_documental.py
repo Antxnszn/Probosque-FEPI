@@ -1,4 +1,4 @@
-from app.modelos import DocumentoSolicitud, Solicitud
+from app.infraestructura.modelos import DocumentoSolicitud, Solicitud
 from test_validacion_superficie import entorno, cabeceras
 
 

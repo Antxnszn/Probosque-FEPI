@@ -1,0 +1,76 @@
+name: Validación del trámite
+
+on:
+  pull_request:
+  push:
+    branches: [develop, main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  servicios:
+    name: Pruebas de ${{ matrix.servicio }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        servicio:
+          - convocatorias
+          - dictaminacion
+          - expediente-digital
+          - formalizacion-seguimiento
+          - metricas-cierre
+          - orquestador
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: Pruebas del servicio
+        run: uv run --directory services/${{ matrix.servicio }} pytest -q -p no:cacheprovider
+
+  auditoria:
+    name: Restricciones arquitectónicas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: Pruebas del framework de auditoría
+        run: uv run --directory auditoria pytest -q -p no:cacheprovider tests/test_architecture.py
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm --prefix frontend ci --no-audit --no-fund
+      - run: npm --prefix frontend test
+      - run: npm --prefix frontend run build
+
+  configuracion:
+    name: Compose, migraciones e imágenes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: Validar Compose
+        run: docker compose -f infra/docker-compose.yml config -q
+      - name: Heads de Alembic
+        run: |
+          for servicio in convocatorias dictaminacion expediente-digital formalizacion-seguimiento metricas-cierre orquestador; do
+            uv run --directory "services/$servicio" alembic -c alembic.ini heads
+          done
+      - name: Construir imágenes representativas
+        run: docker compose -f infra/docker-compose.yml build convocatorias expediente-digital

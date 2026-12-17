@@ -1,5 +1,5 @@
-from app.requisitos_documentales import requisitos_documentales
-from app.modelos import DocumentoSolicitud, PersonaSolicitud, Solicitud
+from app.general.requisitos_documentales import requisitos_documentales
+from app.infraestructura.modelos import DocumentoSolicitud, PersonaSolicitud, Solicitud
 from test_validacion_superficie import entorno, cabeceras
 import pytest
 
@@ -76,7 +76,8 @@ def test_conceptos_y_documentos_convocatoria():
     assert claves(evaluar(programa='RHF', datos={'modalidad_uno': '2'}))['proyecto_tecnico']['obligatorio']
     assert not claves(evaluar(programa='RHF', datos={'modalidad_dos': '2'}))['proyecto_tecnico']['obligatorio']
     assert claves(evaluar(programa='PS', datos={'superficie_navidad': '1'}))['constancia_plantacion']['obligatorio']
-    assert 'certificado_manejo' not in claves(evaluar(programa='PSA'))
+    certificado = claves(evaluar(programa='PSA'))['certificado_manejo']
+    assert not certificado['obligatorio'] and certificado['pendiente_normativo']
     assert claves(evaluar(programa='MFS'))['certificado_fsc']['pendiente_normativo']
     nombres = {fila['clave'] for fila in evaluar(convocatoria=['Documento especial', 'FO-PB-502', 'FO-202A'])}
     assert 'pedido:Documento especial' not in nombres
@@ -115,7 +116,7 @@ def test_requisitos_y_envio_incompleto(entorno):
 
 
 def test_envio_completo_y_poligono_obligatorio(entorno, monkeypatch):
-    from app import solicitudes
+    from app.aplicacion import solicitudes
     client, Session = entorno
     with Session() as db:
         fila = db.get(Solicitud, 1)
@@ -134,12 +135,13 @@ def test_envio_completo_y_poligono_obligatorio(entorno, monkeypatch):
     assert r.status_code == 422 and 'predio' in r.json()['detail']
     with Session() as db:
         db.get(Solicitud, 1).wkt = 'POLYGON((0 0,1 0,1 1,0 0))'; db.commit()
-    monkeypatch.setattr(solicitudes, '_marcar_enviada', lambda db, fila, quien: setattr(fila, 'estado', 'enviada'))
+    monkeypatch.setattr(solicitudes, 'marcar_enviada', lambda db, fila, quien: setattr(fila, 'estado', 'enviada'))
     assert client.post(ruta, headers=headers, json={'documentos': ['Extra']}).status_code == 200
 
 
 def test_cambio_identidad_conserva_archivo_sin_atribuirlo_a_otra_persona(entorno):
-    from app.solicitudes import PersonaEntrada, _guardar_personas
+    from app.aplicacion.solicitudes import guardar_personas
+    from app.contratos.solicitudes import PersonaEntrada
     _, Session = entorno
     with Session() as db:
         fila = db.get(Solicitud, 1)
@@ -148,7 +150,7 @@ def test_cambio_identidad_conserva_archivo_sin_atribuirlo_a_otra_persona(entorno
         db.add(DocumentoSolicitud(solicitud_id=1, clase='identificacion', persona_id=original.id, nombre='anterior.pdf', ruta='anterior.pdf'))
         db.commit()
         fila = db.get(Solicitud, 1)
-        _guardar_personas(db, fila, [PersonaEntrada(papel='titular', nombre='Otra persona')])
+        guardar_personas(db, fila, [PersonaEntrada(papel='titular', nombre='Otra persona')])
         db.commit()
         fila = db.get(Solicitud, 1)
         vigente = next(p for p in fila.personas if p.papel == 'titular')

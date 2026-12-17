@@ -1,26 +1,31 @@
 from fastapi import FastAPI
-from fastapi.responses import JSONResponse
-from redis import Redis
-from redis.exceptions import RedisError
 
-from app.config import settings
-from app.solicitudes import router as solicitudes_router
-from app.comite import router as comite_router
-from app.formalizacion import router as formalizacion_router
-from app.entregas import router as entregas_router
-from app.pedidos import router as pedidos_router
-from app.seguimiento import router as seguimiento_router
-from app.cierre import router as cierre_router
-from app.presupuesto import router as presupuesto_router
-from app.reintegro import router as reintegro_router
+from app.api.errores import instalar
+from app.api.rutas.cierre import router as cierre_router
+from app.api.rutas.comite import router as comite_router
+from app.api.rutas.dictamenes import router as dictamenes_router
+from app.api.rutas.entregas import router as entregas_router
+from app.api.rutas.formalizacion import router as formalizacion_router
+from app.api.rutas.pedidos import router as pedidos_router
+from app.api.rutas.presupuesto import router as presupuesto_router
+from app.api.rutas.reintegro import router as reintegro_router
+from app.api.rutas.seguimiento import router as seguimiento_router
+from app.api.rutas.catalogos import router as catalogos_router
+from app.api.rutas.sistema import router as sistema_router
+from app.api.rutas.solicitudes import router as solicitudes_router
+from app.infraestructura.clientes.http import trazar
+from app.infraestructura.configuracion import settings
 
 app = FastAPI(
     title=settings.nombre,
     version="0.1.0",
     description="REQ-02. Postulación, registro de solicitud y expediente digital.",
 )
+app.middleware("http")(trazar)
+instalar(app)
 app.include_router(solicitudes_router)
 app.include_router(comite_router)
+app.include_router(dictamenes_router)
 app.include_router(formalizacion_router)
 app.include_router(entregas_router)
 app.include_router(pedidos_router)
@@ -28,59 +33,5 @@ app.include_router(seguimiento_router)
 app.include_router(cierre_router)
 app.include_router(presupuesto_router)
 app.include_router(reintegro_router)
-
-
-def estado_bus() -> str:
-    try:
-        cliente = Redis.from_url(settings.redis_url, socket_connect_timeout=0.5)
-        cliente.ping()
-        return "disponible"
-    except RedisError:
-        return "no_disponible"
-
-
-@app.get("/health", tags=["sistema"])
-async def health():
-    return {
-        "estado": "disponible",
-        "servicio": settings.servicio,
-        "requisito": settings.requisito,
-        "nombre": settings.nombre,
-        "bus": estado_bus(),
-    }
-
-
-@app.api_route("/api/expediente-digital/v1/pendiente", methods=["GET", "POST", "PUT", "PATCH", "DELETE"], tags=["negocio"])
-async def pendiente():
-    return JSONResponse(
-        status_code=501,
-        content={
-            "codigo": "PENDIENTE",
-            "servicio": settings.servicio,
-            "requisito": settings.requisito,
-            "mensaje": "La operación de este servicio todavía no está implementada.",
-        },
-    )
-
-
-@app.post("/interno/v1/bus/eco", tags=["bus"])
-async def eco_bus():
-    canal = "fepi.bus.expediente-digital"
-    try:
-        cliente = Redis.from_url(settings.redis_url, socket_connect_timeout=0.5)
-        identificador = cliente.xadd(canal, {"origen": settings.servicio, "tipo": "prueba"})
-        reciente = cliente.xrevrange(canal, count=1)
-    except RedisError as exc:
-        return JSONResponse(
-            status_code=503,
-            content={"codigo": "BUS_NO_DISPONIBLE", "servicio": settings.servicio, "detalle": str(exc)},
-        )
-    leido = reciente[0][0].decode() if reciente else None
-    publicado = identificador.decode()
-    return {
-        "servicio": settings.servicio,
-        "canal": canal,
-        "publicado": publicado,
-        "leido": leido,
-        "ida_y_vuelta": publicado == leido,
-    }
+app.include_router(sistema_router)
+app.include_router(catalogos_router)

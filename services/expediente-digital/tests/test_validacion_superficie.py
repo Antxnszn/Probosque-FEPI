@@ -11,11 +11,11 @@ from alembic.operations import Operations
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.config import settings
-from app.db import Base, sesion
+from app.infraestructura.configuracion import settings
+from app.infraestructura.base_datos import Base, sesion
 from app.main import app
-from app.modelos import Solicitud
-from app.superficie import resumen_superficie, superficie_declarada
+from app.infraestructura.modelos import Solicitud
+from app.general.superficie_solicitud import resumen_superficie, superficie_declarada
 
 
 @pytest.fixture
@@ -86,9 +86,9 @@ def test_carbono_rechaza_superficie_fuera_de_1_a_200(entorno):
 
 def test_reintegro_en_especie_no_entra_a_la_bolsa():
     from decimal import Decimal
-    from app.modelos import Solicitud
-    from app.reintegro import entra_a_bolsa
-    from app.superficie import limite_superficie
+    from app.infraestructura.modelos import Solicitud
+    from app.general.reintegro import entra_a_bolsa
+    from app.general.superficie_solicitud import limite_superficie
     assert entra_a_bolsa('RHF', '0.00') is False
     assert entra_a_bolsa('PS', '0') is False
     assert entra_a_bolsa('CC', '280000.00') is True
@@ -182,16 +182,18 @@ def test_dictamen_superficie_y_comite(entorno):
     assert client.put(ruta, headers=cabeceras(), json={'comprobada': '8', 'observaciones': 'Visita'}).status_code == 200
     with Session() as db:
         fila = db.get(Solicitud, 1); fila.estado = 'dictaminada_juridico'; fila.dictamen_juridico = 'procedente'; db.commit()
-    def dictamen(superficie, justificacion='', fundamentacion='Fundamento técnico del programa'):
-        return client.post('/interno/v1/solicitudes/1/dictamen-tecnico', headers=cabeceras('area_tecnica'),
-            data={'marca': 'factible', 'superficie_factible': superficie, 'justificacion_superficie': justificacion, 'fundamentacion': fundamentacion},
-            files={'archivo': ('dictamen.pdf', b'%PDF-1.4 prueba', 'application/pdf')})
-    assert dictamen('11').status_code == 422
-    assert dictamen('9').status_code == 422
-    assert dictamen('7').status_code == 422
-    respuesta = dictamen('7', 'Zona excluida')
+    respuesta = client.post(
+        '/interno/v1/solicitudes/1/dictamen-tecnico/proyeccion',
+        headers=cabeceras('orquestador', '', 'servicio', '0'),
+        json={
+            'operacion_id': 'op-superficie', 'version': 1, 'marca': 'factible',
+            'estado': 'dictaminada_tecnico', 'gabinete': {}, 'superficie': '7',
+            'justificacion': 'Zona excluida', 'fundamentacion': 'Fundamento técnico del programa',
+            'excepciones': '', 'emisor': 'Área técnica', 'responsable_id': 7,
+        },
+    )
     assert respuesta.status_code == 200, respuesta.text
-    assert respuesta.json()['estado'] == 'dictaminada_tecnico'
+    assert respuesta.json()['solicitud']['estado'] == 'dictaminada_tecnico'
     detalle = client.get('/interno/v1/comite/solicitudes/1', headers=cabeceras('comite'))
     assert detalle.status_code == 200
     assert detalle.json()['dictamen_superficie']['superficie_factible'] == '7'

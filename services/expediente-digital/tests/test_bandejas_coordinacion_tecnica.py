@@ -1,6 +1,6 @@
 import pytest
 
-from app.modelos import Solicitud
+from app.infraestructura.modelos import Solicitud
 from test_validacion_superficie import entorno, cabeceras
 
 
@@ -40,6 +40,22 @@ def test_mfs_no_programa_visita_y_conserva_antecedente(entorno):
     assert client.get('/interno/v1/solicitudes/1', headers=headers).json()['lugar_visita'] == 'Antecedente'
 
 
+def proyeccion(marca='factible', superficie='9', justificacion='', fundamentacion='Fundamento', operacion='op-1', version=1):
+    return {
+        'operacion_id': operacion,
+        'version': version,
+        'marca': marca,
+        'estado': 'dictaminada_tecnico',
+        'gabinete': {},
+        'superficie': superficie,
+        'justificacion': justificacion,
+        'fundamentacion': fundamentacion,
+        'excepciones': '',
+        'emisor': 'Área técnica',
+        'responsable_id': 7,
+    }
+
+
 @pytest.mark.parametrize(('estado', 'juridico'), [('recibida', ''), ('dictaminada_juridico', 'no_procedente')])
 def test_dictamen_tecnico_requiere_procedencia(entorno, estado, juridico):
     client, Session = entorno
@@ -48,7 +64,8 @@ def test_dictamen_tecnico_requiere_procedencia(entorno, estado, juridico):
         fila.estado = estado
         fila.dictamen_juridico = juridico
         db.commit()
-    r = client.post('/interno/v1/solicitudes/1/dictamen-tecnico', headers=cabeceras('area_tecnica'), data={'marca': 'factible', 'superficie_factible': '10', 'fundamentacion': 'Fundamento'}, files={'archivo': ('dictamen.pdf', b'%PDF-1.4\n%%EOF', 'application/pdf')})
+    r = client.post('/interno/v1/solicitudes/1/dictamen-tecnico/proyeccion',
+                    headers=cabeceras('orquestador', '', 'servicio', '0'), json=proyeccion())
     assert r.status_code == 409
 
 
@@ -59,6 +76,7 @@ def test_dictamen_tecnico_con_procedencia(entorno):
         fila.estado = 'dictaminada_juridico'
         fila.dictamen_juridico = 'procedente'
         db.commit()
-    r = client.post('/interno/v1/solicitudes/1/dictamen-tecnico', headers=cabeceras('area_tecnica'), data={'marca': 'factible', 'superficie_factible': '10', 'fundamentacion': 'Fundamento'}, files={'archivo': ('dictamen.pdf', b'%PDF-1.4\n%%EOF', 'application/pdf')})
+    r = client.post('/interno/v1/solicitudes/1/dictamen-tecnico/proyeccion',
+                    headers=cabeceras('orquestador', '', 'servicio', '0'), json=proyeccion())
     assert r.status_code == 200, r.text
-    assert r.json()['estado'] == 'dictaminada_tecnico'
+    assert r.json()['solicitud']['estado'] == 'dictaminada_tecnico'

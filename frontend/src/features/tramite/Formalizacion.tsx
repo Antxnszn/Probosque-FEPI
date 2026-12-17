@@ -10,14 +10,6 @@ type Contrato = { formalizado: boolean; documento_id: number; clabe?: string; co
 type Verificacion = { clave: string; titulo: string; documento_id: number | null };
 type Cierre = { tipo: string; texto: string; archivos: Verificacion[] };
 type Expediente = Solicitud & { nombre_solicitante: string; pide_clabe?: boolean; anexos?: Anexo[]; contrato: Contrato | null; verificacion?: Verificacion[]; informe?: { marca: string; correccion?: string; archivos: Verificacion[] }; cierre?: Cierre; entregas?: { id: number; fecha: string; tipo: string; monto: string }[] };
-const PAPELES: Record<string, string> = { denominacion: 'Denominación', titular: 'Persona solicitante', secretaria: 'Secretario(a)', tesoreria: 'Tesorero(a)', segunda: 'Segunda persona beneficiaria' };
-const PAPELES_NUCLEO: Record<string, string> = { denominacion: 'Denominación del núcleo', titular: 'Presidencia del comisariado', secretaria: 'Secretaría del comisariado', tesoreria: 'Tesorería del comisariado', segunda: 'Segunda persona beneficiaria' };
-const ORDEN_NUCLEO = ['denominacion', 'titular', 'secretaria', 'tesoreria', 'segunda'];
-const ACTAS_NUCLEO = [
-  { clase: 'tenencia', titulo: 'Acreditación de propiedad o posesión' },
-  { clase: 'acta_predio', titulo: 'Acta de asamblea de incorporación' },
-  { clase: 'acta_eleccion', titulo: 'Acta de elección' },
-];
 const mensaje = (error: unknown) => error instanceof Error ? error.message : 'No se pudo completar la operación';
 
 function ArchivosAnexo({ fila, onError }: { fila: Expediente; onError: (texto: string) => void }) {
@@ -29,10 +21,6 @@ function ArchivosAnexo({ fila, onError }: { fila: Expediente; onError: (texto: s
       <button type="button" className="btn btn-outline" onClick={() => abrirArchivo(`/api/tramite/v1/solicitudes/${fila.id}/archivos/${pieza.documento_id}`).catch((causa) => onError(mensaje(causa)))}>Ver archivo</button>
     </div>)}
   </div>;
-}
-
-function textoMarca(compromiso: Compromiso) {
-  return compromiso.marcado ? 'Marcado' : 'Sin marcar';
 }
 
 function Permitido({ puesto, children }: { puesto: string; children: ReactNode }) {
