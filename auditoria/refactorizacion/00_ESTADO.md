@@ -319,3 +319,11 @@ Se transfirió la propiedad funcional y de persistencia del dictamen jurídico d
 - Migración: cinco actos históricos exportados, importados, reconciliados, revertidos (la reconciliación detecta la reversión) y reimportados hasta cuadrar.
 
 **Siguiente bloque pendiente.** MIG-02, dictamen técnico. No se inició. La resolución del Comité y los actos financieros siguen en Expediente hasta su bloque propio.
+
+### MIG-02 · Transferencia del dictamen técnico
+
+- Dictaminación es el propietario de la decisión técnica: `dictamen_tecnico` conserva marca, estado, gabinete, superficie, justificación, fundamentación, excepciones, emisor, versión, datos previos y referencia documental. `dictamen_tecnico_evento` registra la bitácora idempotente. Migración `20261216_0004` con reversión probada.
+- Expediente conserva el FO-PB-505 técnico y la proyección de `validacion_superficie.dictamen_superficie`, `dictamen_tecnico` y estado. Su escritor anterior responde 410. Migración `20261216_0041`.
+- El Orquestador mantiene la ruta pública y ejecuta la saga idempotente. Un reintento conserva la operación.
+- Pruebas nuevas: 6 en Dictaminación (invariantes de superficie y procedencia, puntuación de PSA/MFS, conceptos de RHF, permisos, idempotencia, documento, reversión e importación) y 1 en Orquestador (saga técnica). Se adaptaron las pruebas de superficie y bandejas de Expediente para usar la proyección, conservando sus aserciones funcionales. Dictaminación 69, Expediente 234, Orquestador 46.
+- Entorno aislado: migraciones `20261216_0004` y `20261216_0041` aplicadas; CC, PSA, RHF, PS y MFS dictaminados en lo técnico, acto persistido, documento custodiado y escritor anterior en 410.
