@@ -199,3 +199,56 @@ def test_error_al_confirmar_limpia_evidencia_y_transaccion(entorno, monkeypatch)
         from app.infraestructura.modelos import DocumentoSolicitud, ResolucionComite
         assert db.query(DocumentoSolicitud).count() == 0
         assert db.query(ResolucionComite).count() == 0
+
+
+def test_la_resolucion_se_persiste_en_su_propietario_y_se_proyecta(entorno, proveedores):
+    import sqlite3
+
+    from app.infraestructura.modelos import ResolucionComite
+
+    cliente, Session, _ = entorno
+    respuesta = enviar(cliente, 1, 'aprobada')
+    assert respuesta.status_code == 201, respuesta.text
+    with Session() as db:
+        proyeccion = db.get(ResolucionComite, respuesta.json()['id'])
+        assert proyeccion.acto_id is not None and proyeccion.version_acto == 1
+        acto_id = proyeccion.acto_id
+    with sqlite3.connect(proveedores._base('dictaminacion')) as conexion:
+        fila = conexion.execute(
+            'SELECT id, solicitud_id, resultado, vigente, programa FROM resolucion_comite WHERE id=?',
+            (acto_id,),
+        ).fetchone()
+    assert fila == (acto_id, 1, 'aprobada', 1, 'CC')
+
+
+def test_el_reintento_con_operacion_no_duplica_la_resolucion(entorno):
+    cliente, Session, carpeta = entorno
+    cabeceras = {**headers(), 'X-Operacion-ID': 'res-op-1'}
+    primero = cliente.post('/interno/v1/comite/solicitudes/1/resolucion', headers=cabeceras,
+                           data={'resultado': 'aprobada', 'numero_sesion': 'S-1', 'acuerdo': 'A-1',
+                                 'fecha_resolucion': '2026-12-03', 'motivo': 'Fundamento', 'observaciones': ''},
+                           files={'archivo': ('acuerdo.pdf', BytesIO(b'%PDF-1.4\n%%EOF'), 'application/pdf')})
+    assert primero.status_code == 201, primero.text
+    segundo = cliente.post('/interno/v1/comite/solicitudes/1/resolucion', headers=cabeceras,
+                           data={'resultado': 'aprobada', 'numero_sesion': 'S-1', 'acuerdo': 'A-1',
+                                 'fecha_resolucion': '2026-12-03', 'motivo': 'Fundamento', 'observaciones': ''},
+                           files={'archivo': ('acuerdo.pdf', BytesIO(b'%PDF-1.4\n%%EOF'), 'application/pdf')})
+    assert segundo.status_code == 201 and segundo.json()['id'] == primero.json()['id']
+    assert len(list(carpeta.rglob('*.pdf'))) == 1
+
+
+def test_exportacion_solo_lectura_del_historico(entorno):
+    cliente, _, _ = entorno
+    resuelta = enviar(cliente, 1, 'aprobada')
+    assert resuelta.status_code == 201
+    servicio = {'X-Interno': settings.interno_token, 'X-Usuario-Id': '0', 'X-Clase': 'servicio',
+                'X-Puesto': 'orquestador'}
+    assert cliente.get('/interno/v1/comite/resoluciones/exportar', headers=headers()).status_code == 403
+    respuesta = cliente.get('/interno/v1/comite/resoluciones/exportar', headers=servicio)
+    assert respuesta.status_code == 200, respuesta.text
+    cuerpo = respuesta.json()
+    assert cuerpo['total'] == 1
+    registro = cuerpo['registros'][0]
+    assert registro['solicitud_id'] == 1 and registro['resultado'] == 'aprobada'
+    assert registro['documento']['id'] == resuelta.json()['documento_id']
+    assert 'huella' not in registro

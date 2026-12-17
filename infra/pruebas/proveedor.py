@@ -6,6 +6,11 @@ import sys
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.infraestructura.base_datos import Base, engine
+
+if engine.url.get_backend_name() == "sqlite":
+    # Aislamiento local: el proceso real usa una base SQLite propia, nunca la principal.
+    Base.metadata.create_all(engine)
 
 
 def atender():

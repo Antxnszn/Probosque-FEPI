@@ -104,17 +104,36 @@ def _escribir(db: Session, programa: str, fecha: date, usuario_id: int, *, ejerc
     return fila
 
 
-def anotar_lista_publicada(db: Session, programa: str, beneficiarios: list[tuple[int, str | None]],
-                           sesion: str, acuerdo: str, fecha: date, usuario_id: int, ejercicio: int) -> None:
-    bloquear_partida(db, programa, ejercicio)
-    previa = {str(k): int(v) for k, v in marcas_publicadas(db, ejercicio)[programa].items()}
-    delta, marca = incremento_lista(previa, beneficiarios)
+def _verificar_publicacion(db: Session, programa: str, delta: int, ejercicio: int) -> None:
     if delta < 0:
         raise Conflicto("La publicación no puede reducir marcas sin una liberación explícita")
     if delta > 0:
         queda = disponibilidad(_movimientos(db, ejercicio), ejercicio)[programa]
         if delta > queda:
             raise DatoInvalido(f"La publicación pasa de la bolsa disponible ({queda} pesos)")
+
+
+def validar_publicacion(db: Session, programa: str, beneficiarios: list[tuple[int, str | None]],
+                        ejercicio: int) -> None:
+    """Reserva lógica antes de escribir actos en otro servicio.
+
+    Toma el mismo bloqueo de la partida que la escritura: la transacción local
+    lo conserva hasta confirmar, de modo que la validación no puede quedar
+    desactualizada por otro movimiento concurrente.
+    """
+    bloquear_partida(db, programa, ejercicio)
+    previa = {str(k): int(v) for k, v in marcas_publicadas(db, ejercicio)[programa].items()}
+    delta, _ = incremento_lista(previa, beneficiarios)
+    _verificar_publicacion(db, programa, delta, ejercicio)
+
+
+def anotar_lista_publicada(db: Session, programa: str, beneficiarios: list[tuple[int, str | None]],
+                           sesion: str, acuerdo: str, fecha: date, usuario_id: int, ejercicio: int) -> None:
+    bloquear_partida(db, programa, ejercicio)
+    previa = {str(k): int(v) for k, v in marcas_publicadas(db, ejercicio)[programa].items()}
+    delta, marca = incremento_lista(previa, beneficiarios)
+    _verificar_publicacion(db, programa, delta, ejercicio)
+    if delta > 0:
         _escribir(
             db, programa, fecha, usuario_id, ejercicio=ejercicio, tipo="lista_publicada", monto=delta,
             motivo="La resta la deja la publicación.", acuerdo=acuerdo[:120], sesion=sesion[:120],

@@ -3,7 +3,7 @@
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
-from app.general.errores import ArchivoDemasiadoGrande, Conflicto, DatoInvalido, NoEncontrado, SinPermiso
+from app.general.errores import ArchivoDemasiadoGrande, Conflicto, DatoInvalido, NoEncontrado, RespuestaInvalida, SinPermiso
 
 
 def instalar(app: FastAPI) -> None:
@@ -26,3 +26,7 @@ def instalar(app: FastAPI) -> None:
     @app.exception_handler(ArchivoDemasiadoGrande)
     async def archivo_grande(_request, exc: ArchivoDemasiadoGrande):
         return JSONResponse(status_code=413, content={"detail": str(exc)})
+
+    @app.exception_handler(RespuestaInvalida)
+    async def respuesta_invalida(_request, exc: RespuestaInvalida):
+        return JSONResponse(status_code=502, content={"detail": str(exc)})

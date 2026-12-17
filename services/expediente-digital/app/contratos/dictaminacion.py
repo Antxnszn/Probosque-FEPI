@@ -108,3 +108,35 @@ class ProyeccionTecnica(BaseModel):
     excepciones: str = ""
     emisor: str = ""
     responsable_id: int = 0
+
+
+class ActaResolucion(BaseModel):
+    """Resolución confirmada por Dictaminación que Expediente proyecta."""
+
+    id: int
+    solicitud_id: int
+    programa: str
+    resultado: Resultado
+    sesion: str
+    acuerdo: str
+    fecha: str
+    motivo: str
+    observaciones: str
+    emisor: str
+    version: int = Field(ge=0)
+    vigente: bool
+    estado_previo: str
+    dictamen_juridico: str
+    dictamen_tecnico: str
+    origen: str
+    revertido: bool
+    motivo_reversion: str = ""
+
+
+class PublicacionConfirmada(BaseModel):
+    operacion_id: str = Field(min_length=1, max_length=64)
+    programa: str
+    sesion: str
+    acuerdo: str
+    fecha: str
+    actos: list[ActaResolucion]

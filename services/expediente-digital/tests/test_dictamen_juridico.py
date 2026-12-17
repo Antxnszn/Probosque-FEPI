@@ -201,6 +201,7 @@ def test_migraciones_0040_a_0042_ida_y_vuelta(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{base}")
     with engine.begin() as conexion:
         conexion.execute(text("CREATE TABLE solicitud (id INTEGER PRIMARY KEY)"))
+        conexion.execute(text("CREATE TABLE resolucion_comite (id INTEGER PRIMARY KEY)"))
         conexion.execute(text(
             "CREATE TABLE movimiento_presupuesto ("
             "id INTEGER PRIMARY KEY, programa VARCHAR(8) NOT NULL, tipo VARCHAR(32) NOT NULL, "
@@ -225,6 +226,8 @@ def test_migraciones_0040_a_0042_ida_y_vuelta(tmp_path, monkeypatch):
     columnas = {c["name"] for c in inspector.get_columns("movimiento_presupuesto")}
     assert {"ejercicio", "fuente", "operacion_id"} <= columnas
     assert "movimiento_presupuesto_revision" in inspector.get_table_names()
+    columnas_resolucion = {c["name"] for c in inspector.get_columns("resolucion_comite")}
+    assert {"acto_id", "version_acto", "origen_acto"} <= columnas_resolucion
     with engine.connect() as conexion:
         filas = conexion.execute(text(
             "SELECT id, ejercicio, fuente FROM movimiento_presupuesto ORDER BY id"
@@ -241,5 +244,8 @@ def test_migraciones_0040_a_0042_ida_y_vuelta(tmp_path, monkeypatch):
     assert "movimiento_presupuesto_revision" not in inspector.get_table_names()
     assert not {"ejercicio", "fuente", "operacion_id"} & {
         c["name"] for c in inspector.get_columns("movimiento_presupuesto")
+    }
+    assert not {"acto_id", "version_acto", "origen_acto"} & {
+        c["name"] for c in inspector.get_columns("resolucion_comite")
     }
     engine.dispose()

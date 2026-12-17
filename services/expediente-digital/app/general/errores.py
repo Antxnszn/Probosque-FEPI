@@ -19,3 +19,7 @@ class NoEncontrado(Exception):
 
 class ArchivoDemasiadoGrande(ValueError):
     """El archivo supera el tope admitido."""
+
+
+class RespuestaInvalida(Exception):
+    """El servicio propietario devolvió una respuesta que no corresponde a la solicitud."""

@@ -2,6 +2,7 @@ from fastapi import FastAPI
 
 from app.api.rutas.dictamenes import router as dictamenes_router
 from app.api.rutas.evaluacion import router as evaluacion_router
+from app.api.rutas.resoluciones import router as resoluciones_router
 from app.api.rutas.sistema import router as sistema_router
 from app.infraestructura.configuracion import settings
 
@@ -13,4 +14,5 @@ app = FastAPI(
 
 app.include_router(evaluacion_router)
 app.include_router(dictamenes_router)
+app.include_router(resoluciones_router)
 app.include_router(sistema_router)

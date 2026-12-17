@@ -142,6 +142,10 @@ class ResolucionComite(Base):
     motivo: Mapped[str] = mapped_column(Text, nullable=False)
     observaciones: Mapped[str] = mapped_column(Text, default="", nullable=False)
     usuario_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Proyección del acto propiedad de Dictaminación. Nulo en el histórico anterior.
+    acto_id: Mapped[int | None] = mapped_column(Integer, unique=True)
+    version_acto: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    origen_acto: Mapped[str] = mapped_column(String(20), default="", server_default="", nullable=False)
     creado_en: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
     solicitud: Mapped[Solicitud] = relationship(back_populates="resolucion")
 

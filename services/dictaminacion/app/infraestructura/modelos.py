@@ -1,6 +1,6 @@
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.infraestructura.base_datos import Base
@@ -152,3 +152,66 @@ class EventoSesionComite(Base):
     actor_id: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     datos: Mapped[dict | None] = mapped_column(JSON)
     creado_en: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class ResolucionComite(Base):
+    """Acto de resolución del Comité. Dictaminación es su propietario.
+
+    Cada fila es un acto; el vigente por solicitud se marca con ``vigente``.
+    El historial no se borra: una nueva publicación desmarca el anterior.
+    """
+
+    __tablename__ = "resolucion_comite"
+    __table_args__ = (UniqueConstraint("solicitud_id", "sesion", "acuerdo", name="uq_resolucion_comite_acto"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    solicitud_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    programa: Mapped[str] = mapped_column(String(8), nullable=False)
+    resultado: Mapped[str] = mapped_column(String(24), nullable=False)
+    sesion: Mapped[str] = mapped_column(String(120), nullable=False)
+    acuerdo: Mapped[str] = mapped_column(String(120), nullable=False)
+    fecha: Mapped[date] = mapped_column(Date, nullable=False)
+    motivo: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    observaciones: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    emisor: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    actor_id: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    vigente: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    estado_previo: Mapped[str] = mapped_column(String(32), default="", nullable=False)
+    dictamen_juridico: Mapped[str] = mapped_column(String(20), default="", nullable=False)
+    dictamen_tecnico: Mapped[str] = mapped_column(String(20), default="", nullable=False)
+    origen: Mapped[str] = mapped_column(String(20), default="", nullable=False)
+    revertido_en: Mapped[datetime | None] = mapped_column(DateTime)
+    actualizado_en: Mapped[datetime | None] = mapped_column(DateTime)
+    creado_en: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class EventoResolucionComite(Base):
+    """Bitácora idempotente de emisiones, reversiones e importaciones."""
+
+    __tablename__ = "resolucion_comite_evento"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    resolucion_id: Mapped[int] = mapped_column(ForeignKey("resolucion_comite.id"), nullable=False)
+    solicitud_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    tipo: Mapped[str] = mapped_column(String(24), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    operacion_id: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    huella: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    actor_id: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    datos: Mapped[dict | None] = mapped_column(JSON)
+    creado_en: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class PublicacionResolucion(Base):
+    """Respuesta confirmada de una publicación completa, para reintentos."""
+
+    __tablename__ = "publicacion_resolucion"
+
+    operacion_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    huella: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    programa: Mapped[str] = mapped_column(String(8), nullable=False, default="")
+    sesion: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    acuerdo: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    respuesta: Mapped[str] = mapped_column(Text, nullable=False)
+    creado_en: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)

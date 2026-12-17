@@ -246,3 +246,44 @@ class ActaComite(BaseModel):
     revertido: bool
     creado_en: str | None = None
     actualizado_en: str | None = None
+
+
+class EmisionResolucion(BaseModel):
+    """Comando del acta de resolución. El contexto procede del custodio documental."""
+
+    contexto: dict
+    observaciones: str = ""
+    emisor: str = ""
+    version: int = Field(default=0, ge=0)
+
+
+class ActaResolucion(BaseModel):
+    id: int
+    solicitud_id: int
+    programa: str
+    resultado: Resultado
+    sesion: str
+    acuerdo: str
+    fecha: str
+    motivo: str
+    observaciones: str
+    emisor: str
+    version: int = Field(ge=0)
+    vigente: bool
+    estado_previo: str
+    dictamen_juridico: str
+    dictamen_tecnico: str
+    origen: str
+    revertido: bool
+    motivo_reversion: str = ""
+    creado_en: str | None = None
+    actualizado_en: str | None = None
+
+
+class PublicacionConfirmada(BaseModel):
+    operacion_id: str
+    programa: str
+    sesion: str
+    acuerdo: str
+    fecha: str
+    actos: list[ActaResolucion]

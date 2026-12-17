@@ -251,6 +251,8 @@ def test_migracion_alembic_ida_y_vuelta(tmp_path, monkeypatch):
     assert {"version", "marca", "revision", "documento_estado", "origen"} <= columnas
     assert "dictamen_juridico_evento" in inspector.get_table_names()
     assert "sesion_comite" in inspector.get_table_names() and "sesion_comite_evento" in inspector.get_table_names()
+    assert "resolucion_comite" in inspector.get_table_names()
+    assert {"resolucion_comite_evento", "publicacion_resolucion"} <= set(inspector.get_table_names())
     tecnicas = {c["name"] for c in inspector.get_columns("dictamen_tecnico")}
     assert {"version", "marca", "gabinete", "superficie", "documento_estado"} <= tecnicas
     assert "dictamen_tecnico_evento" in inspector.get_table_names()

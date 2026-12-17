@@ -46,13 +46,17 @@ def enviar(origen: str, ruta: str, cuerpo: bytes, cabeceras: dict[str, str]) -> 
         conexion.close()
 
 
-def evaluar(origen: str, ruta: str, datos: list | dict, contrato: TypeAdapter[T]) -> T:
+def evaluar(
+    origen: str, ruta: str, datos: list | dict, contrato: TypeAdapter[T],
+    cabeceras_extra: dict[str, str] | None = None,
+) -> T:
     cabeceras = {
         "Content-Type": "application/json",
         "X-Interno": settings.interno_token,
         "X-Request-ID": _traza.get() or uuid4().hex,
         "X-Clase": "servicio",
         "X-Puesto": "expediente-digital",
+        **(cabeceras_extra or {}),
     }
     try:
         cuerpo = json.dumps(datos, allow_nan=False, ensure_ascii=False).encode("utf-8")

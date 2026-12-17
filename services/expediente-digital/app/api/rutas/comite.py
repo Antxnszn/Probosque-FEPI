@@ -97,6 +97,12 @@ def lista_pdf(convocatoria_id: int, db: Session = Depends(sesion), quien: dict =
     )
 
 
+@router.get("/resoluciones/exportar")
+def exportar_resoluciones(db: Session = Depends(sesion), quien: dict = Depends(actor)):
+    servicio(quien, {"orquestador"})
+    return casos.exportar_resoluciones(db)
+
+
 @router.post("/convocatorias/{convocatoria_id}/publicar-listas")
 def publicar_listas(
     convocatoria_id: int,
@@ -121,6 +127,7 @@ def resolver(
     archivo: UploadFile = File(...),
     db: Session = Depends(sesion),
     quien: dict = Depends(actor),
+    operacion_id: str = Header("", alias="X-Operacion-ID"),
 ):
     acceso_comite(quien)
     resolucion = casos.resolver(
@@ -134,5 +141,6 @@ def resolver(
         observaciones=observaciones,
         archivo=archivo,
         quien=quien,
+        operacion_id=operacion_id,
     )
     return datos_resolucion(resolucion)

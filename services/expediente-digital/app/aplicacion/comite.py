@@ -5,6 +5,7 @@ produce el caso de uso. El adaptador HTTP solo devuelve la respuesta.
 """
 
 import base64
+import hashlib
 import json
 import re
 from datetime import date
@@ -16,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.contratos.comite import AcuseEntrada, PublicarListasEntrada, RenglonLista
 from app.general.acceso import puede_ver
-from app.general.errores import Conflicto, DatoInvalido, NoEncontrado
+from app.general.errores import Conflicto, DatoInvalido, NoEncontrado, RespuestaInvalida
 from app.infraestructura.clientes import dictaminacion
 from app.infraestructura.clientes.dictaminacion import numero_lista
 from app.infraestructura.documentos.acuse import PROGRAMAS as NOMBRES_PROGRAMA
@@ -24,7 +25,7 @@ from app.infraestructura.documentos.acuse import pdf_de_lineas
 from app.infraestructura.geometria import carpeta_solicitud
 from app.infraestructura.modelos import DocumentoSolicitud, PublicacionOperacion, ResolucionComite, Solicitud
 from app.infraestructura.persistencia.nombres import uniformar_nombres
-from app.infraestructura.persistencia.presupuesto import anotar_lista_publicada
+from app.infraestructura.persistencia.presupuesto import anotar_lista_publicada, validar_publicacion
 from app.infraestructura.persistencia.solicitudes import marcar
 from app.infraestructura.persistencia.solicitudes import carga
 
@@ -244,6 +245,15 @@ def publicar_listas(
     programa = cuerpo.programa.strip().upper()
     if programa not in NOMBRES_PROGRAMA:
         raise DatoInvalido("El programa no es uno de los cinco")
+    if cuerpo.fecha is None:
+        raise DatoInvalido("La publicación necesita la fecha del acuerdo")
+    ejercicio = cuerpo.fecha.year
+    validar_publicacion(
+        db,
+        programa,
+        [(r.solicitud_id, r.monto) for r in cuerpo.renglones if r.corte == "beneficiario"],
+        ejercicio,
+    )
     vistos = {r.solicitud_id for r in cuerpo.renglones}
     filas = {
         fila.id: fila
@@ -262,7 +272,7 @@ def publicar_listas(
     tipo, sesion, acuerdo = cuerpo.tipo.strip(), cuerpo.sesion.strip(), cuerpo.acuerdo.strip()
     nombre = NOMBRES_PROGRAMA[programa]
     motivo_acta = _texto_corto(cuerpo.motivo, 500)
-    decisiones = dictaminacion.publicar(
+    publicacion = dictaminacion.publicar_actos(
         convocatoria_id,
         programa,
         nombre,
@@ -271,15 +281,16 @@ def publicar_listas(
         resoluciones,
         motivo_acta,
         [_texto_corto(r.motivo, 500) for r in cuerpo.renglones],
+        operacion_id=operacion_id,
     )
     preparados = [
-        (filas[d.referencia], renglon, d.resultado, d.aviso, resoluciones.get(d.referencia))
-        for d, renglon in zip(decisiones, cuerpo.renglones, strict=True)
+        (filas[acto.solicitud_id], renglon, acto, resoluciones.get(acto.solicitud_id))
+        for acto, renglon in zip(publicacion.actos, cuerpo.renglones, strict=True)
     ]
     creados = []
     try:
-        for fila, _renglon, resultado, aviso, previa in preparados:
-            if previa is not None and previa.resultado == resultado:
+        for fila, _renglon, acto, previa in preparados:
+            if previa is not None and previa.acto_id == acto.id:
                 continue
             if previa is not None:
                 previa.vigente = False
@@ -292,7 +303,7 @@ def publicar_listas(
                     (12, f"Programa: {nombre}"),
                     (12, f"Convocatoria: {convocatoria_id}"),
                     (12, f"Sesión {sesion}. Acuerdo {acuerdo}."),
-                    (12, aviso),
+                    (12, acto.motivo),
                 ]
             )
             nombre_archivo = f"{uuid4().hex}.pdf"
@@ -314,13 +325,16 @@ def publicar_listas(
                     solicitud_id=fila.id,
                     documento_id=doc.id,
                     vigente=True,
-                    resultado=resultado,
-                    sesion=sesion,
-                    acuerdo=acuerdo,
-                    fecha_resolucion=cuerpo.fecha,
-                    motivo=aviso[:4000],
-                    observaciones=motivo_acta,
+                    resultado=acto.resultado,
+                    sesion=acto.sesion,
+                    acuerdo=acto.acuerdo,
+                    fecha_resolucion=date.fromisoformat(acto.fecha),
+                    motivo=acto.motivo[:4000],
+                    observaciones=acto.observaciones,
                     usuario_id=quien["id"],
+                    acto_id=acto.id,
+                    version_acto=acto.version,
+                    origen_acto=acto.origen,
                 )
             )
             if fila.estado in {"recibida", "dictaminada_juridico", "dictaminada_tecnico"}:
@@ -331,8 +345,8 @@ def publicar_listas(
             programa,
             [
                 (fila.id, renglon.monto)
-                for fila, renglon, resultado, _aviso, _previa in preparados
-                if resultado == "aprobada"
+                for fila, renglon, acto, _previa in preparados
+                if acto.resultado == "aprobada"
             ],
             sesion,
             acuerdo,
@@ -340,22 +354,22 @@ def publicar_listas(
             quien["id"],
             # El ejercicio procede de la fecha del acto enviada por el cliente.
             # No se toma del reloj. Convocatorias expondrá la vigencia por contrato.
-            cuerpo.fecha.year,
+            ejercicio,
         )
         beneficiarios = [
             _renglon_publico(fila, renglon)
-            for fila, renglon, resultado, _aviso, _previa in preparados
-            if resultado == "aprobada"
+            for fila, renglon, acto, _previa in preparados
+            if acto.resultado == "aprobada"
         ]
         espera = [
             _renglon_publico(fila, renglon)
-            for fila, renglon, resultado, _aviso, _previa in preparados
-            if resultado == "lista_espera"
+            for fila, renglon, acto, _previa in preparados
+            if acto.resultado == "lista_espera"
         ]
         no_factibles = [
             _renglon_publico(fila, renglon)
-            for fila, renglon, resultado, _aviso, _previa in preparados
-            if resultado == "no_aprobada"
+            for fila, renglon, acto, _previa in preparados
+            if acto.resultado == "no_aprobada"
         ]
         pdf = _pdf_publicacion(
             convocatoria_id,
@@ -397,6 +411,11 @@ def publicar_listas(
     return respuesta
 
 
+def _huella_resolucion(datos: dict) -> str:
+    limpio = json.dumps(datos, sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha256(limpio.encode("utf-8")).hexdigest()
+
+
 def resolver(
     db: Session,
     solicitud_id: int,
@@ -409,17 +428,11 @@ def resolver(
     observaciones: str,
     archivo,
     quien: dict,
+    operacion_id: str = "",
 ) -> ResolucionComite:
     fila = db.scalar(select(Solicitud).where(Solicitud.id == solicitud_id).with_for_update())
     if fila is None or not puede_ver(fila, quien):
         raise NoEncontrado("La solicitud no existe")
-    if db.scalar(
-        select(ResolucionComite.id).where(
-            ResolucionComite.solicitud_id == solicitud_id, ResolucionComite.vigente.is_(True)
-        )
-    ):
-        raise Conflicto("La solicitud ya tiene una resolución")
-    decision = dictaminacion.resolver(fila, resultado, numero_sesion, acuerdo, motivo)
     contenido = archivo.file.read(20 * 1024 * 1024 + 1)
     if len(contenido) > 20 * 1024 * 1024:
         from app.general.errores import ArchivoDemasiadoGrande
@@ -427,6 +440,48 @@ def resolver(
         raise ArchivoDemasiadoGrande("El archivo pasa de 20 MB")
     if not (archivo.filename or "").lower().endswith(".pdf") or not contenido.startswith(b"%PDF-"):
         raise DatoInvalido("La evidencia debe ser un PDF válido")
+    previa = db.scalar(
+        select(ResolucionComite).where(
+            ResolucionComite.solicitud_id == solicitud_id, ResolucionComite.vigente.is_(True)
+        )
+    )
+    datos = {
+        "solicitud_id": solicitud_id,
+        "programa": fila.programa,
+        "resultado": resultado,
+        "sesion": numero_sesion.strip(),
+        "acuerdo": acuerdo.strip(),
+        "fecha": fecha_resolucion.isoformat(),
+        "motivo": motivo.strip(),
+        "estado": fila.estado,
+        "juridico": fila.dictamen_juridico or "",
+        "tecnico": fila.dictamen_tecnico or "",
+    }
+    if previa is not None:
+        mismo = (
+            previa.resultado, previa.sesion, previa.acuerdo, previa.fecha_resolucion.isoformat(),
+            (previa.motivo or "").strip(), (previa.observaciones or "").strip(),
+        ) == (
+            resultado, numero_sesion.strip(), acuerdo.strip(), fecha_resolucion.isoformat(),
+            motivo.strip(), observaciones.strip(),
+        )
+        if not mismo:
+            raise Conflicto("La solicitud ya tiene una resolución")
+        if not operacion_id:
+            raise Conflicto("La solicitud ya tiene una resolución")
+        return previa
+    acto = dictaminacion.resolver_acto(
+        contexto=datos,
+        observaciones=observaciones.strip(),
+        emisor="",
+        version=0,
+        operacion_id=_huella_resolucion(datos),
+    )
+    existente = db.scalar(select(ResolucionComite).where(ResolucionComite.acto_id == acto.id))
+    if existente is not None:
+        return existente
+    if (acto.resultado, acto.sesion, acto.acuerdo) != (resultado, numero_sesion.strip(), acuerdo.strip()):
+        raise RespuestaInvalida("La resolución no corresponde al acuerdo solicitado")
     nombre = f"{uuid4().hex}.pdf"
     ruta = carpeta_solicitud(solicitud_id) / nombre
     try:
@@ -445,13 +500,16 @@ def resolver(
             solicitud_id=solicitud_id,
             documento_id=doc.id,
             vigente=True,
-            resultado=decision.resultado,
-            sesion=decision.sesion,
-            acuerdo=decision.acuerdo,
-            fecha_resolucion=fecha_resolucion,
-            motivo=motivo.strip(),
-            observaciones=observaciones.strip(),
+            resultado=acto.resultado,
+            sesion=acto.sesion,
+            acuerdo=acto.acuerdo,
+            fecha_resolucion=date.fromisoformat(acto.fecha),
+            motivo=acto.motivo[:4000],
+            observaciones=acto.observaciones,
             usuario_id=quien["id"],
+            acto_id=acto.id,
+            version_acto=acto.version,
+            origen_acto=acto.origen,
         )
         db.add(resolucion)
         fila.estado = "resuelta"
@@ -464,8 +522,43 @@ def resolver(
     except IntegrityError as exc:
         db.rollback()
         ruta.unlink(missing_ok=True)
+        existente = db.scalar(select(ResolucionComite).where(ResolucionComite.acto_id == acto.id))
+        if existente is not None:
+            return existente
         raise Conflicto("La solicitud ya tiene una resolución") from exc
     except Exception:
         db.rollback()
         ruta.unlink(missing_ok=True)
         raise
+
+
+def exportar_resoluciones(db: Session) -> dict:
+    """Solo lectura del histórico para el manifiesto de migración a Dictaminación."""
+    filas = db.scalars(select(ResolucionComite).order_by(ResolucionComite.id)).all()
+    registros = []
+    for fila in filas:
+        solicitud = db.get(Solicitud, fila.solicitud_id)
+        documento = db.get(DocumentoSolicitud, fila.documento_id)
+        registros.append({
+            "solicitud_id": fila.solicitud_id,
+            "programa": solicitud.programa if solicitud is not None else "",
+            "resultado": fila.resultado,
+            "sesion": fila.sesion,
+            "acuerdo": fila.acuerdo,
+            "fecha": fila.fecha_resolucion.isoformat(),
+            "motivo": fila.motivo,
+            "observaciones": fila.observaciones,
+            "version": int(fila.version_acto or 0),
+            "vigente": bool(fila.vigente),
+            "dictamen_juridico": "",
+            "dictamen_tecnico": "",
+            "documento": None if documento is None else {
+                "id": documento.id,
+                "clase": documento.clase,
+                "nombre": documento.nombre,
+                "titulo": documento.titulo,
+                "ruta": documento.ruta,
+            },
+        })
+    return {"servicio": "expediente-digital", "acto": "resolucion-comite",
+            "total": len(registros), "registros": registros}

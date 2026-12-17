@@ -3,10 +3,12 @@
 from app.infraestructura.configuracion import settings
 from app.contratos.comite import AcuseEntrada, PublicarListasEntrada
 from app.contratos.dictaminacion import (
+    ActaResolucion,
     Asignada,
     Asistencia,
     DecisionLista,
     Juridico,
+    PublicacionConfirmada,
     Resuelta,
     Situacion,
     Tecnico,
@@ -26,6 +28,8 @@ ASIGNADA = TypeAdapter(Asignada)
 RESUELTA = TypeAdapter(Resuelta)
 ASISTENCIA = TypeAdapter(Asistencia)
 LISTA = TypeAdapter(list[DecisionLista])
+ACTA_RESOLUCION = TypeAdapter(ActaResolucion)
+PUBLICACION_RESOLUCION = TypeAdapter(PublicacionConfirmada)
 
 
 def _numero(valor) -> str | None:
@@ -156,7 +160,7 @@ def resolver(fila, resultado, sesion, acuerdo, motivo) -> Resuelta:
     return decision
 
 
-def publicar(
+def _datos_publicacion(
     convocatoria_id: int,
     programa: str,
     nombre: str,
@@ -165,7 +169,7 @@ def publicar(
     previas: dict,
     motivo: str,
     motivos: list[str],
-) -> list[DecisionLista]:
+) -> dict:
     registros = []
     for renglon, nota in zip(cuerpo.renglones, motivos, strict=True):
         fila = filas.get(renglon.solicitud_id)
@@ -186,7 +190,7 @@ def publicar(
                 "motivo": nota,
             }
         )
-    datos = {
+    return {
         "convocatoria_id": convocatoria_id,
         "programa": programa,
         "nombre": nombre,
@@ -198,6 +202,19 @@ def publicar(
         "audiencia": cuerpo.audiencia,
         "renglones": registros,
     }
+
+
+def publicar(
+    convocatoria_id: int,
+    programa: str,
+    nombre: str,
+    cuerpo: PublicarListasEntrada,
+    filas: dict,
+    previas: dict,
+    motivo: str,
+    motivos: list[str],
+) -> list[DecisionLista]:
+    datos = _datos_publicacion(convocatoria_id, programa, nombre, cuerpo, filas, previas, motivo, motivos)
     decisiones = evaluar(settings.dictaminacion_url, "/publicacion", datos, LISTA)
     verificar_referencias([p.referencia for p in decisiones], [r.solicitud_id for r in cuerpo.renglones])
     return decisiones
@@ -213,3 +230,54 @@ def parametros(fila, medicion: dict[str, str]) -> LecturaParametros:
     if resultado.programa != fila.programa:
         raise HTTPException(502, "Los parámetros no corresponden al programa del expediente")
     return resultado
+
+
+def _cabecera_operacion(operacion_id: str) -> dict[str, str]:
+    return {"X-Operacion-ID": operacion_id} if operacion_id else {}
+
+
+def resolver_acto(
+    *,
+    contexto: dict,
+    observaciones: str,
+    emisor: str,
+    version: int,
+    operacion_id: str,
+) -> ActaResolucion:
+    """Persiste la resolución en su propietario y devuelve el acto confirmado."""
+    datos = {
+        "contexto": contexto,
+        "observaciones": observaciones,
+        "emisor": emisor,
+        "version": version,
+    }
+    acto = evaluar(
+        settings.dictaminacion_url, "/resoluciones-comite", datos, ACTA_RESOLUCION,
+        _cabecera_operacion(operacion_id),
+    )
+    if acto.solicitud_id != contexto.get("solicitud_id"):
+        raise HTTPException(502, "La resolución no corresponde a la solicitud")
+    return acto
+
+
+def publicar_actos(
+    convocatoria_id: int,
+    programa: str,
+    nombre: str,
+    cuerpo: PublicarListasEntrada,
+    filas: dict,
+    previas: dict,
+    motivo: str,
+    motivos: list[str],
+    *,
+    operacion_id: str,
+) -> PublicacionConfirmada:
+    """Registra el lote de resoluciones de una publicación en su propietario."""
+    datos = _datos_publicacion(convocatoria_id, programa, nombre, cuerpo, filas, previas, motivo, motivos)
+    publicacion = evaluar(
+        settings.dictaminacion_url, "/resoluciones-comite/publicacion", datos,
+        PUBLICACION_RESOLUCION, _cabecera_operacion(operacion_id),
+    )
+    referencias = [fila["dictamenes"]["referencia"] for fila in datos["renglones"]]
+    verificar_referencias([acto.solicitud_id for acto in publicacion.actos], referencias)
+    return publicacion
