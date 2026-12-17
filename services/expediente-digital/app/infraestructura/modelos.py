@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.infraestructura.base_datos import Base
@@ -316,6 +316,20 @@ class Queja(Base):
 
 class MovimientoPresupuesto(Base):
     __tablename__ = "movimiento_presupuesto"
+    __table_args__ = (
+        # Una sola bolsa asignada por programa y ejercicio. Los registros sin
+        # ejercicio clasificado conservan una sola bolsa por programa.
+        Index(
+            "uq_bolsa_asignada_ejercicio", "programa", "ejercicio", unique=True,
+            postgresql_where=text("tipo = 'bolsa_asignada' AND ejercicio IS NOT NULL"),
+            sqlite_where=text("tipo = 'bolsa_asignada' AND ejercicio IS NOT NULL"),
+        ),
+        Index(
+            "uq_bolsa_asignada_sin_ejercicio", "programa", unique=True,
+            postgresql_where=text("tipo = 'bolsa_asignada' AND ejercicio IS NULL"),
+            sqlite_where=text("tipo = 'bolsa_asignada' AND ejercicio IS NULL"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     programa: Mapped[str] = mapped_column(String(8), nullable=False)

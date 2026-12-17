@@ -215,6 +215,10 @@ def test_migraciones_0040_a_0042_ida_y_vuelta(tmp_path, monkeypatch):
             "(1, 'CC', 'bolsa_asignada', 100, '2026-02-01', '', '', 'estado', '', NULL, 1, '2026-02-01'),"
             "(2, 'CC', 'aportacion', 50, '2025-12-30', '', '', 'federacion', '', NULL, 1, '2025-12-30')"
         ))
+        conexion.execute(text(
+            "CREATE UNIQUE INDEX uq_bolsa_asignada ON movimiento_presupuesto (programa) "
+            "WHERE tipo = 'bolsa_asignada'"
+        ))
         conexion.execute(text("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)"))
         conexion.execute(text("INSERT INTO alembic_version VALUES ('20261216_0039')"))
     config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
@@ -228,6 +232,9 @@ def test_migraciones_0040_a_0042_ida_y_vuelta(tmp_path, monkeypatch):
     assert "movimiento_presupuesto_revision" in inspector.get_table_names()
     columnas_resolucion = {c["name"] for c in inspector.get_columns("resolucion_comite")}
     assert {"acto_id", "version_acto", "origen_acto"} <= columnas_resolucion
+    indices = {i["name"] for i in inspector.get_indexes("movimiento_presupuesto")}
+    assert {"uq_bolsa_asignada_ejercicio", "uq_bolsa_asignada_sin_ejercicio"} <= indices
+    assert "uq_bolsa_asignada" not in indices
     with engine.connect() as conexion:
         filas = conexion.execute(text(
             "SELECT id, ejercicio, fuente FROM movimiento_presupuesto ORDER BY id"
