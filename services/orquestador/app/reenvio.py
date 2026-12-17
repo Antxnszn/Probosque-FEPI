@@ -49,6 +49,8 @@ class Servicio(Enum):
     CONVOCATORIAS = "Convocatorias"
     EXPEDIENTE = "Expediente digital"
     DICTAMINACION = "Dictaminación"
+    FORMALIZACION = "Formalización y Seguimiento"
+    METRICAS = "Métricas y Cierre"
 
     async def solicitar(
         self,
@@ -75,6 +77,10 @@ class Servicio(Enum):
             headers["X-Fecha-Operacion"] = fecha_operacion()["valor"]
         elif self is Servicio.DICTAMINACION:
             origen = settings.dictaminacion_url
+        elif self is Servicio.FORMALIZACION:
+            origen = settings.formalizacion_seguimiento_url
+        elif self is Servicio.METRICAS:
+            origen = settings.metricas_cierre_url
         else:
             origen = settings.expediente_digital_url
         opciones = {"json": cuerpo, "files": archivos, "params": params}
@@ -116,6 +122,9 @@ class Servicio(Enum):
 
 reenviar = Servicio.CONVOCATORIAS.reenviar
 pedir = Servicio.EXPEDIENTE.reenviar
+reenviar_dictaminacion = Servicio.DICTAMINACION.reenviar
+reenviar_formalizacion = Servicio.FORMALIZACION.reenviar
+reenviar_metricas = Servicio.METRICAS.reenviar
 
 
 async def empaquetar(subida: UploadFile, campo: str) -> tuple:
