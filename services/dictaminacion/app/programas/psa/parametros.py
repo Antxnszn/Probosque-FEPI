@@ -12,6 +12,7 @@ from app.general.parametros import (
     pendiente,
 )
 from app.programas.psa.priorizacion import AGUA, DANOS, FORMACIONES, PREFERENCIA
+from app.programas.psa.volumen import fila_volumen
 
 # Límites de participación de superficiePsa. La cuota de una ministración pertenece a Formalización.
 ALTA = {True: 450, False: 400}
@@ -140,4 +141,5 @@ def evaluar(ctx: Contexto) -> list[Parametro]:
             "registra",
         )
     )
+    filas.append(fila_volumen(ctx))
     return filas

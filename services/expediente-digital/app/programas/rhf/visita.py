@@ -4,6 +4,7 @@ from functools import partial
 
 from app.general.visita import Tramos, Visita, conteo, numero, opcion, porcentaje, texto
 from app.general.errores import DatoInvalido
+from app.general.requisitos import positivo
 from app.general.geometria import anillo_dentro, punto_dentro, segmento_dentro, superficie_ha, vertices_de
 from app.programas.rhf.postulacion import ERROR_POLIGONO, MINIMO_POLIGONO, MINIMO_PREDIO, TECNICOS
 
@@ -80,6 +81,22 @@ def comprobar(fila, resultado, finalizado):
             resultado['poligonos'] = [str(superficie_ha([(float(punto['lng']), float(punto['lat'])) for punto in anillo] + [(float(anillo[0]['lng']), float(anillo[0]['lat']))])) for anillo in resultado['dibujo_poligonos']]
     if finalizado and any(Decimal(str(item)) < MINIMO_POLIGONO for item in resultado.get('poligonos') or []):
         raise DatoInvalido(ERROR_POLIGONO)
+    _validar_zonas(fila, resultado)
+
+
+def _validar_zonas(fila, resultado) -> None:
+    """La planta sale de la zona. El predio cubre modalidad dos y Bosques de Agua; cada año, su preservación."""
+    datos = fila.datos_tecnicos or {}
+    if (positivo(datos, "modalidad_dos") or positivo(datos, "bosques_agua")) and resultado.get("zona_climatica") not in ("templada", "calida"):
+        raise DatoInvalido("Indica la zona climática del predio")
+    zonas = {
+        tramo.get("concepto"): tramo.get("zona")
+        for tramo in resultado.get("tramos") or []
+        if isinstance(tramo, dict)
+    }
+    for anio in ("2023", "2024", "2025"):
+        if positivo(datos, f"preservacion_{anio}") and zonas.get(f"preservacion_{anio}") not in ("templada", "calida"):
+            raise DatoInvalido(f"Indica la zona climática de la preservación {anio}")
 
 
 PRESERVACION = tuple(k for k, _ in TECNICOS if k.startswith("preservacion_"))

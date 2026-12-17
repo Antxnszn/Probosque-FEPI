@@ -24,6 +24,8 @@ def nombre_seguro(nombre: str) -> str:
 
 def escribir_shapefile(solicitud_id: int, puntos: list[tuple[float, float]]) -> str:
     destino = carpeta_solicitud(solicitud_id) / "predio"
+    for sufijo in (".shp", ".shx", ".dbf"):
+        destino.with_suffix(sufijo).unlink(missing_ok=True)
     with shapefile.Writer(str(destino), shapeType=shapefile.POLYGON) as escritor:
         escritor.field("solicitud", "N", 10, 0)
         escritor.poly([puntos])

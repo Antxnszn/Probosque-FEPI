@@ -4,6 +4,7 @@ import { Marco } from './Convocatorias';
 import { PROGRAMAS, abrirArchivo, descargarArchivo, apiTramite, leerCuenta } from './cliente';
 import type { Solicitud } from './Solicitudes';
 import { TablaEspecies, esEntero, filasEspecie, type FilaEspecie } from './especiesVisita';
+import { lineasPlantaRestauracion, mensajePlantaRestauracion } from './restauracionPlanta';
 
 type Documento = { id: number; nombre: string; titulo: string; clase: string };
 type Tramo = { concepto?: string; zona?: string; densidad?: string; edad?: string; cobertura?: string; sobrevivencia?: string };
@@ -30,6 +31,26 @@ export function prepararDatos(datos: DatosInforme): DatosInforme {
   if (typeof preparados.poligonos === 'string') preparados.poligonos = preparados.poligonos.split(',').map(x => x.trim()).filter(Boolean);
   return preparados;
 }
+function medicionRestauracion(datos: DatosInforme): Record<string, string> {
+  const plano: Record<string, string> = {};
+  if (typeof datos.cobertura_copa === 'string') plano.cobertura_copa = datos.cobertura_copa;
+  if (typeof datos.zona_climatica === 'string') plano.zona_climatica = datos.zona_climatica;
+  if (Array.isArray(datos.tramos)) {
+    datos.tramos.forEach((tramo) => {
+      if (!tramo || typeof tramo === 'string') return;
+      const anio = String(tramo.concepto || '').match(/^preservacion_(2023|2024|2025)$/);
+      if (anio && tramo.zona) plano[`rhf_${anio[1]}_zona`] = tramo.zona;
+    });
+  }
+  return plano;
+}
+
+function zonaInforme(datos: DatosInforme, anio: string) {
+  if (!Array.isArray(datos.tramos)) return '';
+  const tramo = datos.tramos.find((item) => item && typeof item !== 'string' && item.concepto === `preservacion_${anio}`);
+  return tramo && typeof tramo !== 'string' ? tramo.zona || '' : '';
+}
+
 export function formatearValor(valor: DatosInforme[string]): string {
   if (!Array.isArray(valor)) return valor;
   return valor.map(x => typeof x === 'string' ? x : Object.entries(x).map(([k, v]) => `${k === 'concepto' ? 'Formación o concepto' : k}: ${k === 'concepto' ? nombreConcepto(String(v)) : v}`).join(', ')).join('; ');
@@ -53,6 +74,13 @@ export function InformeVisita() {
     setError(''); setMensaje('');
     try {
       const preparados = prepararDatos(datos);
+      if (fila?.programa === 'RHF') {
+        const planta = mensajePlantaRestauracion(fila.datos_tecnicos || {}, medicionRestauracion(preparados));
+        if (planta) {
+          setError(planta);
+          return;
+        }
+      }
       const r = await apiTramite<Respuesta>(`/solicitudes/${id}/informe-visita`, { method: 'PUT', body: JSON.stringify({ version: respuesta?.informe?.version || 0, estado, fecha_visita: fecha || null, tecnico, observaciones, datos: preparados, documentos }) });
       cargar(r); setMensaje('Informe guardado.');
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo guardar'); }
@@ -96,7 +124,18 @@ export function InformeVisita() {
           <p className="nota">Cada fila es una especie del predio. Esas filas, los sitios y la superficie alimentan las toneladas. La tonelada no se escribe aquí.</p>
         </> : null}
         {fila.programa === 'PSA' ? <p className="nota">La lluvia, la infiltración y la pendiente, con la cuenca y el polígono, alimentan el volumen infiltrado. El metro cúbico no se escribe aquí.</p> : null}
-        {fila.programa === 'RHF' ? <p className="nota">El número de plantas y de obras vistas queda en esta medición. No es un umbral de la convocatoria.</p> : null}
+        {fila.programa === 'RHF' ? <>
+          <p className="nota">El número de plantas y de obras vistas queda en esta medición. No es un umbral de la convocatoria. La planta del diagnóstico no se escribe: sale de la cobertura y de la zona.</p>
+          {['modalidad_dos', 'bosques_agua'].some((clave) => Number(fila.datos_tecnicos?.[clave] || 0) > 0) ? <label className="campo">Zona climática del predio<select disabled={!editable} value={typeof datos.zona_climatica === 'string' ? datos.zona_climatica : ''} onChange={(evento) => setDatos({ ...datos, zona_climatica: evento.target.value })}><option value="">Sin registrar</option><option value="templada">Templada</option><option value="calida">Cálida</option></select></label> : null}
+          {['2023', '2024', '2025'].filter((anio) => Number(fila.datos_tecnicos?.[`preservacion_${anio}`] || 0) > 0).map((anio) => <label className="campo" key={anio}>Zona climática de la preservación {anio}<select disabled={!editable} value={zonaInforme(datos, anio)} onChange={(evento) => {
+            const zona = evento.target.value;
+            const actuales = Array.isArray(datos.tramos) ? datos.tramos.filter((item) => item && typeof item !== 'string') : [];
+            const resto = actuales.filter((item) => item.concepto !== `preservacion_${anio}`);
+            const previo = actuales.find((item) => item.concepto === `preservacion_${anio}`) || { concepto: `preservacion_${anio}` };
+            setDatos({ ...datos, tramos: [...resto, { ...previo, concepto: `preservacion_${anio}`, zona }] });
+          }}><option value="">Sin registrar</option><option value="templada">Templada</option><option value="calida">Cálida</option></select></label>)}
+          {lineasPlantaRestauracion(fila.datos_tecnicos || {}, medicionRestauracion(datos)).map((linea) => <label className="campo" key={linea.etiqueta}>{linea.etiqueta}<input value={linea.valor} readOnly /></label>)}
+        </> : null}
         {fila.programa === 'PS' ? <>
           <TablaEspecies modo="plantas" disabled={!editable} filas={filasEspecie(datos.inventario, 'plantas')} onChange={(filas) => setDatos({ ...datos, inventario: filas })} />
           <p className="nota">Cada fila es una especie y sus plantas vistas. Los empleos no se anotan aquí.</p>

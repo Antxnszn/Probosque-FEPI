@@ -53,8 +53,8 @@ function useParametros({ id, programa, medicion }: Consulta) {
 
 const NOTAS: Record<string, string> = {
   CC: 'Los umbrales salen de la convocatoria de Capturando Carbono. La delegación no escribe el 60 %, el 50 %, el 30 %, el 20 % ni los 4 años. Si un parámetro no cumple, esa parte queda fuera de la superficie factible.',
-  PSA: 'ANP, índice INECC, APCRMA, acuífero, certificado, vulnerabilidad, apoyos del año anterior y otro pago por servicios ambientales se califican en gabinete. No se capturan en esta visita.',
-  RHF: 'La modalidad uno solo valida el proyecto técnico cuando se solicita. Las reglas no publican una lista de obras de suelo.',
+  PSA: 'ANP, índice INECC, APCRMA, acuífero, certificado, vulnerabilidad, apoyos del año anterior y otro pago por servicios ambientales se califican en gabinete. No se capturan en esta visita. El volumen infiltrado es una estimación y no es un umbral.',
+  RHF: 'La modalidad uno solo valida el proyecto técnico cuando se solicita. Las reglas no publican una lista de obras de suelo. La planta del diagnóstico es un rango de la tabla: en zona cálida no hay mínimo ni máximo publicados.',
   PS: 'Cada año de mantenimiento tiene su sobrevivencia. La especie navideña preferente no está prohibida.',
   MFS: 'Los rangos de puntaje, la primera cosecha, la zona de alto potencial, la comunidad indígena y la sanción de PROFEPA se califican en gabinete con el expediente. No forman un recorrido de campo.',
 };
