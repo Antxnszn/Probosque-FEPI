@@ -328,7 +328,7 @@ const CLASES_JURIDICAS = new Set(ORDEN_JURIDICO);
 export type Solicitud = {
   id: number;
   validacion_superficie?: ValidacionSuperficie | null;
-  dictamen_superficie?: { superficie_factible: string | null; justificacion: string; fundamentacion: string; excepciones: string; superficie_arbolada?: string; anp_federal?: string; aprovechamiento_permitido?: string; sobreposicion?: string; puntuacion?: number; conceptos?: Record<string, string> } | null;
+  dictamen_superficie?: { superficie_factible: string | null; justificacion: string; fundamentacion: string; excepciones: string; superficie_arbolada?: string; anp_federal?: string; aprovechamiento_permitido?: string; sobreposicion?: string; puntuacion?: number; conceptos?: Record<string, string>; criterios?: Record<string, number>; zona?: string; tope?: string; precio?: string; monto?: string } | null;
   fo_pb_501_preliminar?: { id: number; nombre: string } | null;
   firma_codigo?: string;
   formatos?: { id: number; nombre: string; titulo: string }[];
@@ -1794,6 +1794,106 @@ function hectarea(valor?: string | null) {
   return Number.isFinite(numero) ? numero : null;
 }
 
+const HECTAREAS_RHF: Record<string, string[]> = {
+  modalidad_uno: ['modalidad_uno'],
+  modalidad_dos: ['modalidad_dos'],
+  bosques_agua: ['bosques_agua'],
+  preservacion: ['preservacion_2023', 'preservacion_2024', 'preservacion_2025'],
+};
+
+function superficieFactibleRestauracion(datos: Record<string, string> | undefined, conceptos: Record<string, string>) {
+  let miles = 0;
+  for (const [clave, campos] of Object.entries(HECTAREAS_RHF)) {
+    if (conceptos[clave] !== 'factible') continue;
+    for (const campo of campos) {
+      const texto = String(datos?.[campo] || '').trim().replace(',', '.');
+      const numero = Number(texto);
+      if (texto && Number.isFinite(numero) && numero > 0) miles += Math.round(numero * 10000);
+    }
+  }
+  if (!miles) return '';
+  return String(miles / 10000);
+}
+
+const CLAVES_PSA = ['cobertura', 'apoyo_anterior', 'otro_pago', 'tala', 'plagas', 'agua', 'grupo', 'anp', 'inecc', 'recarga', 'acuifero', 'certificado'] as const;
+const NOMBRES_PSA: Record<string, string> = {
+  cobertura: '1. Cobertura', apoyo_anterior: '2. Apoyos del año anterior', otro_pago: '3. Otro pago por servicios ambientales',
+  tala: '4. Tala clandestina', plagas: '5. Plagas o enfermedades', agua: '6. Agua', grupo: '7. Persona indígena o mujer',
+  anp: '8. Área natural protegida', inecc: '9. Riesgo de deforestación del INECC', recarga: '12. Áreas prioritarias de recarga',
+  acuifero: '13. Acuífero', certificado: '14. Certificado de buen manejo',
+};
+const OPCIONES_PSA: Record<string, [string, string][]> = {
+  cobertura: [['8', 'Bosque templado, 8. Mínimo 50 %'], ['5', 'Bosque tropical caducifolio, 5. Mínimo 40 %'], ['3', 'Vegetación semiárida, 3. Mínimo 40 %']],
+  apoyo_anterior: [['5', 'No, 5'], ['3', 'Sí, 3']],
+  otro_pago: [['5', '5'], ['3', '3']],
+  tala: [['8', 'No, 8'], ['5', 'Sí, 5']],
+  plagas: [['5', 'No, 5'], ['3', 'Sí, 3']],
+  agua: [['10', 'Río o arroyo permanente, 10'], ['7', 'Cuerpo o corriente intermitente, 7'], ['5', 'Ninguno, 5']],
+  grupo: [['5', 'Mujer o persona indígena, 5'], ['3', 'Otro caso, 3']],
+  anp: [['10', '10'], ['7', '7'], ['5', '5']],
+  inecc: [['10', '10'], ['7', '7'], ['5', '5']],
+  recarga: [['10', 'En área prioritaria, 10'], ['5', 'Fuera, 5']],
+  acuifero: [['10', 'Sobreexplotado o en déficit, 10'], ['5', 'Con disponibilidad, 5']],
+  certificado: [['14', 'Sí, 14'], ['5', 'No, 5']],
+};
+const AYUDA_PSA: Record<string, string> = {
+  cobertura: 'Si la cobertura medida queda debajo del mínimo de su formación, la marca solo puede ser No factible.',
+  apoyo_anterior: '5 si no hubo apoyo el año anterior. 3 si sí lo hubo.',
+  otro_pago: 'La regla publica 5 o 3. No dice cuál de los dos corresponde al sí.',
+  anp: 'El cuadro publica 10, 7 o 5. No publica el nombre de cada nivel.',
+  inecc: 'El cuadro publica 10, 7 o 5.',
+  recarga: 'Después del 9 sigue el 12. No hay criterios 10 ni 11.',
+  certificado: 'Con certificado FSC cambia el precio y, en cuenca alta, el tope de hectáreas.',
+};
+
+function criteriosDesdeVisita(plano: Record<string, string>) {
+  const formaciones = String(plano.psa_formaciones || plano.zona_forestal || '').split(',').map((item) => item.trim()).filter((item) => item === 'templado' || item === 'tropical' || item === 'semiarida');
+  const puntos: Record<string, string> = { templado: '8', tropical: '5', semiarida: '3' };
+  return {
+    cobertura: formaciones.length === 1 ? puntos[formaciones[0]] : '',
+    tala: plano.tala === 'no' ? '8' : plano.tala === 'si' ? '5' : '',
+    plagas: plano.plagas === 'no' ? '5' : plano.plagas === 'si' ? '3' : '',
+    agua: plano.clase_agua === 'permanente' ? '10' : plano.clase_agua === 'intermitente' ? '7' : plano.clase_agua === 'ninguno' ? '5' : '',
+  };
+}
+
+function coberturaDebajo(plano: Record<string, string>) {
+  const minimos: Record<string, number> = { templado: 50, tropical: 40, semiarida: 40 };
+  return Object.entries(minimos).some(([clave, minimo]) => {
+    const texto = String(plano[`psa_${clave}_cobertura`] || '').trim().replace(',', '.');
+    if (!texto) return false;
+    const medida = Number(texto);
+    return Number.isFinite(medida) && (medida < minimo || medida > 100);
+  });
+}
+
+function sumaPsa(criterios: Record<string, string>) {
+  if (CLAVES_PSA.some((clave) => !criterios[clave])) return null;
+  return CLAVES_PSA.reduce((suma, clave) => suma + Number(criterios[clave]), 0);
+}
+
+function propuestaPsa(criterios: Record<string, string>, plano: Record<string, string>, superficie: string) {
+  const alta = Number(String(plano.cuenca_alta || '').replace(',', '.'));
+  const media = Number(String(plano.cuenca_media || '').replace(',', '.'));
+  const cuencas = Number.isFinite(alta) && Number.isFinite(media) && alta >= 0 && media >= 0 && alta + media <= 100;
+  const zona = !cuencas ? '' : alta > 50 && alta <= 100 ? 'alta' : media > 50 && media <= 100 ? 'media' : '';
+  const elegido = criterios.certificado === '14' || criterios.certificado === '5';
+  const fsc = criterios.certificado === '14';
+  const tarifa = zona === 'alta' ? (fsc ? { tope: 450, precio: 3600 } : { tope: 400, precio: 3500 }) : zona === 'media' ? (fsc ? { tope: 300, precio: 1700 } : { tope: 300, precio: 1500 }) : null;
+  const precio = elegido && tarifa ? tarifa.precio : null;
+  const tope = zona === 'media' ? 300 : elegido && tarifa ? tarifa.tope : null;
+  const ha = hectarea(superficie);
+  const monto = precio != null && ha != null ? Math.round(ha * precio * 100) / 100 : null;
+  const texto = !cuencas
+    ? 'La visita todavía no tiene las dos partes de la cuenca.'
+    : zona === 'alta'
+      ? `Cuenca alta, prioridad 1. La visita midió ${alta} %.`
+      : zona === 'media'
+        ? `Media o baja, prioridad 2. La visita midió ${media} %.`
+        : 'Ninguna parte supera 50 %. El tope de cuenca media o baja aplica cuando esa parte supera 50 %.';
+  return { zona, tope, precio, monto, texto };
+}
+
 function dato(valor?: string | null) {
   const limpio = (valor || '').trim();
   return limpio || '—';
@@ -1816,18 +1916,25 @@ function marcaJuridica(valor?: string) {
 
 function DictamenTecnico({ solicitud, onCambio }: { solicitud: Solicitud; onCambio: (fila: Solicitud) => void }) {
   const [marca, setMarca] = useState('factible');
-  const [superficie, setSuperficie] = useState('');
+  const [superficie, setSuperficie] = useState(() => solicitud.programa === 'PSA' ? String(solicitud.validacion_superficie?.comprobada ?? '') : '');
   const [arbolada, setArbolada] = useState('');
   const [anp, setAnp] = useState('');
   const [permitido, setPermitido] = useState('');
   const [sobreposicion, setSobreposicion] = useState('');
   const [puntuacion, setPuntuacion] = useState('');
   const [conceptos, setConceptos] = useState<Record<string, string>>({});
+  const [criteriosPsa, setCriteriosPsa] = useState<Record<string, string>>(() => solicitud.programa === 'PSA' ? criteriosDesdeVisita(medicionInicial(solicitud.informe_visita?.datos)) : {});
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const manejo = solicitud.programa === 'MFS';
-  const conPuntos = solicitud.programa === 'PSA' || manejo;
+  const pagos = solicitud.programa === 'PSA';
   const restauracion = solicitud.programa === 'RHF';
+  const planoPsa = pagos ? medicionInicial(solicitud.informe_visita?.datos) : {};
+  const suma = pagos ? sumaPsa(criteriosPsa) : null;
+  const sinCobertura = pagos && coberturaDebajo(planoPsa);
+  useEffect(() => {
+    if (sinCobertura && marca === 'factible') setMarca('no_factible');
+  }, [sinCobertura, marca]);
   const conceptosRhf = [
     ['modalidad_uno', 'Restauración integral, modalidad 1'],
     ['modalidad_dos', 'Restauración integral, modalidad 2'],
@@ -1835,7 +1942,10 @@ function DictamenTecnico({ solicitud, onCambio }: { solicitud: Solicitud; onCamb
     ['preservacion', 'Preservación de reforestaciones'],
   ] as const;
   const guardado = solicitud.archivos.find((item) => item.clase === 'dictamen_tecnico');
-  const factible = hectarea(superficie);
+  const superficieRhf = restauracion ? superficieFactibleRestauracion(solicitud.datos_tecnicos, conceptos) : null;
+  const superficieEfectiva = superficieRhf ?? superficie;
+  const propuesta = pagos ? propuestaPsa(criteriosPsa, planoPsa, superficieEfectiva) : null;
+  const factible = hectarea(superficieEfectiva);
   const referencia = hectarea(solicitud.validacion_superficie?.comprobada) ?? hectarea(solicitud.validacion_superficie?.declarada);
   const excluidas = factible != null && referencia != null && factible < referencia ? Math.round((referencia - factible) * 1000) / 1000 : null;
 
@@ -1846,7 +1956,7 @@ function DictamenTecnico({ solicitud, onCambio }: { solicitud: Solicitud; onCamb
     try {
       const datos = new FormData();
       datos.set('marca', marca);
-      datos.set('superficie_factible', superficie);
+      datos.set('superficie_factible', superficieEfectiva);
       datos.set('justificacion_superficie', excluidas != null ? String(excluidas) : '');
       if (manejo) {
         datos.set('superficie_arbolada', arbolada);
@@ -1854,7 +1964,14 @@ function DictamenTecnico({ solicitud, onCambio }: { solicitud: Solicitud; onCamb
         datos.set('aprovechamiento_permitido', permitido);
         datos.set('sobreposicion_gabinete', sobreposicion);
       }
-      if (conPuntos) datos.set('puntuacion', puntuacion);
+      if (manejo) datos.set('puntuacion', puntuacion);
+      if (pagos) {
+        if (suma == null) throw new Error('Faltan los criterios del cuadro de puntos');
+        if (sinCobertura && marca === 'factible') throw new Error('La cobertura está debajo del mínimo. La marca solo puede ser No factible');
+        if (propuesta?.tope != null && factible != null && factible > propuesta.tope && marca === 'factible') throw new Error('La superficie factible no puede superar el tope de la zona de cuenca');
+        datos.set('puntuacion', String(suma));
+        datos.set('conceptos', JSON.stringify(criteriosPsa));
+      }
       if (restauracion) datos.set('conceptos', JSON.stringify(conceptos));
       onCambio(await apiTramite<Solicitud>(`/solicitudes/${solicitud.id}/dictamen-tecnico`, { method: 'POST', body: datos }));
     } catch (causa) {
@@ -1869,7 +1986,7 @@ function DictamenTecnico({ solicitud, onCambio }: { solicitud: Solicitud; onCamb
       <section className="bloque">
         <h2>Dictamen técnico</h2>
         <p className="nota">{solicitud.dictamen_tecnico === 'factible' ? 'Factible.' : 'No factible.'}</p>
-        {solicitud.dictamen_superficie ? <dl><FilaLectura etiqueta="Superficie técnicamente factible" valor={solicitud.dictamen_superficie.superficie_factible != null ? `${solicitud.dictamen_superficie.superficie_factible} ha` : 'No disponible'} />{solicitud.dictamen_superficie.puntuacion != null ? <FilaLectura etiqueta="Puntuación de gabinete" valor={String(solicitud.dictamen_superficie.puntuacion)} /> : null}<FilaLectura etiqueta="Fundamentación" valor={solicitud.dictamen_superficie.fundamentacion || 'No disponible'} /><FilaLectura etiqueta="Ajustes y exclusiones" valor={solicitud.dictamen_superficie.justificacion || 'Sin ajustes registrados'} /><FilaLectura etiqueta="Excepciones" valor={solicitud.dictamen_superficie.excepciones || 'Sin excepciones registradas'} /></dl> : null}
+        {solicitud.dictamen_superficie ? <dl><FilaLectura etiqueta="Superficie técnicamente factible" valor={solicitud.dictamen_superficie.superficie_factible != null ? `${solicitud.dictamen_superficie.superficie_factible} ha` : 'No disponible'} />{solicitud.dictamen_superficie.puntuacion != null ? <FilaLectura etiqueta="Puntuación" valor={String(solicitud.dictamen_superficie.puntuacion)} /> : null}{solicitud.dictamen_superficie.zona ? <FilaLectura etiqueta="Zona de cuenca" valor={solicitud.dictamen_superficie.zona === 'alta' ? 'Cuenca alta, prioridad 1' : 'Media o baja, prioridad 2'} /> : null}{solicitud.dictamen_superficie.tope ? <FilaLectura etiqueta="Tope de la zona" valor={`${solicitud.dictamen_superficie.tope} ha`} /> : null}{solicitud.dictamen_superficie.precio ? <FilaLectura etiqueta="Precio" valor={`${solicitud.dictamen_superficie.precio} pesos por hectárea`} /> : null}{solicitud.dictamen_superficie.monto ? <FilaLectura etiqueta="Monto propuesto" valor={`${solicitud.dictamen_superficie.monto} pesos`} /> : null}{solicitud.dictamen_superficie.criterios ? Object.entries(solicitud.dictamen_superficie.criterios).map(([clave, puntos]) => <FilaLectura key={clave} etiqueta={NOMBRES_PSA[clave] || clave} valor={String(puntos)} />) : null}<FilaLectura etiqueta="Fundamentación" valor={solicitud.dictamen_superficie.fundamentacion || 'No disponible'} /><FilaLectura etiqueta="Ajustes y exclusiones" valor={solicitud.dictamen_superficie.justificacion || 'Sin ajustes registrados'} /><FilaLectura etiqueta="Excepciones" valor={solicitud.dictamen_superficie.excepciones || 'Sin excepciones registradas'} /></dl> : null}
         {manejo && solicitud.dictamen_superficie ? <TablaParametros id={solicitud.id} programa={solicitud.programa} medicion={{
           superficie_arbolada: solicitud.dictamen_superficie.superficie_arbolada || '',
           anp_federal: solicitud.dictamen_superficie.anp_federal || '',
@@ -1904,14 +2021,24 @@ function DictamenTecnico({ solicitud, onCambio }: { solicitud: Solicitud; onCamb
           superficie_arbolada: arbolada, anp_federal: anp, aprovechamiento_permitido: permitido, sobreposicion,
         }} />
       </div> : null}
-      {conPuntos ? <label className="campo" style={{ marginTop: 14 }}>Puntuación de gabinete, de 0 a 100<input type="number" min="0" max="100" step="1" value={puntuacion} onChange={(evento) => setPuntuacion(evento.target.value)} required /></label> : null}
+      {manejo ? <label className="campo" style={{ marginTop: 14 }}>Puntuación de gabinete, de 0 a 100<input type="number" min="0" max="100" step="1" value={puntuacion} onChange={(evento) => setPuntuacion(evento.target.value)} required /></label> : null}
+      {pagos ? <div className="medicion" style={{ marginTop: 14 }}>
+        <p className="nota" style={{ gridColumn: '1 / -1' }}>Cada criterio usa solo el puntaje publicado. La suma no pasa de 100. No hay criterios 10 ni 11. La visita, el polígono y la tabla de parámetros siguen arriba.</p>
+        {CLAVES_PSA.map((clave) => <label key={clave} className="campo">{NOMBRES_PSA[clave]}<select value={criteriosPsa[clave] || ''} onChange={(evento) => setCriteriosPsa((actual) => ({ ...actual, [clave]: evento.target.value }))} required><option value="">Sin registrar</option>{OPCIONES_PSA[clave].map(([valor, texto]) => <option key={valor} value={valor}>{texto}</option>)}</select>{AYUDA_PSA[clave] ? <span className="nota">{AYUDA_PSA[clave]}</span> : null}</label>)}
+        <label className="campo">Puntuación<input value={suma == null ? '' : String(suma)} readOnly /><span className="nota">Suma de los criterios, con tope de 100.</span></label>
+        <label className="campo">Zona de cuenca<input value={propuesta?.texto || ''} readOnly /></label>
+        <label className="campo">Tope de la zona (ha)<input value={propuesta?.tope ?? ''} readOnly /><span className="nota">Cuenca alta: 400 ha, o 450 con certificado. Media o baja: 300 ha.</span></label>
+        <label className="campo">Precio por hectárea<input value={propuesta?.precio ?? ''} readOnly /><span className="nota">Alta: 3,500 pesos, o 3,600 con certificado. Media o baja: 1,500, o 1,700 con certificado.</span></label>
+        <label className="campo">Monto propuesto<input value={propuesta?.monto ?? ''} readOnly /><span className="nota">Superficie factible por el precio de la zona. No significa que ya haya presupuesto.</span></label>
+        {sinCobertura ? <p className="aviso" style={{ gridColumn: '1 / -1' }}>La cobertura medida está debajo del mínimo de su formación. La marca solo puede ser No factible.</p> : null}
+      </div> : null}
       {restauracion ? <div className="medicion" style={{ marginTop: 14 }}>{conceptosRhf.map(([clave, titulo]) => <label key={clave} className="campo">{titulo}<select value={conceptos[clave] || ''} onChange={(evento) => setConceptos((actual) => ({ ...actual, [clave]: evento.target.value }))}><option value="">Sin registrar</option><option value="factible">Factible</option><option value="no_factible">No factible</option></select></label>)}</div> : null}
       <div className="grupo" style={{ marginTop: 14 }}>
-        <label className="campo">Superficie técnicamente factible (ha)<input type="number" min="0" step="any" value={superficie} onChange={(evento) => setSuperficie(evento.target.value)} required={marca === 'factible'} /></label>
+        <label className="campo">Superficie técnicamente factible (ha)<input type="number" min="0" step="any" value={superficieEfectiva} onChange={(evento) => setSuperficie(evento.target.value)} readOnly={restauracion} required={marca === 'factible'} />{restauracion ? <p className="nota">Suma de las hectáreas pedidas en los conceptos marcados Factible.</p> : null}{pagos ? <p className="nota">La visita propone la superficie comprobada. Se puede corregir y no puede pasar del tope de la zona.</p> : null}</label>
         {excluidas != null ? <label className="campo">Superficies excluidas (ha)<input type="number" min="0" step="any" value={excluidas} readOnly /></label> : null}
         <div className="campo">Marca
           <div className="opciones">
-            <label className="opcion"><input type="radio" name="marca-tecnica" checked={marca === 'factible'} onChange={() => setMarca('factible')} /> Factible</label>
+            <label className="opcion"><input type="radio" name="marca-tecnica" checked={marca === 'factible'} disabled={sinCobertura} onChange={() => setMarca('factible')} /> Factible</label>
             <label className="opcion"><input type="radio" name="marca-tecnica" checked={marca === 'no_factible'} onChange={() => setMarca('no_factible')} /> No factible</label>
           </div>
         </div>

@@ -1,3 +1,4 @@
+import json
 from dataclasses import asdict, replace
 from decimal import Decimal
 
@@ -11,6 +12,7 @@ from app.general.listas import Par, Publicacion, Renglon, publicar, situacion
 from app.main import app
 from app.programas.comite import comite_de
 from app.programas.dictamen import dictamen_de
+from app.programas.psa.dictamen import CLAVES, PERMITIDOS
 
 cliente = TestClient(app)
 headers = {"X-Interno": settings.interno_token, "X-Clase": "servicio", "X-Puesto": "expediente-digital"}
@@ -28,9 +30,16 @@ def test_criterio_y_transiciones_por_programa(clave):
     assert decision["marca"] == "procedente" and decision["criterio"].startswith("Elegibilidad")
     assert decision["estado"] == "dictaminada_juridico" and decision["error_documento"]
     fila = replace(base, programa=clave)
+    if clave == "PSA":
+        puntos = {item: min(PERMITIDOS[item]) for item in CLAVES}
+        fila = replace(fila, puntuacion=str(sum(puntos.values())), conceptos=json.dumps(puntos))
     dictamen = tecnico(fila, politica)
     assert dictamen["estado"] == "dictaminada_tecnico"
-    assert dictamen["gabinete"] == ({"puntuacion": 0} if clave in {"PSA", "MFS"} else {})
+    if clave == "PSA":
+        assert dictamen["gabinete"]["puntuacion"] == 50
+        assert set(dictamen["gabinete"]["criterios"]) == set(CLAVES)
+    else:
+        assert dictamen["gabinete"] == ({"puntuacion": 0} if clave == "MFS" else {})
     with pytest.raises(Conflicto):
         tecnico(replace(fila, juridico="no_procedente"), politica)
     with pytest.raises(ValueError, match="comprobada"):
@@ -39,7 +48,7 @@ def test_criterio_y_transiciones_por_programa(clave):
         tecnico(replace(fila, superficie=Decimal(8)), politica)
 
 
-@pytest.mark.parametrize("clave", ["PSA", "MFS"])
+@pytest.mark.parametrize("clave", ["MFS"])
 def test_gabinete_puntuacion_entera(clave):
     politica = dictamen_de(clave)
     for valor in ("", "-1", "101", "1.5"):
@@ -52,6 +61,38 @@ def test_gabinete_puntuacion_entera(clave):
 def test_rhf_factibilidad_de_al_menos_un_concepto(texto):
     with pytest.raises(ValueError):
         tecnico(replace(base, programa="RHF", conceptos=texto), dictamen_de("RHF"))
+
+
+def test_psa_cuadro_suma_los_puntajes_publicados():
+    politica = dictamen_de("PSA")
+    puntos = {item: min(PERMITIDOS[item]) for item in CLAVES}
+    puntos["cobertura"] = 5
+    fila = replace(base, programa="PSA", puntuacion=str(sum(puntos.values())), conceptos=json.dumps(puntos))
+    assert tecnico(fila, politica)["gabinete"]["puntuacion"] == sum(puntos.values())
+    with pytest.raises(ValueError, match="puntaje publicado"):
+        tecnico(replace(fila, conceptos=json.dumps({**puntos, "agua": 9})), politica)
+    with pytest.raises(ValueError, match="suma de los criterios"):
+        tecnico(replace(fila, puntuacion="100"), politica)
+    visita = json.dumps({"coberturas": {"tropical": "30"}, "cuenca_alta": "40", "cuenca_media": "60"})
+    with pytest.raises(ValueError, match="debajo del mínimo"):
+        tecnico(replace(fila, visita=visita), politica)
+    amplia = replace(
+        fila, visita=visita, superficie=Decimal("301"), declarada=Decimal("400"),
+        comprobada=Decimal("400"), justificada=True, marca="no_factible",
+    )
+    assert tecnico(amplia, politica)["marca"] == "no_factible"
+    with pytest.raises(ValueError, match="tope de la zona"):
+        tecnico(replace(amplia, marca="factible"), politica)
+
+
+def test_rhf_suma_solo_los_conceptos_factibles():
+    politica = dictamen_de("RHF")
+    cantidades = '{"bosques_agua":"10","modalidad_dos":"20","modalidad_uno":"20","preservacion_2023":"10","preservacion_2024":"10","preservacion_2025":"2"}'
+    conceptos = '{"modalidad_uno":"factible","modalidad_dos":"factible","bosques_agua":"factible","preservacion":"no_factible"}'
+    fila = replace(base, programa="RHF", conceptos=conceptos, cantidades=cantidades, superficie=Decimal(50), justificada=True)
+    assert tecnico(fila, politica)["superficie"] == "50"
+    with pytest.raises(ValueError, match="suma de los conceptos factibles"):
+        tecnico(replace(fila, superficie=Decimal(72)), politica)
 
 
 def test_quorum_psa_y_votos_de_plantaciones():

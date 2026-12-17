@@ -38,6 +38,8 @@ class Tecnica:
     anp_federal: str
     aprovechamiento_permitido: str
     sobreposicion: str
+    cantidades: str = ""
+    visita: str = ""
 
 
 @dataclass(frozen=True)
